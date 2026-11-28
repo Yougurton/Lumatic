@@ -330,6 +330,7 @@ export function newMapDialog(defaultMapper: string): Promise<{ folder: MapFolder
         </div>
       </div>
       <div class="nm-foot">
+        <div class="nm-dim nm-folder-hint">On Create, pick an empty folder for the map. Chromium can't open folders that contain system files (for example, ones with a desktop.ini inside) — if it refuses, pick another plain folder.</div>
         <div class="nm-status" data-id="status"></div>
         <button type="button" data-id="cancel">Cancel</button><button type="submit" class="primary" data-id="create" disabled>Create map…</button>
       </div>`;
