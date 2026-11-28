@@ -54,10 +54,39 @@ toggle?.addEventListener('click', () => {
   location.reload();
 });
 
+function installPageMotion() {
+  const header = document.querySelector<HTMLElement>('[data-site-header]');
+  if (header !== null) {
+    const updateHeader = () => header.classList.toggle('is-scrolled', window.scrollY > 12);
+    updateHeader();
+    window.addEventListener('scroll', updateHeader, { passive: true });
+  }
+
+  const elements = Array.from(document.querySelectorAll<HTMLElement>('[data-reveal]'));
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reducedMotion || !('IntersectionObserver' in window)) {
+    for (const element of elements) element.classList.add('is-visible');
+    return;
+  }
+
+  document.documentElement.classList.add('reveal-ready');
+  const observer = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      (entry.target as HTMLElement).classList.add('is-visible');
+      observer.unobserve(entry.target);
+    }
+  }, { rootMargin: '0px 0px -8% 0px', threshold: 0.06 });
+
+  for (const element of elements) observer.observe(element);
+}
+
+installPageMotion();
+
 function normalizeReleases(value: unknown): GitHubRelease[] {
   if (!Array.isArray(value)) return [];
 
-  return value.flatMap((entry): GitHubRelease[] => {
+  return value.slice(0, 5).flatMap((entry): GitHubRelease[] => {
     if (typeof entry !== 'object' || entry === null) return [];
     const release = entry as Record<string, unknown>;
     if (typeof release.tag_name !== 'string') return [];
@@ -90,14 +119,14 @@ function cacheReleases(releases: GitHubRelease[]) {
     const cache: NewsCache = { savedAt: Date.now(), releases };
     localStorage.setItem(NEWS_CACHE_KEY, JSON.stringify(cache));
   } catch {
-    // The news still render when storage is full or unavailable.
+    // Rendering still works when storage is full or unavailable.
   }
 }
 
 function safeHref(value: string): string | null {
   try {
     const url = new URL(value, RELEASE_LINK_BASE);
-    return url.protocol === 'https:' || url.protocol === 'http:' ? url.href : null;
+    return url.protocol === 'https:' ? url.href : null;
   } catch {
     return null;
   }
@@ -208,22 +237,25 @@ function renderRelease(release: GitHubRelease): HTMLElement {
 
   article.append(meta);
   appendReleaseBody(article, release.body ?? '');
-  if (!release.body) {
+
+  if (!release.body?.trim()) {
     const more = document.createElement('p');
     more.className = 'news-content';
-    const href = safeHref(release.html_url || 'releases');
-    if (href !== null) {
+    const fallbackHref = safeHref(release.html_url || 'releases');
+    const label = tr('See the changes on GitHub');
+    if (fallbackHref !== null) {
       const link = document.createElement('a');
-      link.href = href;
+      link.href = fallbackHref;
       link.target = '_blank';
       link.rel = 'noopener noreferrer';
-      link.textContent = tr('See the changes on GitHub');
+      link.textContent = label;
       more.append(link);
     } else {
-      more.textContent = tr('See the changes on GitHub');
+      more.textContent = label;
     }
     article.append(more);
   }
+
   return article;
 }
 
