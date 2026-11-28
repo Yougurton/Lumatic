@@ -41,8 +41,8 @@ export interface EnvironmentSceneBuild {
   eventSwitches: EnvironmentEventSwitch[];
   boostSwitches: EnvironmentBoostSwitch[];
   /** Top-level "PlayersPlace" node(s) — the platform the player normally stands on. Exposed
-   *  separately (rather than requiring callers to search `nodes` themselves) so the wallpaper can
-   *  hide it on demand: with no actual player standing there, it's just a floating slab that some
+   *  separately (rather than requiring callers to search `nodes` themselves) so it can be hidden
+   *  on demand: with no actual player standing there, it's just a floating slab that some
    *  people would rather not see. Every stock environment names this object exactly "PlayersPlace"
    *  (its mirror/construction/burn-mark meshes are children of it, not separate top-level objects),
    *  so hiding this node's `visible` also hides all of those — see setShowPlayerPlatform in

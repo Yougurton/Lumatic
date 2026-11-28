@@ -90,7 +90,7 @@ const glsCapableEnvironmentIds = new Set([
 /** Whether this environment *can* use the v3 Group Lighting System — a necessary but not
  *  sufficient condition for a specific map to actually use it (the mapper still has to use those
  *  tools). Cheap and doesn't require downloading the map, unlike checking the parsed difficulty
- *  data directly — see hasGroupLightingSystemEvents in wallpaper/main.ts for the accurate check. */
+ *  data directly. */
 export function isGLSCapableEnvironment(id: string): boolean {
   return glsCapableEnvironmentIds.has(id) || addedEnvironments.get(id)?.gls === true;
 }

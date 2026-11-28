@@ -73,7 +73,7 @@ export interface WallInstance extends ObjectMotion {
   legacyPrefabScaling?: boolean;
   legacySolidCore?: boolean;
   /** True for walls that look like real obstacles meant for the player to dodge (see
-   *  isGameplayWall) rather than Noodle scenery — the wallpaper hides these. */
+   *  isGameplayWall) rather than Noodle scenery. */
   gameplay?: boolean;
 }
 

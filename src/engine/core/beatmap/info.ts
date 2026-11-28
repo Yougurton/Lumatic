@@ -229,7 +229,7 @@ export interface InfoDifficulty {
    *  Chroma, NE is virtually always declared as a hard requirement — without the mod, NE-authored
    *  object positions/rotations/animations don't apply at all and the map looks completely
    *  different — so trusting _requirements/_suggestions here is reliable, unlike the heavier
-   *  content-sniffing needed for Chroma (see hasChromaFeatures in wallpaper/main.ts). */
+   *  content-sniffing that Chroma would need. */
   requiresNoodleExtensions: boolean;
   customColors?: LegacyColorOverrides;
   environmentRemoval: string[];

@@ -123,7 +123,7 @@ export class MapView implements RenderView {
   private readonly playerCameraRoot = new Group();
   private readonly playerCameraHead = new Group();
   private readonly noodlePlayerTransform = new NoodlePlayerTransform();
-  // Mouse-parallax for the wallpaper's static/forced-lightshow camera: playerCameraRoot is never
+  // Mouse-parallax for the static/forced-lightshow camera: playerCameraRoot is never
   // touched by the normal per-frame update in forced-lightshow mode (see update()), so it's free
   // to use here as a small extra offset/tilt applied on top of the otherwise-fixed camera.
   private readonly parallaxEuler = new Euler(0, 0, 0, 'YXZ');
@@ -171,7 +171,7 @@ export class MapView implements RenderView {
   private orthoCameraEnabled = DEFAULT_REPLAY_CAMERA_SETTINGS.orthoCameraEnabled;
   private screenDisplacementEffects = true;
   // Whether to show the platform the player normally stands on (see setShowPlayerPlatform). Defaults
-  // to shown — main.ts pushes the wallpaper's actual default (hidden) through setShowPlayerPlatform
+  // to shown — main.ts pushes the effective default through setShowPlayerPlatform
   // right after construction, same as it does for screenDisplacementEffects above.
   private showPlayerPlatform = true;
 
@@ -278,8 +278,8 @@ export class MapView implements RenderView {
     this.mirror.updateMaterials(this.scene);
     findLiveReflectionMeshes(this.scene);
     // The replay headset model is only ever shown with a replay loaded, so it's fetched on the
-    // first setReplay() with one instead of up front (the wallpaper never loads replays, and the
-    // model isn't shipped with it — loading it eagerly only produced a failed request).
+    // first setReplay() with one instead of up front (loading it eagerly only produced a
+    // failed request).
   }
 
   setEnvironment(id: string, chromaEnvironment?: ChromaEnvironmentData): Promise<Result<void, EnvironmentLoadFailure>> {
@@ -616,8 +616,8 @@ export class MapView implements RenderView {
     const startedAt = performance.now();
     this.menuLightshowSeed = seed;
     this.beatSource = () => (performance.now() - startedAt) / 500;
-    // (No MAIN_MENU_CAMERA_DISTANCE override here: in the wallpaper the "Distance" setting applies
-    // to the idle screen too — and the override outlived it, pinning the camera for the screensaver.)
+    // (No MAIN_MENU_CAMERA_DISTANCE override here: the "Distance" setting applies
+    // to the idle screen too — and the override would pin the camera for the screensaver.)
     this.environmentLights.setMenuLightshow(seed);
   }
 
@@ -629,10 +629,9 @@ export class MapView implements RenderView {
     this.mapObjects.invalidate();
   }
 
-  /** Forced-lightshow modes (what the wallpaper always runs in) normally hide the whole map-object
-   *  root and skip building objects entirely — which is why walls never appeared in the wallpaper
-   *  no matter what setShowWalls said. Walls are now the one exception: when they're enabled, the
-   *  root stays visible and the object renderer builds walls only (no notes/bombs/chains/arcs). */
+  /** Forced-lightshow modes normally hide the whole map-object
+   *  root and skip building objects entirely. Walls are the one exception: when they're enabled,
+   *  the root stays visible and the object renderer builds walls only (no notes/bombs/chains/arcs). */
   private applyMapObjectVisibility() {
     const forced = isForcedLightshowMode(this.lightshowMode);
     this.mapRoot.visible = !forced || this.showWallsInLightshow;
@@ -720,10 +719,10 @@ export class MapView implements RenderView {
 
   /** Shows/hides walls (obstacles) for whatever map is currently loaded and every one loaded
    *  afterwards, same persistence model as setScreenDisplacementEffects — main.ts is what decides
-   *  the actual effective value (a WE checkbox that only has any effect on maps requiring Noodle
+   *  the actual effective value (a setting that only has any effect on maps requiring Noodle
    *  Extensions — see applyShowWalls there). */
-  /** The light colors currently in effect (environment scheme plus any override) — lets the
-   *  wallpaper's screensaver reproduce a light's exact current color when it hands over smoothly. */
+  /** The light colors currently in effect (environment scheme plus any override) — lets a
+   *  smooth hand-over reproduce a light's exact current color. */
   get currentColors(): ColorScheme {
     return this.colors;
   }
@@ -763,7 +762,7 @@ export class MapView implements RenderView {
     findLiveReflectionMeshes(this.scene);
   }
 
-  /** Cheaper setMap for a live, lighting-only show (the wallpaper's screensaver mode rebuilds its
+  /** Cheaper setMap for a live, lighting-only show (a caller that rebuilds its
    *  generated event list many times a second): when neither the current nor the new data has any
    *  gameplay objects or environment changes, only the lighting timelines are rebuilt — the map
    *  object meshes/materials (which setMap tears down and recreates) and the mirror's full scene
@@ -796,7 +795,7 @@ export class MapView implements RenderView {
   }
 
   /** Whether a map's color scheme gives the lights colors of its own on the current environment
-   *  (not just the environment's defaults restated) — the wallpaper leaves those maps' colors be. */
+   *  (not just the environment's defaults restated) — callers can leave those maps' colors be. */
   hasOwnLightColors(scheme?: InfoColorScheme): boolean {
     if (scheme === undefined || this.environment === null) return false;
     const own = this.resolveMapColors(scheme);

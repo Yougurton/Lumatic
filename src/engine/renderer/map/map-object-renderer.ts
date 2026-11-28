@@ -168,9 +168,8 @@ export class MapObjectRenderer {
   private wallCoreEntries: WallCoreEntry[] = [];
   private screenDisplacementEffects = true;
   // Whether walls (obstacles) get built into the instanced groups at all this frame — see
-  // setShowWalls. Defaults to shown; wallpaper/main.ts drives the wallpaper's actual default
-  // (hidden unless the map requires Noodle Extensions) through it, same pattern as
-  // setShowPlayerPlatform in map-view.ts.
+  // setShowWalls. Defaults to shown; main.ts drives the effective default through it,
+  // same pattern as setShowPlayerPlatform in map-view.ts.
   private showWalls = true;
   private previewHitNotes = true;
   private previewHitLine = false;
@@ -183,7 +182,7 @@ export class MapObjectRenderer {
   private wallWindows: ActiveWindowIndex | null = null;
   private arcWindows: ActiveWindowIndex | null = null;
   private objectBeat = Number.NaN;
-  // When set (map-view.ts does this in forced-lightshow modes, i.e. always in the wallpaper), only
+  // When set (map-view.ts does this in forced-lightshow modes), only
   // walls are built each frame — notes, bombs, chain links and arcs are skipped and stay hidden.
   private wallsOnly = false;
   private ownedMaterials: Material[] = [];
@@ -645,7 +644,7 @@ export class MapObjectRenderer {
     if (this.showWalls) for (const index of this.wallWindows?.at(now) ?? []) {
       const wall = data.walls[index];
       if (wall === undefined) continue;
-      // The wallpaper only wants Noodle scenery, not the obstacles a player would dodge — see
+      // Only Noodle scenery walls, not the obstacles a player would dodge — see
       // isGameplayWall in map-render-data.ts for how those are told apart.
       if (this.wallsOnly && wall.gameplay === true) continue;
       const duration =
