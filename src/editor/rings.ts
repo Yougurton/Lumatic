@@ -134,6 +134,9 @@ export function newSpinBlock(system: string, kind: 'rotation' | 'zoom', start: n
   return { id: newId('k'), ...(kind === 'zoom' ? { kind } : {}), name: kind === 'zoom' ? 'Continuous zoom' : 'Continuous turning', system, mode: 'event', start, end: Math.max(start + 0.25, end), poses: [], spin: { ...DEFAULT_SPIN } };
 }
 
+/** The names ring blocks carry when the tools make them (stored-name normalization in map-io). */
+export const RING_BLOCK_NAMES: readonly string[] = ['Ring poses', 'Ring zoom', 'Exact ring poses', 'Continuous zoom', 'Continuous turning', 'Rings in steps', 'Ring glitch', 'Lasers', 'Lasers spin', 'Lasers sway', 'Lasers in steps'];
+
 /** How far a spin has got after `t` beats of a block `length` long: in beats at full speed (its speed
  *  eases up over the ramp in, eases down over the ramp out — shortened alike if they don't fit). */
 export function spinPhase(spin: RingSpin, length: number, t: number) {

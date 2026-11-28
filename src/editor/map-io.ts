@@ -3,8 +3,10 @@ import { parseDifficulty } from '../engine/core/beatmap/parse';
 import { parseMapPackage, type ParsedMapPackage } from '../engine/mapfile/parse-map-package';
 import type { DifficultyRow } from '../engine/mapfile/viewer-types';
 import type { OutEvent } from './bake';
-import { newId, type Bookmark, type Project } from './model';
-import { chromaCustomData, TRACK_PREFIX, type RingAnimation, type RingEnhancement } from './rings';
+import { newId, type Bookmark, type LightGroup, type Project } from './model';
+import { chromaCustomData, RING_BLOCK_NAMES, TRACK_PREFIX, type RingAnimation, type RingEnhancement } from './rings';
+import { ruToEn } from './i18n';
+import { EFFECT_CARD_NAMES } from './effect-cards';
 import { replaceFragment, type EnvironmentFragment } from './environment-mods';
 import type { MapFolder } from './platform';
 import { writeObjects, type MapObjects } from './notes';
@@ -50,13 +52,38 @@ export function projectFileName(difficulty: string) {
 
 const formerProjectFileName = (difficulty: string) => `${difficulty.replace(/\.(dat|json)$/iu, '')}.chroeditor.json`;
 
+/** Names that were localized before the English migration carry Russian strings the translation
+ *  overlay can't map (it translates English keys only). A stored name that reverse-translates to a
+ *  name the tools generate on their own goes back to that English name; anything else is a name
+ *  the user typed and is kept as it is. */
+const AUTO_EFFECT_NAMES = new Set<string>([...EFFECT_CARD_NAMES, ...RING_BLOCK_NAMES]);
+const storedNameToEnglish = (name: string): string => {
+  const en = ruToEn(name);
+  return en !== undefined && AUTO_EFFECT_NAMES.has(en) ? en : name;
+};
+
+function normalizeStoredGroupNames(groups: LightGroup[]): void {
+  for (const group of groups) {
+    // (group names are composed (template + light group), so any exact reverse pair counts here)
+    group.name = ruToEn(group.name) ?? group.name;
+    normalizeStoredGroupNames(group.items.filter((item): item is LightGroup => item.kind === 'group'));
+  }
+}
+
+function normalizeStoredNames(project: Project): Project {
+  for (const effect of project.effects ?? []) effect.name = storedNameToEnglish(effect.name);
+  normalizeStoredGroupNames(project.groups ?? []);
+  for (const block of project.ringBlocks ?? []) block.name = storedNameToEnglish(block.name);
+  return project;
+}
+
 export async function loadProject(folder: MapFolder, difficulty: string): Promise<Project | null> {
   const name = [projectFileName(difficulty), formerProjectFileName(difficulty)].find((file) => folder.files.includes(file));
   if (name === undefined) return null;
   try {
     const project = JSON.parse(await folder.readText(name)) as Project;
     if (project.format !== 'lumatic' && project.format !== 'chroeditor') return null;
-    return { ...project, format: 'lumatic' };
+    return normalizeStoredNames({ ...project, format: 'lumatic' });
   } catch {
     return null;
   }

@@ -2089,6 +2089,28 @@ export class Timeline {
     return best;
   }
 
+  /** A pose's duration bar under the mouse on a ring or zoom events row: clicking it picks the
+   *  pose (its settings on the right) instead of placing a new event on top of it. */
+  private poseBarAt(x: number, type: number) {
+    const beat = this.xToBeat(x);
+    let best: ReturnType<Timeline['poseMarks']>[number] | null = null;
+    let bestStart = Number.NEGATIVE_INFINITY;
+    for (const mark of this.poseMarks(type)) {
+      const block = this.editor.ringBlocks.find((item) => item.id === mark.block.id);
+      if (block === undefined) continue;
+      const rings = this.editor.ringInfo.find((system) => system.name === block.system)?.rings ?? this.editor.ringInfo[0]?.rings ?? 1;
+      const span = isZoom(block)
+        ? mark.pose.duration
+        : mark.pose.duration + ringDelay(mark.pose, mark.pose.reverse === true ? 0 : rings - 1, rings);
+      if (span <= 0) continue;
+      if (beat >= mark.beat - 1e-6 && beat <= mark.beat + span + 1e-6 && mark.beat > bestStart) {
+        bestStart = mark.beat;
+        best = mark;
+      }
+    }
+    return best;
+  }
+
   /** A pose moved to `to` (song beat): its block grows to take it (or starts there, before it); its
    *  move as long as a beat, shortened to end where the next pose on the row starts — and the pose
    *  before it, if it would run over it, shortened to end where this one starts. */
@@ -3223,6 +3245,16 @@ export class Timeline {
         if (item.row.kind === 'raw' && !isRingRow(item.row.type)) {
           this.placeRaw(item.row.type, beat);
           return;
+        }
+        // (a ring or zoom events row: a pose's duration bar under the cursor — the pose is picked
+        // instead of a new event being placed on top of it; empty space still draws a new one)
+        if (item.row.kind === 'raw' && isRingRow(item.row.type)) {
+          const pose = this.poseBarAt(x, item.row.type);
+          if (pose !== null) {
+            this.editor.pickPose({ blockId: pose.block.id, poseId: pose.pose.id });
+            this.needsDraw = true;
+            return;
+          }
         }
         const from = this.snapView(beat);
         this.drag = { kind: 'create', row: item.row, from, to: from, x0: x, moved: false };

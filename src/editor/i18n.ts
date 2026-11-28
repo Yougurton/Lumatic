@@ -13,6 +13,18 @@ import { settings, type Language } from './settings';
 
 export const language = (): Language => settings().language;
 
+let ruToEnMap: Map<string, string> | null = null;
+/** The English key a Russian catalog value was translated from (stored-name normalization:
+ *  effects placed before the English migration carry Russian names that have no EN->RU pair). */
+export function ruToEn(text: string): string | undefined {
+  ruToEnMap ??= (() => {
+    const map = new Map<string, string>();
+    for (const [en, ru] of Object.entries(RU)) if (!map.has(ru)) map.set(ru, en);
+    return map;
+  })();
+  return ruToEnMap.get(text);
+}
+
 const LATIN_WORD = /[A-Za-z]{2,}/u;
 
 interface Pattern {
