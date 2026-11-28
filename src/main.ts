@@ -159,21 +159,21 @@ window.chroeditorNative?.preview?.onPatch((patch) => {
 });
 byId('view-detach').hidden = !detachedPreview.available;
 byId('view-detach').addEventListener('click', () => {
-  void detachedPreview.detach().catch((error: unknown) => editor.setStatus(`Не удалось открепить 3D-вид: ${error instanceof Error ? error.message : String(error)}`));
+  void detachedPreview.detach().catch((error: unknown) => editor.setStatus(`Could not detach the 3D view: ${error instanceof Error ? error.message : String(error)}`));
 });
 byId('preview-attach').addEventListener('click', () => detachedPreview.close());
 function syncViewTools() {
   byId('view-lights').classList.toggle('active', settings().previewLights);
-  byId('view-lights').title = settings().previewLights ? 'Свет карты в 3D включён. Выключить: все лампы будут гореть белым на 30 %' : 'Свет карты в 3D выключен: лампы горят белым на 30 %. Включить';
+  byId('view-lights').title = settings().previewLights ? 'The map\'s lights are on in 3D. Turn off: every lamp glows white at 30 %' : 'The map\'s lights are off in 3D: lamps glow white at 30 %. Turn on';
   const notesShown = editor.tab === 'notes' || settings().notes;
   byId('view-notes').classList.toggle('active', notesShown);
   (byId('view-notes') as HTMLButtonElement).disabled = editor.tab === 'notes';
-  byId('view-notes').title = editor.tab === 'notes' ? 'На вкладке «Ноты» ноты видны всегда' : settings().notes ? 'Ноты, бомбы и стены в 3D видны. Скрыть' : 'Показать ноты, бомбы и стены в 3D';
+  byId('view-notes').title = editor.tab === 'notes' ? 'On the Notes tab the notes are always shown' : settings().notes ? 'Notes, bombs and walls are shown in 3D. Hide' : 'Show notes, bombs and walls in 3D';
   byId('view-reset').hidden = !fly.isFree;
   const mode = byId('view-mode');
   mode.hidden = editor.tab !== 'notes';
-  mode.textContent = editor.noteView === 'track' ? '🎮 Как в игре' : '🛤 Дорожка';
-  mode.title = editor.noteView === 'track' ? 'Показать ноты как в игре: они летят к игроку' : 'Вернуть дорожку редактора: ноты стоят вдоль неё, ставятся на стену у курсора';
+  mode.textContent = editor.noteView === 'track' ? '🎮 As in game' : '🛤 Track';
+  mode.title = editor.noteView === 'track' ? 'Show the notes as in the game: flying at the player' : 'Back to the editor\'s track: notes stand along it and are placed on the wall at the cursor';
 }
 byId('view-lights').addEventListener('click', () => setSettings({ previewLights: !settings().previewLights }));
 byId('view-notes').addEventListener('click', () => setSettings({ notes: !settings().notes }));
@@ -200,7 +200,7 @@ byId('env-snap').addEventListener('click', () => envView.setSnap(!envView.snap))
 byId('env-auto').addEventListener('click', () => {
   editor.animAuto = !editor.animAuto;
   byId('env-auto').classList.toggle('active', editor.animAuto);
-  editor.setStatus(tr(editor.animAuto ? 'Автоключ включён: любое изменение положения, поворота или масштаба ставит ключ на текущей доле' : 'Автоключ выключен: меняется исходное положение объекта (у уже анимированного свойства — ключ на текущей доле)'));
+  editor.setStatus(tr(editor.animAuto ? 'Auto-key on: any change of position, rotation or scale sets a key at the current beat' : 'Auto-key off: the object\'s base placement changes (for an already animated property — a key at the current beat)'));
 });
 byId('env-add').addEventListener('click', (event) => {
   const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
@@ -226,7 +226,7 @@ window.addEventListener(
     } else if (!ctrl && event.code === 'KeyK' && editor.envSelection.length > 0) editor.addAnimKeys(editor.envSelection, [envView.mode === 'rotate' ? 'rotation' : envView.mode === 'scale' ? 'scale' : 'position']);
     else if (!ctrl && event.code === 'Escape' && editor.linkPicking !== null) {
       editor.linkPicking = null;
-      editor.setStatus(tr('Привязка отменена'));
+      editor.setStatus(tr('Attaching cancelled'));
       editor.emit('selection');
     } else if (!ctrl && event.code === 'Escape' && editor.animSelection.size > 0) editor.selectAnimKeys([]);
     else if (!ctrl && event.code === 'Escape' && editor.envSelection.length > 0) editor.selectEnv([]);
@@ -276,7 +276,7 @@ function formatTime(seconds: number) {
 function refreshToolbar() {
   status.textContent = `${editor.dirty ? '● ' : ''}${editor.status}`;
   saveButton.disabled = editor.project === null || editor.map?.folder.readOnly === true;
-  saveButton.title = editor.map?.folder.readOnly === true ? 'CustomLevels открыт только для чтения: при редактировании будет предложена копия в CustomWIPLevels' : '';
+  saveButton.title = editor.map?.folder.readOnly === true ? 'CustomLevels is read-only: editing will prompt you to create a copy in CustomWIPLevels' : '';
   byId<HTMLButtonElement>('settings').disabled = editor.project === null;
   byId<HTMLButtonElement>('beatsaver').disabled = editor.project === null;
   byId<HTMLButtonElement>('quest').disabled = editor.project === null;
@@ -312,12 +312,12 @@ function showSelection() {
   if (key === shownInfo) return;
   shownInfo = key;
   selectionInfo.hidden = selected === 0;
-  selectionInfo.textContent = tr('▣ Выделено: {0}', selected);
-  selectionInfo.title = notes ? tr('Выделено объектов: {0}. Esc — снять выделение', selected) : tr('Выделено событий: {0}. Esc — снять выделение', selected);
+  selectionInfo.textContent = tr('▣ Selected: {0}', selected);
+  selectionInfo.title = notes ? tr('Objects selected: {0}. Esc — deselect', selected) : tr('Events selected: {0}. Esc — clear the selection', selected);
   clipboardInfo.hidden = board === null || board.count === 0;
   if (board !== null) {
-    clipboardInfo.textContent = board.rows > 1 ? tr('📋 В буфере: {0} ({1} стр.)', board.count, board.rows) : tr('📋 В буфере: {0}', board.count);
-    clipboardInfo.title = tr('Скопировано: {0}. Ctrl+V — вставить, правый клик по пустому месту таймлайна — куда вставить', board.count);
+    clipboardInfo.textContent = board.rows > 1 ? tr('📋 Copied: {0} ({1} rows)', board.count, board.rows) : tr('📋 Copied: {0}', board.count);
+    clipboardInfo.title = tr('Copied: {0}. Ctrl+V — paste, a right click on an empty spot of the timeline — where to paste', board.count);
   }
 }
 
@@ -349,10 +349,10 @@ function showGrid() {
   const changed = grid !== shownGrid;
   shownGrid = grid;
   shownView = view;
-  const name = (value: number) => GRIDS.find(([known]) => Math.abs(known - value) < 1e-9)?.[1] ?? (value > 0 ? beatsLabel(value) : tr('нет'));
+  const name = (value: number) => GRIDS.find(([known]) => Math.abs(known - value) < 1e-9)?.[1] ?? (value > 0 ? beatsLabel(value) : tr('none'));
   // (the timeline seen from far: events go on the grid that shows there)
   gridValue.textContent = view === null ? name(grid) : `${name(grid)} → ${name(view)}`;
-  gridBadge.title = view === null ? '' : tr('Таймлайн отдалён: события ставятся и двигаются по видимой сетке ({0})', name(view));
+  gridBadge.title = view === null ? '' : tr('The timeline is zoomed out: events go on the visible grid ({0})', name(view));
   if (first || !changed) return;
   // (the drums of beats everywhere step by the grid: drawn again)
   editor.emit('grid');
@@ -378,7 +378,7 @@ function tick(now: number) {
   showRate();
   editor.tickTrial();
   const seconds = editor.clock?.currentTime() ?? 0;
-  timeLabel.textContent = tr('{0} · доля {1}', formatTime(seconds), editor.playhead().toFixed(3));
+  timeLabel.textContent = tr('{0} · beat {1}', formatTime(seconds), editor.playhead().toFixed(3));
   playButton.textContent = editor.isPlaying() ? '❚❚' : '▶';
   showSelection();
   requestAnimationFrame(tick);
@@ -389,7 +389,7 @@ editor.onChange(() => refreshToolbar());
 
 async function openFolder(folder: MapFolder | null) {
   if (folder === null) return;
-  if (editor.dirty && !window.confirm('Несохранённые изменения пропадут. Открыть другую карту?')) return;
+  if (editor.dirty && !window.confirm('Unsaved changes will be lost. Open another map?')) return;
   try {
     timeline.saveView();
     await editor.open(folder);
@@ -397,7 +397,7 @@ async function openFolder(folder: MapFolder | null) {
     void refreshRecent();
   } catch (error) {
     console.error(error);
-    editor.setStatus(`Не удалось открыть: ${error instanceof Error ? error.message : String(error)}`);
+    editor.setStatus(`Couldn't open: ${error instanceof Error ? error.message : String(error)}`);
   }
 }
 
@@ -409,16 +409,16 @@ editor.onDirty = () => {
   const original = map.folder;
   void (async () => {
     const answer = await choose(
-      'Чужая карта из CustomLevels',
-      'Она открыта только для чтения. Создать копию в CustomWIPLevels и редактировать уже её? Оригинал не будет изменён.',
-      ['Создать копию в CustomWIPLevels', 'Отмена'],
+      'A CustomLevels map owned by someone else',
+      'It is read-only. Create a copy in CustomWIPLevels and edit that instead? The original will not be changed.',
+      ['Create a copy in CustomWIPLevels', 'Cancel'],
     );
     try {
       if (answer === 0) {
         const copy = await copyMapToWip(original.name, settings().mapFolder || settings().gameFolder);
-        if (copy === null) throw new Error('не удалось создать копию');
+        if (copy === null) throw new Error('could not create a copy');
         map.folder = copy;
-        editor.setStatus(`Создана копия в CustomWIPLevels: ${copy.name}`);
+        editor.setStatus(`Copy created in CustomWIPLevels: ${copy.name}`);
       } else {
         timeline.saveView();
         await editor.open(original);
@@ -426,7 +426,7 @@ editor.onDirty = () => {
       }
     } catch (error) {
       console.error(error);
-      editor.setStatus(`Не удалось создать копию: ${error instanceof Error ? error.message : String(error)}`);
+      editor.setStatus(`Could not create a copy: ${error instanceof Error ? error.message : String(error)}`);
     } finally {
       copyingMap = false;
     }
@@ -438,7 +438,7 @@ async function refreshRecent() {
   const list = await recentFolders();
   recentSelect.hidden = list.length === 0;
   recentSelect.replaceChildren(
-    Object.assign(document.createElement('option'), { value: '', textContent: 'Недавние…' }),
+    Object.assign(document.createElement('option'), { value: '', textContent: 'Recent…' }),
     ...list.map((path) => Object.assign(document.createElement('option'), { value: path, textContent: path.split(/[\\/]/).at(-1) ?? path, title: path })),
   );
 }
@@ -451,7 +451,7 @@ byId('open').addEventListener('click', () => {
 byId('new-map').addEventListener('click', () => void newMap());
 
 async function newMap() {
-  if (editor.dirty && !window.confirm('Несохранённые изменения пропадут. Создать новую карту?')) return;
+  if (editor.dirty && !window.confirm('Unsaved changes will be lost. Create a new map?')) return;
   let mapper = '';
   try {
     mapper = localStorage.getItem('chroeditor.mapper') ?? '';
@@ -464,7 +464,7 @@ async function newMap() {
   await openFolder(made.folder);
   // (a ready-made environment: put on the new difficulty as the Environment window does)
   if (made.preset !== undefined) await editor.setEnvironmentMods({ preset: made.preset });
-  editor.setStatus(`Карта создана: ${made.folder.name}`);
+  editor.setStatus(`Map created: ${made.folder.name}`);
 }
 recentSelect.addEventListener('change', () => {
   const path = recentSelect.value;
@@ -474,7 +474,7 @@ recentSelect.addEventListener('change', () => {
 difficultySelect.addEventListener('change', () => {
   const row = editor.difficulties().find((item) => item.key === difficultySelect.value);
   if (row === undefined) return;
-  if (editor.dirty && !window.confirm('Несохранённые изменения пропадут. Переключить сложность?')) {
+  if (editor.dirty && !window.confirm('Unsaved changes will be lost. Switch the difficulty?')) {
     refreshToolbar();
     return;
   }
@@ -503,7 +503,7 @@ async function save() {
     await editor.save();
   } catch (error) {
     console.error(error);
-    editor.setStatus(`Не сохранено: ${error instanceof Error ? error.message : String(error)}`);
+    editor.setStatus(`Not saved: ${error instanceof Error ? error.message : String(error)}`);
   }
 }
 
@@ -516,10 +516,10 @@ function packOptions(): Promise<{ lumatic: boolean } | null> {
     const box = document.createElement('div');
     box.className = 'ce-dialog adjust-dialog';
     box.innerHTML = `
-      <div class="ce-dialog-title">Архив для BeatSaver</div>
-      <div class="nm-dim">Карта сохранится, в архив попадут Info.dat и файлы, на которые он указывает: песня, обложка, сложности.</div>
-      <label class="adjust-check"><input type="checkbox" data-id="lumatic"> Добавить файлы Lumatic (проекты сложностей: эффекты, группы, кольца — чтобы продолжить работу в Lumatic)</label>
-      <div class="ce-dialog-buttons"><button type="button" data-id="cancel">Отмена</button><button type="button" class="primary" data-id="pack">Собрать</button></div>`;
+      <div class="ce-dialog-title">Archive for BeatSaver</div>
+      <div class="nm-dim">The map is saved; the archive gets Info.dat and the files it points to: the song, the cover, the difficulties.</div>
+      <label class="adjust-check"><input type="checkbox" data-id="lumatic"> Add Lumatic's files (the difficulties' projects: effects, groups, rings, to keep working in Lumatic)</label>
+      <div class="ce-dialog-buttons"><button type="button" data-id="cancel">Cancel</button><button type="button" class="primary" data-id="pack">Pack</button></div>`;
     shade.append(box);
     document.body.append(shade);
     const check = box.querySelector<HTMLInputElement>('[data-id="lumatic"]')!;
@@ -556,24 +556,24 @@ async function exportBeatSaver() {
   if (options === null) return;
   try {
     if (editor.dirty) await editor.save();
-    editor.setStatus(tr('Собираю архив для BeatSaver…'));
+    editor.setStatus(tr('Packing the archive for BeatSaver…'));
     const pack = await packForBeatSaver(map.folder.files, (name) => map.folder.readBinary(name), options);
-    if (pack.missing.length > 0 && !window.confirm(tr('Info.dat указывает на файлы, которых нет в папке: {0}. Всё равно собрать архив?', pack.missing.join(', ')))) {
-      editor.setStatus(tr('Архив не собран'));
+    if (pack.missing.length > 0 && !window.confirm(tr('Info.dat points to files that aren\'t in the folder: {0}. Pack the archive anyway?', pack.missing.join(', ')))) {
+      editor.setStatus(tr('The archive wasn\'t made'));
       return;
     }
     const infoName = map.folder.files.find((name) => name.toLowerCase() === 'info.dat')!;
     const where = await saveFileAs(packName(await map.folder.readText(infoName)), pack.data, 'Zip', ['zip']);
     if (where === null) {
-      editor.setStatus(tr('Архив не собран'));
+      editor.setStatus(tr('The archive wasn\'t made'));
       return;
     }
     const size = (pack.data.byteLength / 1024 / 1024).toFixed(1);
-    editor.setStatus(tr('Архив для BeatSaver: {0} ({1} МБ, файлов: {2})', where, size, pack.files.length));
-    if (pack.warnings.length > 0) window.alert(`${tr('Архив сохранён, но BeatSaver может быть недоволен:')}\n\n${pack.warnings.map((line) => `• ${line}`).join('\n')}`);
+    editor.setStatus(tr('BeatSaver archive: {0} ({1} MB, {2} files)', where, size, pack.files.length));
+    if (pack.warnings.length > 0) window.alert(`${tr('The archive is saved, but BeatSaver may object:')}\n\n${pack.warnings.map((line) => `• ${line}`).join('\n')}`);
   } catch (error) {
     console.error(error);
-    editor.setStatus(tr('Архив не собран: {0}', error instanceof Error ? error.message : String(error)));
+    editor.setStatus(tr('The archive wasn\'t made: {0}', error instanceof Error ? error.message : String(error)));
   }
 }
 byId('beatsaver').addEventListener('click', () => void exportBeatSaver());
@@ -601,7 +601,7 @@ onSettings((now, before) => {
  *  when it can be (the desktop app), the changes saved first if the user wants. */
 async function restart() {
   if (editor.dirty) {
-    if (!window.confirm('Сохранить изменения и перезапустить редактор?')) return;
+    if (!window.confirm('Save the changes and restart the editor?')) return;
     await save();
     if (editor.dirty) return;
   }
@@ -678,13 +678,13 @@ const quietNow = () => buttonsDown === 0 && performance.now() - lastInput > 1500
 const brushStart = (mode: StartMode, name: string) => {
   editor.brush.startMode = mode;
   editor.emit('selection');
-  editor.setStatus(`Кисть: ${name}`);
+  editor.setStatus(`Brush: ${name}`);
 };
 const brushColor = (ref: 'left' | 'right' | 'white', name: string) => {
   editor.brush.color = { ...editor.brush.color, ref };
   delete editor.brush.color.rgb;
   editor.emit('selection');
-  editor.setStatus(`Кисть: ${name}`);
+  editor.setStatus(`Brush: ${name}`);
 };
 const stepGrid = (finer: boolean) => timeline.stepGrid(finer);
 const stepRate = (up: boolean) => editor.stepRate(up);
@@ -694,7 +694,7 @@ const ACTIONS_RUN: Record<string, () => void> = {
   back: () => editor.seek(Math.max(0, editor.snapBeat(editor.playhead()) - (editor.snap || 0.25))),
   forward: () => editor.seek(editor.snapBeat(editor.playhead()) + (editor.snap || 0.25)),
   goto: () =>
-    void ask('Перейти к доле', String(Math.round(editor.playhead() * 1000) / 1000)).then((text) => {
+    void ask('Go to beat', String(Math.round(editor.playhead() * 1000) / 1000)).then((text) => {
       const beat = Number(text?.replace(',', '.'));
       if (text !== null && Number.isFinite(beat)) editor.seek(Math.max(0, beat));
     }),
@@ -718,13 +718,13 @@ const ACTIONS_RUN: Record<string, () => void> = {
     const bookmark = editor.nextBookmark(1);
     if (bookmark !== undefined) editor.seek(bookmark.beat);
   },
-  on: () => brushStart('on', 'включить'),
-  flash: () => brushStart('flash', 'вспышка'),
-  fade: () => brushStart('fade', 'угасание'),
-  fadeIn: () => brushStart('fadeIn', 'нарастание'),
-  left: () => brushColor('left', 'левый цвет'),
-  right: () => brushColor('right', 'правый цвет'),
-  white: () => brushColor('white', 'белый цвет'),
+  on: () => brushStart('on', 'on'),
+  flash: () => brushStart('flash', 'flash'),
+  fade: () => brushStart('fade', 'fade'),
+  fadeIn: () => brushStart('fadeIn', 'fade in'),
+  left: () => brushColor('left', 'left color'),
+  right: () => brushColor('right', 'right color'),
+  white: () => brushColor('white', 'white color'),
   undo: () => editor.undo(),
   redo: () => editor.redo(),
   copy: () => editor.copy(),
@@ -749,7 +749,7 @@ const ACTIONS_RUN: Record<string, () => void> = {
   },
   mirror: () => {
     const moved = editor.mirrorAcrossRows();
-    editor.setStatus(moved > 0 ? `Отзеркалено по строкам: ${String(moved)} событий` : 'Для зеркала по строкам выделите события на двух строках и больше');
+    editor.setStatus(moved > 0 ? `Mirrored across rows: ${String(moved)} events` : 'To mirror across rows, select events on two rows or more');
   },
   mirrorTime: () => editor.mirrorInTime(),
   adjust: () => adjustDialog(editor),
@@ -846,7 +846,7 @@ function runEditorAction(action: string) {
     else if (editor.tool.kind !== 'clip') {
       editor.tool = { kind: 'clip' };
       library.render();
-      editor.setStatus('Рисование обычного света');
+      editor.setStatus('Drawing plain light');
     } else if (editor.selection.size > 0 && editor.openEffect === null) editor.select([]);
     else if (editor.openEffect !== null) editor.enterEffect(null);
     else if (editor.lightSelection.size > 0) editor.selectLights([]);
@@ -905,7 +905,7 @@ document.addEventListener('change', (event) => {
 // leaving with unsaved changes: the desktop window asks (electron/main.ts — it calls these two); a
 // browser has only its own question
 Object.assign(window, {
-  chroeditorUnsaved: () => (editor.dirty && editor.project !== null ? `${editor.map?.parsed.mapMeta.title ?? ''} — ${editor.row?.label ?? ''}: изменения не сохранены.` : null),
+  chroeditorUnsaved: () => (editor.dirty && editor.project !== null ? `${editor.map?.parsed.mapMeta.title ?? ''} — ${editor.row?.label ?? ''}: there are unsaved changes.` : null),
   chroeditorSave: async () => {
     try {
       await editor.save();
@@ -1055,7 +1055,7 @@ function applySplit() {
     }
     applySplit();
   });
-  splitter.title = 'Тяните, чтобы поменять высоту таймлайна (у света и у нот она своя); двойной клик — как было';
+  splitter.title = 'Drag to change the timeline height (the lights and the notes each have their own); double click — back to default';
   window.addEventListener('mousemove', (event) => {
     if (!dragging) return;
     const bar = byId('toolbar').getBoundingClientRect().bottom;

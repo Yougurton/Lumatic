@@ -254,7 +254,7 @@ export class PresetPanel {
   }
 
   async saveSelection() {
-    const name = await ask('Название пресета', `Пресет ${String(this.presets.length + 1)}`);
+    const name = await ask('Preset name', `Preset ${String(this.presets.length + 1)}`);
     if (name === null) return;
     const preset = presetFromSelection(this.editor, name);
     if (preset === null) return;
@@ -263,7 +263,7 @@ export class PresetPanel {
     // with the others put in later
     const group = this.editor.groupSelection(name);
     if (group !== null) linkGroup(group, preset);
-    this.editor.setStatus(group === null ? `Пресет «${name}» сохранён` : `Пресет «${name}» сохранён, его события собраны в группу`);
+    this.editor.setStatus(group === null ? `Preset "${name}" saved` : `Preset "${name}" saved, its events collected into a group`);
   }
 
   render() {
@@ -273,10 +273,10 @@ export class PresetPanel {
     const head = document.createElement('div');
     head.className = 'pr-head';
     const title = document.createElement('span');
-    title.textContent = 'Пресеты';
+    title.textContent = 'Presets';
     const save = document.createElement('button');
-    save.textContent = '＋ Из выделенного';
-    save.title = 'Сохранить выделенные события как пресет';
+    save.textContent = '＋ From the selection';
+    save.title = 'Save the selected events as a preset';
     save.addEventListener('click', () => void this.saveSelection());
     this.saveButton = save;
     head.append(title, save);
@@ -284,13 +284,13 @@ export class PresetPanel {
     const more = document.createElement('div');
     more.className = 'pr-more';
     const fromMap = document.createElement('button');
-    fromMap.textContent = 'Импорт из карты…';
-    fromMap.title = 'Добавить пресеты другой карты (её папка)';
+    fromMap.textContent = 'Import from a map…';
+    fromMap.title = 'Add another map\'s presets (its folder)';
     fromMap.hidden = window.chroeditorNative?.paletteFromMap === undefined;
     fromMap.addEventListener('click', () => void this.importFromMap());
     const fromApp = document.createElement('button');
-    fromApp.textContent = 'Из общих…';
-    fromApp.title = 'Пресеты, сохранённые в приложении раньше (до того как пресеты стали храниться в карте)';
+    fromApp.textContent = 'From the app\'s…';
+    fromApp.title = 'Presets saved in the app before (when presets weren\'t kept in maps yet)';
     fromApp.hidden = appPresets().length === 0;
     fromApp.addEventListener('click', (event) => this.fromApp(event.clientX, event.clientY));
     more.append(fromMap, fromApp);
@@ -301,7 +301,7 @@ export class PresetPanel {
     if (this.presets.length === 0) {
       const empty = document.createElement('div');
       empty.className = 'pr-empty';
-      empty.textContent = 'Выделите события на таймлайне и сохраните их как пресет — он сохранится в этой карте; вставленные копии меняются вместе.';
+      empty.textContent = 'Select events on the timeline and save them as a preset — it is kept in this map; the copies put in change together.';
       list.append(empty);
     }
     for (const preset of this.presets) list.append(this.item(preset));
@@ -311,7 +311,7 @@ export class PresetPanel {
   private item(preset: Preset) {
     const item = document.createElement('div');
     item.className = 'pr-item';
-    item.title = 'Двойной клик — вставить в позицию курсора; ПКМ — действия';
+    item.title = 'Double click — insert at the cursor; right click — actions';
     const sketch = document.createElement('canvas');
     sketch.className = 'pr-sketch';
     sketch.width = 96 * 2;
@@ -326,22 +326,22 @@ export class PresetPanel {
     info.className = 'pr-info';
     const effects = preset.effects?.length ?? 0;
     const copies = this.editor.effects.filter((effect) => effect.preset === preset.id && effect.presetSync === true).length;
-    info.textContent = [formatBeats(preset.length), tr('{0} соб.', preset.clips.length + preset.raw.length + (preset.rings ?? []).length), ...(effects > 0 ? [tr('{0} эфф.', effects)] : []), ...(copies > 0 ? [`${String(copies)} ⇄`] : [])].join(' · ');
-    if (copies > 0) info.title = `Копий на таймлайне, меняющихся вместе: ${String(copies)}`;
+    info.textContent = [formatBeats(preset.length), tr('{0} ev.', preset.clips.length + preset.raw.length + (preset.rings ?? []).length), ...(effects > 0 ? [tr('{0} eff.', effects)] : []), ...(copies > 0 ? [`${String(copies)} ⇄`] : [])].join(' · ');
+    if (copies > 0) info.title = `Copies on the timeline changing together: ${String(copies)}`;
     text.append(name, info);
     const insert = document.createElement('button');
-    insert.textContent = 'Вставить';
-    insert.title = 'Вставить в позицию курсора (красная линия)';
+    insert.textContent = 'Insert';
+    insert.title = 'Insert at the cursor (the red line)';
     insert.addEventListener('click', () => this.insert(preset));
     item.append(sketch, text, insert);
     item.addEventListener('dblclick', () => this.insert(preset));
     item.addEventListener('contextmenu', (event) => {
       event.preventDefault();
       showMenu(event.clientX, event.clientY, [
-        { label: 'Вставить в позицию курсора', action: () => this.insert(preset) },
-        { label: 'Переименовать…', action: () => void this.rename(preset) },
+        { label: 'Insert at the cursor', action: () => this.insert(preset) },
+        { label: 'Rename…', action: () => void this.rename(preset) },
         null,
-        { label: 'Удалить пресет', action: () => this.remove(preset) },
+        { label: 'Delete preset', action: () => this.remove(preset) },
       ]);
     });
     return item;
@@ -353,14 +353,14 @@ export class PresetPanel {
   }
 
   private async rename(preset: Preset) {
-    const name = await ask('Новое название', preset.name);
+    const name = await ask('New name', preset.name);
     if (name === null) return;
     this.editor.setMapPresets(this.presets.map((item) => (item.id === preset.id ? { ...item, name } : item)));
     this.render();
   }
 
   private remove(preset: Preset) {
-    if (!window.confirm(`Удалить пресет «${preset.name}»? Его копии на таймлайне останутся обычными группами.`)) return;
+    if (!window.confirm(`Delete the preset "${preset.name}"? Its copies on the timeline stay as ordinary groups.`)) return;
     this.editor.setMapPresets(this.presets.filter((item) => item.id !== preset.id));
     for (const effect of this.editor.effects) if (effect.preset === preset.id) delete effect.presetSync;
     this.render();
@@ -373,7 +373,7 @@ export class PresetPanel {
     const have = new Set(this.presets.map((item) => item.id));
     const fresh = ((found.presets ?? []) as Preset[]).filter((item) => typeof item === 'object' && item !== null && typeof item.id === 'string' && !have.has(item.id));
     if (fresh.length > 0) this.editor.setMapPresets([...this.presets, ...fresh]);
-    this.editor.setStatus(fresh.length > 0 ? `Из карты «${found.name}» добавлено пресетов: ${String(fresh.length)}` : `В карте «${found.name}» новых пресетов нет`);
+    this.editor.setStatus(fresh.length > 0 ? `${String(fresh.length)} presets added from the map "${found.name}"` : `The map "${found.name}" has no new presets`);
     this.render();
   }
 
@@ -387,10 +387,10 @@ export class PresetPanel {
       this.render();
     };
     showMenu(x, y, [
-      { label: 'Общие пресеты приложения', heading: true },
-      { label: 'Все в эту карту', hint: String(own.length), action: () => take(own) },
+      { label: 'The app\'s presets', heading: true },
+      { label: 'All into this map', hint: String(own.length), action: () => take(own) },
       null,
-      ...own.map((item) => ({ label: item.name, hint: have.has(item.id) ? 'уже есть' : formatBeats(item.length), disabled: have.has(item.id), action: () => take([item]) })),
+      ...own.map((item) => ({ label: item.name, hint: have.has(item.id) ? 'already here' : formatBeats(item.length), disabled: have.has(item.id), action: () => take([item]) })),
     ]);
   }
 
@@ -422,7 +422,7 @@ export class PresetPanel {
 
 function formatBeats(beats: number) {
   const value = Math.round(beats * 100) / 100;
-  return tr(value === 1 ? '{0} доля' : value > 1 && value < 5 && Number.isInteger(value) ? '{0} доли' : '{0} долей', value);
+  return tr(value === 1 ? '{0} beat' : value > 1 && value < 5 && Number.isInteger(value) ? '{0} beats' : '{0} beats', value);
 }
 
 // ----- copies kept in step ------------------------------------------------------------------------------

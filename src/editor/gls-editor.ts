@@ -29,20 +29,20 @@ interface ShownLane {
 }
 
 const EASINGS: [GlsEasing, string][] = [
-  ['none', 'Без перехода'],
-  ['linear', 'Линейно'],
-  ['inQuad', 'Разгон (InQuad)'],
-  ['outQuad', 'Торможение (OutQuad)'],
-  ['inOutQuad', 'Разгон и торможение'],
+  ['none', 'No transition'],
+  ['linear', 'Linear'],
+  ['inQuad', 'Ease in (InQuad)'],
+  ['outQuad', 'Ease out (OutQuad)'],
+  ['inOutQuad', 'Ease in and out'],
 ];
 
 /** How a GLS easing goes (for its pick's pictures): 'none' — at once. */
 const glsCurve = (kind: GlsEasing) => (t: number) => (kind === 'none' ? (t > 0 ? 1 : 0) : ease(kind, t));
 
 const TRANSITIONS: [GlsTransition, string, string][] = [
-  ['instant', 'Сразу', 'Значение ставится мгновенно'],
-  ['fade', 'Плавно', 'Плавный переход от предыдущего события к этому'],
-  ['extend', 'Продлить', 'Держит предыдущее значение до этого места, следующий переход начинается отсюда'],
+  ['instant', 'Instant', 'The value is set instantly'],
+  ['fade', 'Smooth', 'A smooth transition from the previous event to this one'],
+  ['extend', 'Extend', 'Holds the previous value up to here; the next transition starts from here'],
 ];
 
 const STROBES = [0, 1, 2, 4, 8, 16, 32];
@@ -86,7 +86,7 @@ export class GlsEditor {
   /** The block's groups: its own first, then the ones added — each with what it runs over and its boxes. */
   private lanes(effect: Effect | undefined = this.effect()): ShownLane[] {
     if (effect === undefined) return [];
-    const name = (target: Pick<Effect, 'target' | 'type' | 'ids'>) => (target.target !== undefined ? (findGroup(this.editor.groups, target.target)?.group.name ?? 'группа') : (this.editor.rows.find((row) => row.kind === 'group' && row.type === target.type) as { label?: string } | undefined)?.label ?? `тип ${String(target.type)}`);
+    const name = (target: Pick<Effect, 'target' | 'type' | 'ids'>) => (target.target !== undefined ? (findGroup(this.editor.groups, target.target)?.group.name ?? 'group') : (this.editor.rows.find((row) => row.kind === 'group' && row.type === target.type) as { label?: string } | undefined)?.label ?? `type ${String(target.type)}`);
     return [
       { id: '', name: name(effect), target: effect, boxes: effect.gls?.boxes ?? [] },
       ...(effect.gls?.lanes ?? []).map((lane) => ({ id: lane.id, name: name(lane), target: lane, boxes: lane.boxes })),
@@ -435,7 +435,7 @@ export class GlsEditor {
     if (this.side !== null) {
       const box = this.box();
       const lane = this.laneOf(box?.id);
-      const title = Object.assign(document.createElement('div'), { className: 'gls-side-title', textContent: box === undefined || lane === undefined ? 'GLS' : `${lane.name} · ${String(lane.boxes.indexOf(box) + 1)}. ${box.kind === 'color' ? 'Свет' : 'Кольца'}` });
+      const title = Object.assign(document.createElement('div'), { className: 'gls-side-title', textContent: box === undefined || lane === undefined ? 'GLS' : `${lane.name} · ${String(lane.boxes.indexOf(box) + 1)}. ${box.kind === 'color' ? 'Lights' : 'Rings'}` });
       this.side.replaceChildren(title, this.boxSettings());
       this.side.scrollTop = sideScroll;
     }
@@ -463,7 +463,7 @@ export class GlsEditor {
         },
       };
     } else if (turn !== undefined) {
-      this.editor.glsInspect = { render: (root) => root.append(heading('Поворот колец'), this.rotationEventPanel(turn)) };
+      this.editor.glsInspect = { render: (root) => root.append(heading('Ring turn'), this.rotationEventPanel(turn)) };
     } else this.editor.glsInspect = {};
     this.editor.emit('selection');
   }
@@ -473,31 +473,31 @@ export class GlsEditor {
     head.className = 'gls-head';
     const title = document.createElement('span');
     title.className = 'gls-title';
-    title.textContent = 'GLS-группа';
+    title.textContent = 'GLS group';
     const name = textInput(effect.name, (value) => this.change((item) => (item.name = value || item.name)));
     name.className = 'gls-name';
     const target = effect.target === undefined ? undefined : findGroup(this.editor.groups, effect.target)?.group;
     const where = document.createElement('span');
     where.className = 'gls-dim';
     const lanes = this.lanes(effect);
-    where.textContent = lanes.length > 1 ? `групп: ${String(lanes.length)} · элементов: ${String(lanes.reduce((sum, lane) => sum + this.editor.effectItemsOf(lane.target).length, 0))}` : `${target !== undefined ? `на группе «${target.name}»` : 'на строке ламп'} · элементов: ${String(this.editor.effectItemsOf(effect).length)}`;
-    const length = labeled('Длина, долей', numberInput(effect.end - effect.start, 0.25, (value) => this.change((item) => (item.end = item.start + Math.max(0.25, value)))));
-    const layer = labeled('Слой', numberInput(effect.layer, 1, (value) => this.change((item) => (item.layer = Math.max(0, Math.round(value))))));
-    const play = button(this.editor.previewExtra !== null ? '■ Стоп' : '▶ Проиграть', 'Проиграть блок по кругу в окне просмотра (Пробел)', () => {
+    where.textContent = lanes.length > 1 ? `${String(lanes.length)} groups · ${String(lanes.reduce((sum, lane) => sum + this.editor.effectItemsOf(lane.target).length, 0))} items` : `${target !== undefined ? `on the group "${target.name}"` : 'on the light row'} · ${String(this.editor.effectItemsOf(effect).length)} items`;
+    const length = labeled('Length, beats', numberInput(effect.end - effect.start, 0.25, (value) => this.change((item) => (item.end = item.start + Math.max(0.25, value)))));
+    const layer = labeled('Layer', numberInput(effect.layer, 1, (value) => this.change((item) => (item.layer = Math.max(0, Math.round(value))))));
+    const play = button(this.editor.previewExtra !== null ? '■ Stop' : '▶ Play', 'Play the block in a loop in the view window (Space)', () => {
       this.play();
       this.render();
     });
-    const done = button('Готово', 'Закрыть (Esc)', () => this.close());
+    const done = button('Done', 'Close (Esc)', () => this.close());
     done.classList.add('primary');
-    const keep = button('💾 В пресеты', 'Сохранить блок в пресеты (вкладка «Пресеты»): вставляется на другие группы — фильтры подстраиваются под число их элементов', () => {
+    const keep = button('💾 To presets', 'Save the block to presets (the "Presets" tab): it goes onto other groups — the filters fit the number of their elements', () => {
       const before = this.editor.selection;
       this.editor.selection = new Set([effect.id]);
-      const preset = presetFromSelection(this.editor, effect.name || 'GLS-блок');
+      const preset = presetFromSelection(this.editor, effect.name || 'GLS block');
       this.editor.selection = before;
       if (preset === null) return;
       addPreset(this.editor, preset);
       this.editor.emit('selection');
-      this.editor.setStatus(`Пресет «${preset.name}» сохранён`);
+      this.editor.setStatus(`Preset "${preset.name}" saved`);
     });
     head.append(title, name, where, speedControl(this.editor), length, layer, play, keep, done);
     return head;
@@ -509,7 +509,7 @@ export class GlsEditor {
     const lanes = this.lanes(effect);
     const current = this.box();
     const allColor = lanes.flatMap((lane) => lane.boxes.filter((box) => box.kind === 'color').map((box) => ({ lane, box })));
-    const label = (lane: ShownLane, box: GlsBox) => `${lane.name} · ${String(lane.boxes.indexOf(box) + 1)}. ${box.kind === 'color' ? 'Свет' : 'Кольца'}`;
+    const label = (lane: ShownLane, box: GlsBox) => `${lane.name} · ${String(lane.boxes.indexOf(box) + 1)}. ${box.kind === 'color' ? 'Lights' : 'Rings'}`;
     /** A change to the boxes of one group (the block's own or an added one). */
     const changeLane = (laneId: string, patch: (boxes: GlsBox[], effect: Effect) => void) =>
       this.change((item) => {
@@ -520,10 +520,10 @@ export class GlsEditor {
       const head = document.createElement('div');
       head.className = 'gls-lane-head';
       const items = this.editor.effectItemsOf(lane.target).length;
-      head.append(Object.assign(document.createElement('b'), { textContent: lane.name }), Object.assign(document.createElement('span'), { className: 'gls-dim', textContent: `${String(items)} эл.` }));
+      head.append(Object.assign(document.createElement('b'), { textContent: lane.name }), Object.assign(document.createElement('span'), { className: 'gls-dim', textContent: `${String(items)} items` }));
       if (lane.id !== '') {
         head.append(
-          button('✕', 'Убрать группу из блока', () =>
+          button('✕', 'Take the group out of the block', () =>
             this.change((item) => {
               item.gls!.lanes = (item.gls!.lanes ?? []).filter((entry) => entry.id !== lane.id);
             }),
@@ -536,29 +536,29 @@ export class GlsEditor {
         row.className = `gls-box${box.id === current?.id ? ' active' : ''}`;
         const name = document.createElement('div');
         name.className = 'gls-box-name';
-        name.textContent = `${String(index + 1)}. ${box.kind === 'color' ? 'Свет' : 'Вращение колец'}${box.link !== undefined ? ' 🔗' : ''}`;
+        name.textContent = `${String(index + 1)}. ${box.kind === 'color' ? 'Lights' : 'Ring rotation'}${box.link !== undefined ? ' 🔗' : ''}`;
         const info = document.createElement('div');
         info.className = 'gls-dim';
-        info.textContent = box.kind === 'color' ? `${describeFilter(box)} · ${String(filterUnits(box.filter, items).length)} эл. · ${String((box.blocks ?? box.events).length)} соб.` : `${box.rings === '' ? 'все кольца' : ringSystemName(box.rings)} · ${String(box.rotations.length)} соб.`;
+        info.textContent = box.kind === 'color' ? `${describeFilter(box)} · ${String(filterUnits(box.filter, items).length)} items · ${String((box.blocks ?? box.events).length)} collections` : `${box.rings === '' ? 'all rings' : ringSystemName(box.rings)} · ${String(box.rotations.length)} collections`;
         const tools = document.createElement('div');
         tools.className = 'gls-box-tools';
         tools.append(
-          button('↑', 'Выше (важнее)', () => changeLane(lane.id, (boxes) => swap(boxes, index, index - 1)), index === 0),
-          button('↓', 'Ниже', () => changeLane(lane.id, (boxes) => swap(boxes, index, index + 1)), index === lane.boxes.length - 1),
-          button('⧉', 'Копия коробки', () => {
+          button('↑', 'Up (more important)', () => changeLane(lane.id, (boxes) => swap(boxes, index, index - 1)), index === 0),
+          button('↓', 'Down', () => changeLane(lane.id, (boxes) => swap(boxes, index, index + 1)), index === lane.boxes.length - 1),
+          button('⧉', 'Copy box', () => {
             const copy = copyBox(box);
             this.boxId = copy.id;
             changeLane(lane.id, (boxes) => boxes.splice(index + 1, 0, copy));
           }),
         );
         if (box.kind === 'color') {
-          const link = button('🔗', 'Связать события с другой коробкой, зеркальная копия в другую группу…', () => {
+          const link = button('🔗', 'Link the events with another box, a mirrored copy in another group…', () => {
             const rect = link.getBoundingClientRect();
             const others = allColor.filter((entry) => entry.box !== box);
             showMenu(rect.left, rect.bottom + 2, [
-              { label: 'Взять события у…', heading: true },
+              { label: 'Take the events of…', heading: true },
               ...others.map((entry) => ({
-                label: `${label(entry.lane, entry.box)}${entry.box.link !== undefined && entry.box.link === box.link ? ' (связаны)' : ''}`,
+                label: `${label(entry.lane, entry.box)}${entry.box.link !== undefined && entry.box.link === box.link ? ' (linked)' : ''}`,
                 action: () =>
                   this.change((item) => {
                     const boxes = this.allBoxes(item);
@@ -570,9 +570,9 @@ export class GlsEditor {
                     mine.blocks = structuredClone(theirs.blocks ?? []);
                   }),
               })),
-              ...(box.link === undefined ? [] : [{ label: 'Развязать', action: () => this.changeBox((item) => delete item.link) }]),
+              ...(box.link === undefined ? [] : [{ label: 'Unlink', action: () => this.changeBox((item) => delete item.link) }]),
               null,
-              { label: 'Зеркальная копия в группу (связана)…', heading: true },
+              { label: 'Mirrored copy into a group (linked)…', heading: true },
               ...lanes
                 .filter((other) => other.id !== lane.id)
                 .map((other) => ({
@@ -591,12 +591,12 @@ export class GlsEditor {
                     });
                   },
                 })),
-              ...(lanes.length < 2 ? [{ label: 'Сначала добавьте в блок ещё группу', disabled: true }] : []),
+              ...(lanes.length < 2 ? [{ label: 'Add another group to the block first', disabled: true }] : []),
             ]);
           });
           tools.append(link);
         }
-        tools.append(button('✕', 'Удалить коробку', () => changeLane(lane.id, (boxes) => boxes.splice(index, 1)), lanes.length === 1 && lane.boxes.length <= 1));
+        tools.append(button('✕', 'Delete box', () => changeLane(lane.id, (boxes) => boxes.splice(index, 1)), lanes.length === 1 && lane.boxes.length <= 1));
         row.append(name, info, tools);
         row.addEventListener('click', (event) => {
           if ((event.target as HTMLElement).tagName === 'BUTTON') return;
@@ -609,7 +609,7 @@ export class GlsEditor {
       const add = document.createElement('div');
       add.className = 'gls-add';
       add.append(
-        button('＋ Свет', `Новая коробка света в «${lane.name}»`, () => {
+                button('＋ Light', `New light box in "${lane.name}"`, () => {
           const box = newColorBox(this.editor.brush.color);
           this.boxId = box.id;
           changeLane(lane.id, (boxes) => boxes.push(box));
@@ -618,7 +618,7 @@ export class GlsEditor {
       if (lane.id === '') {
         const rings = this.editor.preview.ringSystems().some((system) => system.rotates);
         add.append(
-          button('＋ Кольца', rings ? 'Коробка вращения колец' : 'В этом окружении нет вращающихся колец', () => {
+          button('＋ Rings', rings ? 'Ring rotation box' : 'This environment has no rotating rings', () => {
             const box = newRotationBox();
             this.boxId = box.id;
             changeLane('', (boxes) => boxes.push(box));
@@ -628,7 +628,7 @@ export class GlsEditor {
       col.append(add);
     }
     // more groups in the same block (the timing shared, each with its own boxes)
-    const more = button('＋ Группа в блок…', 'Добавить в этот блок ещё одну группу ламп — со своими коробками', () => {
+    const more = button('＋ Group into the block…', 'Add another light group to this block — with its own boxes', () => {
       const rect = more.getBoundingClientRect();
       const taken = new Set(lanes.map((lane) => JSON.stringify([lane.target.target ?? null, lane.target.target === undefined ? lane.target.type : null])));
       const rows = this.editor.rows.filter((row) => row.kind === 'custom' || row.kind === 'group');
@@ -650,8 +650,8 @@ export class GlsEditor {
       const custom = rows.filter((row) => row.kind === 'custom').map(entry).filter((item) => item !== null);
       const plain = rows.filter((row) => row.kind === 'group').map(entry).filter((item) => item !== null);
       showMenu(rect.left, rect.bottom + 2, [
-        ...(custom.length > 0 ? [{ label: 'Ваши группы', heading: true }, ...custom] : []),
-        ...(plain.length > 0 ? [{ label: 'Строки ламп', heading: true }, ...plain] : []),
+        ...(custom.length > 0 ? [{ label: 'Your groups', heading: true }, ...custom] : []),
+        ...(plain.length > 0 ? [{ label: 'Light rows', heading: true }, ...plain] : []),
       ]);
     });
     more.className = 'gls-wide';
@@ -659,7 +659,7 @@ export class GlsEditor {
     // the game's "super add": a box per element (V2-style lighting inside one block)
     const lane = this.laneOf(current?.id);
     const items = lane === undefined ? 0 : this.editor.effectItemsOf(lane.target).length;
-    const each = button('Каждому элементу — своя коробка', 'Сделать по коробке на каждый элемент (шаг 0, сдвиг 1, 2, 3…) — как ручной свет V2', () => {
+    const each = button('A box for each item', 'Make a box for each item (step 0, offset 1, 2, 3…) — like manual V2 lighting', () => {
       const template = this.box();
       if (template === undefined || template.kind !== 'color' || lane === undefined) return;
       changeLane(lane.id, (boxes) => {
@@ -692,8 +692,8 @@ export class GlsEditor {
     const tabs = document.createElement('div');
     tabs.className = 'lib-tabs gls-side-tabs';
     for (const [key, label] of [
-      ['elements', box.kind === 'color' ? 'Элементы' : 'Кольца'],
-      ['spread', 'Распределение'],
+      ['elements', box.kind === 'color' ? 'Elements' : 'Rings'],
+      ['spread', 'Spread'],
     ] as const) {
       const tab = Object.assign(document.createElement('button'), { type: 'button', textContent: label });
       tab.classList.toggle('active', this.sideTab === key);
@@ -713,10 +713,10 @@ export class GlsEditor {
   private elementsTab(col: HTMLElement, box: GlsBox) {
     if (box.kind !== 'color') {
       const systems = this.editor.preview.ringSystems().filter((system) => system.rotates);
-      col.append(labeled('Какие кольца', select([['', 'Все кольца'], ...systems.map((system): [string, string] => [system.name, `${ringSystemName(system.name)} (${String(system.rings)})`])], box.rings, (value) => this.changeBox((item) => (item.rings = value)))));
+      col.append(labeled('Which rings', select([['', 'All rings'], ...systems.map((system): [string, string] => [system.name, `${ringSystemName(system.name)} (${String(system.rings)})`])], box.rings, (value) => this.changeBox((item) => (item.rings = value)))));
       const note = document.createElement('div');
       note.className = 'gls-note';
-      note.textContent = 'Вращение крутит все кольца выбранной системы (так устроены события колец Chroma). Лазеры классических окружений поворачивать событиями нельзя.';
+      note.textContent = 'Rotation turns all the rings of the chosen system (that\'s how Chroma ring events work). Lasers of classic environments can\'t be turned by events.';
       col.append(note);
       return;
     }
@@ -724,29 +724,29 @@ export class GlsEditor {
     const count = this.itemsOfBox(box).length;
     col.append(this.lampPicker(effect, box));
     const picked = new Set(filterUnits({ ...box.filter, limit: 1, random: box.filter.random === 'pick' ? 'none' : box.filter.random }, count).flat());
-    const invert = button('⇄ Инвертировать', 'Выбрать невыбранные лампы, а выбранные снять', () =>
+    const invert = button('⇄ Invert', 'Pick the unpicked lamps and unpick the picked ones', () =>
       this.changeBox((item) => (item.filter = filterFor(Array.from({ length: count }, (_, index) => index).filter((index) => !picked.has(index)), count, item.filter))),
     );
     invert.className = 'gls-invert';
     col.append(invert);
     // the order: a list
-    col.append(heading('Порядок'));
+    col.append(heading('Order'));
     col.append(this.orderList(box));
     if (box.filter.random !== 'none') {
       const seed = document.createElement('div');
       seed.className = 'gls-seed';
       seed.append(
-        labeled('Сид случайности', numberInput(box.filter.seed, 1, (value) => this.changeBox((item) => (item.filter.seed = Math.max(0, Math.round(value)))))),
-        button('🎲', 'Другой случайный сид', () => this.changeBox((item) => (item.filter.seed = Math.floor(Math.random() * 1e6)))),
+        labeled('Random seed', numberInput(box.filter.seed, 1, (value) => this.changeBox((item) => (item.filter.seed = Math.max(0, Math.round(value)))))),
+        button('🎲', 'Another random seed', () => this.changeBox((item) => (item.filter.seed = Math.floor(Math.random() * 1e6)))),
       );
       col.append(seed);
     }
     // the game's own filter, for exact work (not folded away)
-    col.append(heading('Фильтр (как в игре)'));
+    col.append(heading('Filter (as in the game)'));
     const kinds: ['division' | 'step' | 'custom', string][] = [
-      ['division', 'Секции'],
-      ['step', 'Шаг и сдвиг'],
-      ['custom', 'Выбранные'],
+      ['division', 'Sections'],
+      ['step', 'Step and offset'],
+      ['custom', 'Picked'],
     ];
     col.append(
       toggle(
@@ -761,38 +761,38 @@ export class GlsEditor {
     );
     if (box.filter.type === 'division') {
       col.append(
-        labeled('Секций', numberDrum(`gls-sections:${box.id}`, box.filter.sections, (value) => this.changeBox((item) => (item.filter.sections = Math.max(1, Math.round(value)))), { step: 1, min: 1, max: Math.max(2, count) })),
-        labeled('Номер секции', numberDrum(`gls-section:${box.id}`, box.filter.section + 1, (value) => this.changeBox((item) => (item.filter.section = Math.max(0, Math.round(value) - 1))), { step: 1, min: 1, max: Math.max(1, box.filter.sections) })),
+        labeled('Sections', numberDrum(`gls-sections:${box.id}`, box.filter.sections, (value) => this.changeBox((item) => (item.filter.sections = Math.max(1, Math.round(value)))), { step: 1, min: 1, max: Math.max(2, count) })),
+        labeled('Section number', numberDrum(`gls-section:${box.id}`, box.filter.section + 1, (value) => this.changeBox((item) => (item.filter.section = Math.max(0, Math.round(value) - 1))), { step: 1, min: 1, max: Math.max(1, box.filter.sections) })),
       );
     } else if (box.filter.type === 'step') {
       col.append(
-        labeled('Шаг (0 — один)', numberDrum(`gls-step:${box.id}`, box.filter.step, (value) => this.changeBox((item) => (item.filter.step = Math.max(0, Math.round(value)))), { step: 1, min: 0, max: Math.max(1, count) })),
-        labeled('Сдвиг (с какого)', numberDrum(`gls-offset:${box.id}`, box.filter.offset + 1, (value) => this.changeBox((item) => (item.filter.offset = Math.max(0, Math.round(value) - 1))), { step: 1, min: 1, max: Math.max(1, count) })),
+        labeled('Step (0 — one)', numberDrum(`gls-step:${box.id}`, box.filter.step, (value) => this.changeBox((item) => (item.filter.step = Math.max(0, Math.round(value)))), { step: 1, min: 0, max: Math.max(1, count) })),
+        labeled('Offset (from which)', numberDrum(`gls-offset:${box.id}`, box.filter.offset + 1, (value) => this.changeBox((item) => (item.filter.offset = Math.max(0, Math.round(value) - 1))), { step: 1, min: 1, max: Math.max(1, count) })),
       );
     }
-    col.append(labeled('Куски (0 — нет)', numberDrum(`gls-chunks:${box.id}`, box.filter.chunks, (value) => this.changeBox((item) => (item.filter.chunks = Math.max(0, Math.round(value)))), { step: 1, min: 0, max: Math.max(1, count) })));
-    col.append(labeled('Сколько взять, %', numberDrum(`gls-limit:${box.id}`, Math.round(box.filter.limit * 100), (value) => this.changeBox((item) => (item.filter.limit = Math.min(1, Math.max(0.01, value / 100)))), { step: 5, min: 5, max: 100 })));
-    col.append(check('Случайные элементы (не все)', box.filter.random === 'pick', (on) => this.changeBox((item) => (item.filter.random = on ? 'pick' : 'none'))));
+    col.append(labeled('Chunks (0 — none)', numberDrum(`gls-chunks:${box.id}`, box.filter.chunks, (value) => this.changeBox((item) => (item.filter.chunks = Math.max(0, Math.round(value)))), { step: 1, min: 0, max: Math.max(1, count) })));
+    col.append(labeled('How many, %', numberDrum(`gls-limit:${box.id}`, Math.round(box.filter.limit * 100), (value) => this.changeBox((item) => (item.filter.limit = Math.min(1, Math.max(0.01, value / 100)))), { step: 5, min: 5, max: 100 })));
+    col.append(check('Random elements (not all)', box.filter.random === 'pick', (on) => this.changeBox((item) => (item.filter.random = on ? 'pick' : 'none'))));
   }
 
   /** How the box's events spread over its elements: in time, in brightness (angle), in hue. */
   private spreadTab(col: HTMLElement, box: GlsBox) {
-    col.append(heading('По времени'));
+    col.append(heading('By time'));
     col.append(toggle(spreads(), box.beatSpread, (value) => this.changeBox((item) => (item.beatSpread = value))));
-    col.append(labeled(box.beatSpread === 'wave' ? 'Волна на всех, долей' : 'Шаг на элемент, долей', numberDrum(`gls-beat:${box.id}:${String(beatDrumStep(this.editor.snap))}`, box.beatValue, (value) => this.changeBox((item) => (item.beatValue = Math.max(0, value))), { step: beatDrumStep(this.editor.snap), min: 0, max: 64, beats: true })));
-    col.append(heading(box.kind === 'color' ? 'По яркости и оттенку' : 'По углу'));
+    col.append(labeled(box.beatSpread === 'wave' ? 'Wave across all, beats' : 'Step per item, beats', numberDrum(`gls-beat:${box.id}:${String(beatDrumStep(this.editor.snap))}`, box.beatValue, (value) => this.changeBox((item) => (item.beatValue = Math.max(0, value))), { step: beatDrumStep(this.editor.snap), min: 0, max: 64, beats: true })));
+    col.append(heading(box.kind === 'color' ? 'By brightness and hue' : 'By angle'));
     col.append(toggle(spreads(), box.valueSpread, (value) => this.changeBox((item) => (item.valueSpread = value))));
     const wave = box.valueSpread === 'wave';
     if (box.kind === 'color') {
-      col.append(labeled(wave ? 'Яркость последнему элементу +' : 'Яркость каждому следующему +', numberDrum(`gls-value:${box.id}`, box.value, (value) => this.changeBox((item) => (item.value = value)), { step: 0.05, min: -1.5, max: 1.5, digits: 2 })));
-      col.append(slider(wave ? 'Оттенок последнему элементу, °' : 'Оттенок каждому следующему, °', box.hueSpread ?? 0, -360, 360, 5, (value) => this.changeBox((item) => (item.hueSpread = value))));
-      col.append(labeled('Сглаживание', easingPicker(EASINGS, box.easing, (value) => this.changeBox((item) => (item.easing = value)), glsCurve)));
+      col.append(labeled(wave ? 'Brightness for the last element +' : 'Brightness for each next one +', numberDrum(`gls-value:${box.id}`, box.value, (value) => this.changeBox((item) => (item.value = value)), { step: 0.05, min: -1.5, max: 1.5, digits: 2 })));
+      col.append(slider(wave ? 'Hue for the last element, °' : 'Hue for each next one, °', box.hueSpread ?? 0, -360, 360, 5, (value) => this.changeBox((item) => (item.hueSpread = value))));
+      col.append(labeled('Easing', easingPicker(EASINGS, box.easing, (value) => this.changeBox((item) => (item.easing = value)), glsCurve)));
       const tip = document.createElement('div');
       tip.className = 'gls-note';
-      tip.textContent = 'Или тяните ручку ◆ на дорожке событий: вправо — дольше волна, вверх/вниз — ярче/тусклее последний элемент. Градиент по радуге внутри блока — справа, «Градиент к концу» + «Через оттенки».';
+      tip.textContent = 'Or drag the ◆ handle on the events lane: right — a longer wave, up/down — the last element brighter/dimmer. A rainbow gradient inside a block — on the right, "Gradient to the end" + "Through hues".';
       col.append(tip);
-    } else col.append(labeled(wave ? 'Последнему кольцу, °' : 'Каждому кольцу, °', numberDrum(`gls-angle:${box.id}`, box.value, (value) => this.changeBox((item) => (item.value = value)), { step: 5, min: -360, max: 360 })));
-    col.append(check('Затрагивать первое событие', box.affectFirst, (on) => this.changeBox((item) => (item.affectFirst = on))));
+    } else col.append(labeled(wave ? 'Last ring, °' : 'Each ring, °', numberDrum(`gls-angle:${box.id}`, box.value, (value) => this.changeBox((item) => (item.value = value)), { step: 5, min: -360, max: 360 })));
+    col.append(check('Affect the first event', box.affectFirst, (on) => this.changeBox((item) => (item.affectFirst = on))));
   }
 
   private moreOpen = false;
@@ -829,7 +829,7 @@ export class GlsEditor {
       cell.className = 'gls-lamp';
       const k = order.get(index);
       const what = item.kind === 'group' ? (findGroup(this.editor.groups, item.id)?.group.name ?? '') : `ID ${String(item.id)}`;
-      cell.title = k === undefined ? what : tr('{0} — {1}-й в очереди', what, k + 1);
+      cell.title = k === undefined ? what : tr('{0}: number {1} in the queue', what, k + 1);
       if (k !== undefined) {
         cell.classList.add('on');
         // (the order shown: early ones bright, late ones darker)
@@ -848,18 +848,18 @@ export class GlsEditor {
       holder.append(cell);
     });
     const wrap = document.createElement('div');
-    wrap.append(holder, Object.assign(document.createElement('div'), { className: 'gls-note', textContent: 'Щёлкните или проведите по лампам. Цифра — очередь в волне.' }));
+    wrap.append(holder, Object.assign(document.createElement('div'), { className: 'gls-note', textContent: 'Click or drag across the lamps. The number is the order in the wave.' }));
     return wrap;
   }
 
   /** The order the box's events go over its elements: a list. */
   private orderList(box: GlsBox) {
     const options: ['line' | 'reverse' | 'outward' | 'inward' | 'shuffle', string, string][] = [
-      ['line', '→ По порядку', 'Как идут элементы группы'],
-      ['reverse', '← Обратно', 'С последнего к первому'],
-      ['outward', '↔ От центра', 'Из середины к краям, симметричные пары вместе'],
-      ['inward', '→← К центру', 'С краёв к середине, симметричные пары вместе'],
-      ['shuffle', '🔀 Вперемешку', 'В случайном порядке (сид — ниже)'],
+      ['line', '→ In order', 'As the group\'s elements go'],
+      ['reverse', '← Reversed', 'From the last to the first'],
+      ['outward', '↔ From the centre', 'From the middle to the edges, symmetric pairs together'],
+      ['inward', '→← To the centre', 'From the edges to the middle, symmetric pairs together'],
+      ['shuffle', '🔀 Shuffled', 'In a random order (the seed — below)'],
     ];
     const f = box.filter;
     const current = f.random === 'shuffle' ? 'shuffle' : f.order === 'outward' || f.order === 'inward' ? f.order : f.reverse ? 'reverse' : 'line';
@@ -883,8 +883,8 @@ export class GlsEditor {
     const col = document.createElement('div');
     col.className = 'gls-col gls-lane-col';
     const current = this.box();
-    const title = heading('События коробок');
-    const record = button(this.recording ? '⏺ Запись идёт' : '⏺ Запись', 'Запись по тапам (R) в выбранную коробку: блок играет по кругу, T — поставить событие (держите — горит, пока держите; коротко — вспышка)', () => this.toggleRecording());
+    const title = heading('Boxes\' events');
+    const record = button(this.recording ? '⏺ Recording' : '⏺ Record', 'Tap recording (R) into the picked box: the block loops, T puts an event (hold — lit while held; short — a flash)', () => this.toggleRecording());
     record.classList.add('gls-record');
     record.classList.toggle('active', this.recording);
     title.append(record, this.zoomButtons(effect));
@@ -892,8 +892,8 @@ export class GlsEditor {
     const hint = document.createElement('div');
     hint.className = 'gls-note';
     hint.textContent = this.recording
-      ? 'Запись в выбранную коробку: жмите T в такт — держите, пока свет должен гореть; коротко — вспышка. Встаёт на сетку. R — остановить.'
-      : 'Протяните по пустому месту — новый блок (кистью справа); за блок — сдвинуть, за край — растянуть; Delete — удалить. Alt+колесо — сетка, Ctrl+колесо — масштаб. Кольца: клик — поворот.';
+      ? 'Recording into the picked box: press T in time — hold while the light should be on; short — a flash. Snaps to the grid. R stops.'
+      : 'Drag over an empty spot — a new block (with the brush on the right); drag a block — move, its edge — stretch; Delete — remove. Alt+wheel — grid, Ctrl+wheel — zoom. Rings: click — a turn.';
     col.append(hint);
     this.laneCanvases.clear();
     // every box of every group: a lane each, the picked one marked
@@ -903,7 +903,7 @@ export class GlsEditor {
         row.className = `gls-lane-row${box.id === current?.id ? ' active' : ''}`;
         const name = document.createElement('div');
         name.className = 'gls-lane-name';
-        name.textContent = `${lane.name} · ${String(index + 1)}. ${box.kind === 'color' ? 'Свет' : 'Кольца'}${box.link !== undefined ? ' 🔗' : ''}`;
+        name.textContent = `${lane.name} · ${String(index + 1)}. ${box.kind === 'color' ? 'Lights' : 'Rings'}${box.link !== undefined ? ' 🔗' : ''}`;
         name.addEventListener('click', () => {
           this.boxId = box.id;
           this.eventId = null;
@@ -927,17 +927,17 @@ export class GlsEditor {
       const item = box.rotations.find((entry) => entry.id === event.id);
       if (item !== undefined) patch(item);
     });
-    panel.append(labeled('Доля', numberInput(event.beat, this.editor.snap || 0.25, (value) => set((item) => (item.beat = Math.max(0, value))))));
-    panel.append(labeled('Поворот, °', numberInput(event.angle, 5, (value) => set((item) => (item.angle = Math.round(value / 5) * 5)))));
+    panel.append(labeled('Beat', numberInput(event.beat, this.editor.snap || 0.25, (value) => set((item) => (item.beat = Math.max(0, value))))));
+    panel.append(labeled('Rotation, °', numberInput(event.angle, 5, (value) => set((item) => (item.angle = Math.round(value / 5) * 5)))));
     const quick = document.createElement('div');
     quick.className = 'gls-swatches';
-    for (const angle of [0, 45, 90, 135, 180, 270]) quick.append(button(`${String(angle)}°`, `Поворот на ${String(angle)}°`, () => set((item) => (item.angle = angle))));
+    for (const angle of [0, 45, 90, 135, 180, 270]) quick.append(button(`${String(angle)}°`, `Turn by ${String(angle)}°`, () => set((item) => (item.angle = angle))));
     panel.append(quick);
-    panel.append(labeled('Целых оборотов', numberInput(event.loops, 1, (value) => set((item) => (item.loops = Math.max(0, Math.round(value)))))));
+    panel.append(labeled('Whole turns', numberInput(event.loops, 1, (value) => set((item) => (item.loops = Math.max(0, Math.round(value)))))));
     // ('cw' is Chroma's direction 0 — which turns the rings counterclockwise as the player sees them)
-    panel.append(toggle([['cw', 'Против часовой'], ['ccw', 'По часовой']], event.direction, (value) => set((item) => (item.direction = value))));
-    panel.append(labeled('Сглаживание', easingPicker(EASINGS, event.easing, (value) => set((item) => (item.easing = value)), glsCurve)));
-    panel.append(button('Удалить событие', 'Delete', () => this.deleteEvent()));
+    panel.append(toggle([['cw', 'Counterclockwise'], ['ccw', 'Clockwise']], event.direction, (value) => set((item) => (item.direction = value))));
+    panel.append(labeled('Easing', easingPicker(EASINGS, event.easing, (value) => set((item) => (item.easing = value)), glsCurve)));
+    panel.append(button('Delete event', 'Delete', () => this.deleteEvent()));
     return panel;
   }
 
@@ -1039,7 +1039,7 @@ export class GlsEditor {
           if (Math.abs(this.gridWheel) < 40) return;
           this.editor.snap = nextGrid(this.editor.snap, this.gridWheel < 0);
           this.gridWheel = 0;
-          this.editor.setStatus(`Сетка: ${GRIDS.find(([value]) => Math.abs(value - this.editor.snap) < 1e-9)?.[1] ?? ''}`);
+          this.editor.setStatus(`Grid: ${GRIDS.find(([value]) => Math.abs(value - this.editor.snap) < 1e-9)?.[1] ?? ''}`);
           this.editor.emit('selection');
           this.redrawViews();
         } else if (event.ctrlKey || event.metaKey) this.zoomView(effect, Math.exp(event.deltaY * 0.0015), beatAt(x));
@@ -1062,9 +1062,9 @@ export class GlsEditor {
     const holder = document.createElement('span');
     holder.className = 'gls-zoom';
     holder.append(
-      button('−', 'Отдалить (Ctrl+колесо)', () => this.zoomView(effect, 1.5)),
-      button('+', 'Приблизить (Ctrl+колесо)', () => this.zoomView(effect, 1 / 1.5)),
-      button('⤢', 'Весь блок', () => this.zoomView(effect, null)),
+      button('−', 'Zoom out (Ctrl+wheel)', () => this.zoomView(effect, 1.5)),
+      button('+', 'Zoom in (Ctrl+wheel)', () => this.zoomView(effect, 1 / 1.5)),
+      button('⤢', 'The whole block', () => this.zoomView(effect, null)),
     );
     return holder;
   }
@@ -1277,11 +1277,11 @@ export class GlsEditor {
         ctx.fill();
         ctx.stroke();
         ctx.fillStyle = '#ffd65a';
-        ctx.fillText(tr(box.beatSpread === 'wave' ? 'волна {0} · {1}' : 'шаг {0} · {1}', beatsText(box.beatValue), `${knob.extra >= 0 ? '+' : ''}${knob.extra.toFixed(2)}`), Math.min(g.width - 120, knob.x + 10), Math.max(26, knob.y - 8));
+        ctx.fillText(tr(box.beatSpread === 'wave' ? 'wave {0} · {1}' : 'step {0} · {1}', beatsText(box.beatValue), `${knob.extra >= 0 ? '+' : ''}${knob.extra.toFixed(2)}`), Math.min(g.width - 120, knob.x + 10), Math.max(26, knob.y - 8));
       }
       if (blocks.length === 0) {
         ctx.fillStyle = '#7d8394';
-        ctx.fillText('Протяните по дорожке — новый блок света (кистью справа)', g.pad + 6, (top + bottom) / 2);
+        ctx.fillText('Drag along the lane — a new light block (with the brush on the right)', g.pad + 6, (top + bottom) / 2);
       }
     } else {
       // ring turns: a block each, until the next turn
@@ -1571,9 +1571,9 @@ export class GlsEditor {
     const wrap = document.createElement('div');
     wrap.className = 'gls-result';
     wrap.classList.toggle('folded', !resultOpen);
-    const title = heading(`${resultOpen ? '▾' : '▸'} Результат по элементам`);
+    const title = heading(`${resultOpen ? '▾' : '▸'} Result per item`);
     title.classList.add('gls-fold');
-    title.title = 'Свернуть / развернуть. Клик по результату — песня туда';
+    title.title = 'Fold / unfold. Click the result — the song goes there';
     title.addEventListener('click', (event) => {
       if ((event.target as HTMLElement).closest('button') !== null) return;
       resultOpen = !resultOpen;
@@ -1721,15 +1721,15 @@ let resultOpen = true;
 
 function describeFilter(box: GlsBox) {
   const f = box.filter;
-  const base = f.type === 'custom' ? `выбрано ${String(f.elements?.length ?? 0)}` : f.type === 'division' ? (f.sections <= 1 ? 'все' : `секция ${String(f.section + 1)}/${String(f.sections)}`) : f.step === 0 ? `№${String(f.offset + 1)}` : `каждый ${String(f.step)}-й с ${String(f.offset + 1)}`;
-  const order = f.random === 'shuffle' ? ', вперемешку' : f.order === 'outward' ? ', от центра' : f.order === 'inward' ? ', к центру' : f.reverse ? ', обратно' : '';
+  const base = f.type === 'custom' ? `${String(f.elements?.length ?? 0)} picked` : f.type === 'division' ? (f.sections <= 1 ? 'all' : `section ${String(f.section + 1)}/${String(f.sections)}`) : f.step === 0 ? `#${String(f.offset + 1)}` : `every ${String(f.step)}th from the ${String(f.offset + 1)}th`;
+  const order = f.random === 'shuffle' ? ', shuffled' : f.order === 'outward' ? ', from the centre' : f.order === 'inward' ? ', to the centre' : f.reverse ? ', reversed' : '';
   return `${base}${order}`;
 }
 
 function spreads(): [GlsSpread, string][] {
   return [
-    ['wave', 'Волна'],
-    ['step', 'Шаг'],
+    ['wave', 'Wave'],
+    ['step', 'Step'],
   ];
 }
 
@@ -1947,7 +1947,7 @@ export function speedControl(editor: Editor): HTMLElement {
   speed.max = '2';
   speed.step = '0.05';
   speed.value = String(editor.rate);
-  speed.title = 'Скорость воспроизведения. Двойной клик — обычная';
+  speed.title = 'Playback speed. Double click — the usual';
   const value = Object.assign(document.createElement('span'), { className: 'scrub-speed-value', textContent: `${String(Math.round(editor.rate * 100))}%` });
   speed.addEventListener('mousedown', (event) => event.stopPropagation());
   speed.addEventListener('input', () => editor.setRate(Number(speed.value)));
@@ -1971,7 +1971,7 @@ export function scrubStrip(editor: Editor, range: () => { id?: string; start: nu
   const canvas = document.createElement('canvas');
   canvas.className = 'scrub-strip';
   canvas.style.height = `${String(SONG + (lane?.height ?? 0))}px`;
-  canvas.title = 'Тяните по полосе — курсор песни идёт за мышью (в окне просмотра — этот момент); колесо — на шаг сетки, Ctrl+колесо — масштаб, Shift+колесо — вдоль песни';
+  canvas.title = 'Drag along the strip — the song cursor follows the mouse (the view window shows that moment); wheel — one grid step, Ctrl+wheel — zoom, Shift+wheel — along the song';
   wrap.append(canvas);
   let drawn = '';
   /** The block's own view (it and a little around it). */
@@ -2034,10 +2034,10 @@ export function scrubStrip(editor: Editor, range: () => { id?: string; start: nu
     play();
   };
   window.addEventListener('keydown', keys, true);
-  control('▶', 'Проиграть блок по кругу (Пробел)', play);
-  control('−', 'Отдалить (Ctrl+колесо)', () => zoom(1.5));
-  control('+', 'Приблизить (Ctrl+колесо)', () => zoom(1 / 1.5));
-  control('⤢', 'Весь блок', () => {
+  control('▶', 'Play the block in a loop (Space)', play);
+  control('−', 'Zoom out (Ctrl+wheel)', () => zoom(1.5));
+  control('+', 'Zoom in (Ctrl+wheel)', () => zoom(1 / 1.5));
+  control('⤢', 'The whole block', () => {
     const block = range();
     if (block?.id !== undefined) stripViews.delete(block.id);
   });
@@ -2127,13 +2127,13 @@ export function scrubStrip(editor: Editor, range: () => { id?: string; start: nu
       lane.draw(ctx, x, SONG, height - SONG, width);
       ctx.fillStyle = 'rgba(214,217,228,0.55)';
       ctx.font = '10px system-ui, sans-serif';
-      ctx.fillText(`сетка ${GRIDS.find(([value]) => Math.abs(value - grid) < 1e-9)?.[1] ?? beatsLabel(grid)}`, 6, height - 6);
+      ctx.fillText(`grid ${GRIDS.find(([value]) => Math.abs(value - grid) < 1e-9)?.[1] ?? beatsLabel(grid)}`, 6, height - 6);
     }
     const cursor = x(beat);
     ctx.fillStyle = '#ff5a5a';
     ctx.fillRect(Math.round(cursor) - 1, 0, 2, height);
     ctx.fillStyle = '#fff';
-    const text = `доля ${String(Math.round((beat - view.block.start) * 1000) / 1000)} в блоке`;
+    const text = `beat ${String(Math.round((beat - view.block.start) * 1000) / 1000)} in the block`;
     ctx.fillText(text, Math.min(width - ctx.measureText(text).width - 70, cursor + 5), SONG - 7);
   };
   const beatAt = (clientX: number) => {
@@ -2209,7 +2209,7 @@ export function scrubStrip(editor: Editor, range: () => { id?: string; start: nu
         if (Math.abs(gridWheel) < 40) return;
         editor.snap = nextGrid(editor.snap, gridWheel < 0);
         gridWheel = 0;
-        editor.setStatus(`Сетка: ${GRIDS.find(([value]) => Math.abs(value - editor.snap) < 1e-9)?.[1] ?? ''}`);
+        editor.setStatus(`Grid: ${GRIDS.find(([value]) => Math.abs(value - editor.snap) < 1e-9)?.[1] ?? ''}`);
         editor.emit('selection');
         drawn = '';
         return;
@@ -2235,5 +2235,5 @@ export function scrubStrip(editor: Editor, range: () => { id?: string; start: nu
 
 /** Beats as a short text (fractions where they are the grid's). */
 function beatsText(beats: number) {
-  return tr("{0} д.", beatsLabel(beats));
+  return tr("{0} b.", beatsLabel(beats));
 }

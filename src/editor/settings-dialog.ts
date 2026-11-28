@@ -16,14 +16,14 @@ import { CHECK_RULES, CHECK_SOURCES, rulesOf, type CheckRule, type CheckSource }
 type Section = 'general' | 'view' | 'timeline' | 'sound' | 'checks' | 'saving' | 'game' | 'about';
 
 const SECTIONS: [Section, string][] = [
-  ['general', 'Язык и вставка'],
-  ['view', 'Вид и 3D'],
-  ['timeline', 'Таймлайн'],
-  ['sound', 'Звук'],
-  ['checks', 'Проверка карты'],
-  ['saving', 'Сохранение'],
-  ['game', 'Окружения из игры'],
-  ['about', 'О редакторе'],
+  ['general', 'Language and pasting'],
+  ['view', 'View and 3D'],
+  ['timeline', 'Timeline'],
+  ['sound', 'Sound'],
+  ['checks', 'Map check'],
+  ['saving', 'Saving'],
+  ['game', 'Game environments'],
+  ['about', 'About'],
 ];
 
 const GRIDS: [string, number][] = [
@@ -41,7 +41,7 @@ export function settingsDialog(restart: () => void, editorRef: Editor) {
   shade.className = 'ce-shade';
   const box = document.createElement('div');
   box.className = 'ce-dialog settings-dialog';
-  const title = Object.assign(document.createElement('div'), { className: 'ce-dialog-title', textContent: 'Настройки' });
+  const title = Object.assign(document.createElement('div'), { className: 'ce-dialog-title', textContent: 'Settings' });
   const tabs = document.createElement('div');
   tabs.className = 'set-tabs';
   const body = document.createElement('div');
@@ -52,9 +52,9 @@ export function settingsDialog(restart: () => void, editorRef: Editor) {
   const note = Object.assign(document.createElement('div'), { className: 'nm-dim set-restart' });
   const buttons = document.createElement('div');
   buttons.className = 'ce-dialog-buttons';
-  const reset = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Всё по умолчанию' });
+  const reset = Object.assign(document.createElement('button'), { type: 'button', textContent: 'All to defaults' });
   const gap = Object.assign(document.createElement('span'), { className: 'adjust-gap' });
-  const close = Object.assign(document.createElement('button'), { type: 'button', className: 'primary', textContent: 'Готово' });
+  const close = Object.assign(document.createElement('button'), { type: 'button', className: 'primary', textContent: 'Done' });
   buttons.append(reset, gap, close);
   box.append(title, body, note, buttons);
   shade.append(box);
@@ -66,8 +66,8 @@ export function settingsDialog(restart: () => void, editorRef: Editor) {
   const showRestart = () => {
     note.replaceChildren();
     if (!needsRestart()) return;
-    note.append('Язык и отражения поменяются после перезапуска редактора. ');
-    const now = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Перезапустить сейчас' });
+    note.append('The language and reflections change after the editor restarts. ');
+    const now = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Restart now' });
     now.addEventListener('click', () => {
       done();
       restart();
@@ -142,116 +142,116 @@ export function settingsDialog(restart: () => void, editorRef: Editor) {
 
   const sections: Record<Section, () => HTMLElement[]> = {
     general: () => [
-      row('Язык', choice<Settings['language']>([['Русский', 'ru'], ['English', 'en']], () => settings().language, (value) => change({ language: value }))),
+      row('Language', choice<Settings['language']>([['Russian', 'ru'], ['English', 'en']], () => settings().language, (value) => change({ language: value }))),
       row(
-        'Ctrl+V вставляет',
+        'Ctrl+V pastes',
         choice<Settings['paste']>(
           [
-            ['В свои строки', 'own', 'Каждое событие — в строку, откуда его скопировали'],
-            ['В строку под мышью', 'row', 'В строку под мышью (несколько скопированных строк — с неё вниз); если мышь не над таймлайном — в выбранную строку'],
+            ['Into their own rows', 'own', 'Each event into the row it was copied from'],
+            ['Into the row under the mouse', 'row', 'Into the row under the mouse (several copied rows — downward from it); if the mouse isn\'t over the timeline — into the picked row'],
           ],
           () => settings().paste,
           (value) => change({ paste: value }),
         ),
       ),
       row(
-        'На какую долю',
+        'At which beat',
         choice<Settings['pasteAt']>(
           [
-            ['У курсора песни', 'cursor'],
-            ['Под мышью', 'mouse', 'Где мышь на таймлайне (если она не над ним — у курсора песни)'],
+            ['At the song cursor', 'cursor'],
+            ['Under the mouse', 'mouse', 'Where the mouse is on the timeline (if it isn\'t over it — at the song cursor)'],
           ],
           () => settings().pasteAt,
           (value) => change({ pasteAt: value }),
         ),
-        'Правый клик по пустому месту таймлайна по-прежнему даёт выбрать: в строку под мышью или как было.',
+        'A right click on an empty spot of the timeline still lets you choose: into the row under the mouse or as it was.',
       ),
-      row('Горячие клавиши', Object.assign(document.createElement('button'), { type: 'button', textContent: '⌨ Назначить…', onclick: () => void hotkeysDialog() })),
+      row('Hotkeys', Object.assign(document.createElement('button'), { type: 'button', textContent: '⌨ Set…', onclick: () => void hotkeysDialog() })),
       row(
-        'Обновления',
+        'Updates',
         (() => {
           const box = document.createElement('div');
           box.className = 'steps-buttons';
-          const ask = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Проверить сейчас' });
+          const ask = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Check now' });
           ask.addEventListener('click', () => void checkUpdates(editorRef, true));
-          box.append(check(' Проверять при запуске', () => settings().checkUpdates, (on) => change({ checkUpdates: on })), ask);
+          box.append(check(' Check at startup', () => settings().checkUpdates, (on) => change({ checkUpdates: on })), ask);
           return box;
         })(),
-        tr('Версия {0}. Новая версия скачивается и ставится сама, с описанием изменений.', __APP_VERSION__),
+        tr('Version {0}. A new version downloads and installs itself, with a list of changes.', __APP_VERSION__),
       ),
     ],
     view: () => [
       row(
-        'Отражения на полу',
+        'Floor reflections',
         choice<Settings['mirror']>(
           [
-            ['Нет', 'none'],
-            ['Низкие', 'low'],
-            ['Средние', 'medium'],
-            ['Высокие', 'high'],
+            ['No', 'none'],
+            ['Low', 'low'],
+            ['Medium', 'medium'],
+            ['High', 'high'],
           ],
           () => settings().mirror,
           (value) => change({ mirror: value }),
         ),
-        'Выше — красивее, но тяжелее для видеокарты. Меняется после перезапуска.',
+        'Higher looks better but is heavier on the graphics card. Changes after a restart.',
       ),
-      check('Платформа игрока', () => settings().platform, (on) => change({ platform: on })),
-      check('Искажения экрана (жар и т. п., как в игре)', () => settings().distortion, (on) => change({ distortion: on })),
-      check('Счётчик кадров (FPS) в углу 3D-вида', () => settings().fps, (on) => change({ fps: on })),
-      check('Ноты, бомбы и стены карты', () => settings().notes, (on) => change({ notes: on })),
-      check('Красная линия видимости на дорожке нот (половина времени подлёта)', () => settings().visionLine, (on) => change({ visionLine: on })),
+      check('Player platform', () => settings().platform, (on) => change({ platform: on })),
+      check('Screen distortion (heat haze etc., as in the game)', () => settings().distortion, (on) => change({ distortion: on })),
+      check('Frame counter (FPS) in the 3D view\'s corner', () => settings().fps, (on) => change({ fps: on })),
+      check('The map\'s notes, bombs and walls', () => settings().notes, (on) => change({ notes: on })),
+      check('Red sight line on the notes track (half jump duration)', () => settings().visionLine, (on) => change({ visionLine: on })),
       row(
-        'Тиков колец в секунду',
+        'Ring ticks a second',
         choice<number>(
           [
-            ['30.6 — как в игре', 30.6, 'Измерено в игре: волна с prop 0.05 проходит кольцо за 0,653 с'],
-            ['50 — шаг Unity', 50, 'Обычный шаг физики Unity (0,02 с)'],
+            ['30.6 — as in the game', 30.6, 'Measured in the game: a wave with prop 0.05 passes a ring every 0.653 s'],
+            ['50 — Unity\'s step', 50, 'Unity\'s usual physics step (0.02 s)'],
           ],
           () => settings().ringTicks,
           (value) => change({ ringTicks: value }),
         ),
-        'Как часто игра двигает кольца: каждый тик волна событий колец проходит prop колец, а кольцо подходит к своему углу. По этому считаются и кольца в окне просмотра, и события колец, которые делает редактор (позы, пружина, ступени).',
+        'How often the game moves the rings: each tick a ring event\'s wave passes prop rings and a ring closes in on its angle. Both the rings in the preview and the ring events the editor makes (poses, spring, steps) are worked out for it.',
       ),
-      row('Масштаб окна', slider(0.7, 1.5, 0.05, () => settings().uiScale, (value) => change({ uiScale: value }), percent), 'Весь интерфейс крупнее или мельче (в приложении для компьютера).'),
+      row('Window scale', slider(0.7, 1.5, 0.05, () => settings().uiScale, (value) => change({ uiScale: value }), percent), 'The whole interface bigger or smaller (in the desktop app).'),
     ],
     timeline: () => [
       row(
-        'Колесо мыши',
+        'Mouse wheel',
         choice<Settings['wheel']>(
           [
-            ['Листает песню', 'time'],
-            ['Двигает курсор по сетке', 'cursor', 'Как в ChroMapper: шаг сетки за щелчок колеса, вверх — дальше по песне'],
+            ['Scrolls the song', 'time'],
+            ['Moves the cursor on the grid', 'cursor', 'As in ChroMapper: one grid step per wheel notch, up — further into the song'],
           ],
           () => settings().wheel,
           (value) => change({ wheel: value }),
         ),
-        'Shift+колесо — строки, Ctrl+колесо — масштаб, Alt+колесо — сетка: так при любом выборе.',
+        'Shift+wheel — rows, Ctrl+wheel — zoom, Alt+wheel — grid: whatever is chosen.',
       ),
-      row('Скорость колеса', slider(0.25, 3, 0.25, () => settings().wheelSpeed, (value) => change({ wheelSpeed: value }), (value) => `${String(value)}×`)),
-      check('Таймлайн следует за курсором при воспроизведении', () => settings().follow, (on) => change({ follow: on })),
-      row('Сетка при открытии карты', choice<number>(GRIDS, () => settings().grid, (value) => change({ grid: value }))),
+      row('Wheel speed', slider(0.25, 3, 0.25, () => settings().wheelSpeed, (value) => change({ wheelSpeed: value }), (value) => `${String(value)}×`)),
+      check('The timeline follows the cursor while playing', () => settings().follow, (on) => change({ follow: on })),
+      row('Grid when a map opens', choice<number>(GRIDS, () => settings().grid, (value) => change({ grid: value }))),
     ],
     sound: () => [
-      row('Громкость песни', slider(0, 1, 0.05, () => settings().volume, (value) => change({ volume: value }), percent)),
+      row('Song volume', slider(0, 1, 0.05, () => settings().volume, (value) => change({ volume: value }), percent)),
       row(
-        'Задержка звука, мс',
+        'Audio latency, ms',
         number(-500, 500, 5, () => settings().latency, (value) => change({ latency: value })),
-        'Если свет в окне просмотра опережает музыку (наушники Bluetooth, звуковая карта), прибавьте: курсор и свет подождут звук.',
+        'If the lights in the view window run ahead of the music (Bluetooth headphones, sound card), increase it: the cursor and lights will wait for the sound.',
       ),
-      check('Метроном при воспроизведении', () => settings().metronome, (on) => change({ metronome: on })),
-      check('Щелчок на событиях выбранной строки', () => settings().eventClicks, (on) => change({ eventClicks: on })),
-      check('Удар на каждой ноте (вкладка «Ноты»)', () => settings().noteHits, (on) => change({ noteHits: on })),
-      row('Громкость ударов нот', slider(0, 1, 0.05, () => settings().noteHitVolume, (value) => change({ noteHitVolume: value }), percent)),
-      row('Громкость щелчков', slider(0, 1, 0.05, () => settings().clickVolume, (value) => change({ clickVolume: value }), percent)),
+      check('Metronome while playing', () => settings().metronome, (on) => change({ metronome: on })),
+      check('Click on the picked row\'s events', () => settings().eventClicks, (on) => change({ eventClicks: on })),
+      check('A hit sound on every note (Notes tab)', () => settings().noteHits, (on) => change({ noteHits: on })),
+      row('Note hit volume', slider(0, 1, 0.05, () => settings().noteHitVolume, (value) => change({ noteHitVolume: value }), percent)),
+      row('Click volume', slider(0, 1, 0.05, () => settings().clickVolume, (value) => change({ clickVolume: value }), percent)),
     ],
     checks: () => {
       const groups: [CheckRule['group'], string][] = [
-        ['notes', 'Ноты'],
-        ['bombs', 'Бомбы'],
-        ['walls', 'Стены'],
-        ['arcs', 'Дуги и цепи'],
-        ['timing', 'Начало, конец, скорость'],
-        ['situational', 'Ситуативные паттерны BSMG (можно, но осторожно)'],
+        ['notes', 'Notes'],
+        ['bombs', 'Bombs'],
+        ['walls', 'Walls'],
+        ['arcs', 'Arcs and chains'],
+        ['timing', 'Start, end, speed'],
+        ['situational', 'BSMG\'s situational patterns (allowed, with care)'],
       ];
       const boxes: HTMLInputElement[] = [];
       const set = (id: string, on: boolean) => {
@@ -267,21 +267,21 @@ export function settingsDialog(restart: () => void, editorRef: Editor) {
       const out: HTMLElement[] = [
         Object.assign(document.createElement('div'), {
           className: 'nm-dim',
-          textContent: 'Что проверять в нотах на вкладке «Ноты»: ошибки и предупреждения видны в панели справа и метками над дорожками таймлайна. Правила — из руководства BSMG и критериев рейтинга BeatLeader (BL) и ScoreSaber (SS).',
+          textContent: 'What to check in the notes on the "Notes" tab: errors and warnings show in the panel on the right and as marks over the timeline\'s lanes. The rules come from BSMG\'s guide and the ranking criteria of BeatLeader (BL) and ScoreSaber (SS).',
         }),
       ];
       // presets: whose criteria — their rules ticked, their thresholds used
       const presets: [CheckSource, string, string][] = [
-        ['BSMG', 'BSMG', 'Советы руководства BSMG (bsmg.wiki)'],
-        ['BL', 'BeatLeader', 'Критерии рейтинга BeatLeader'],
-        ['SS', 'ScoreSaber', 'Критерии рейтинга ScoreSaber'],
+        ['BSMG', 'BSMG', 'BSMG\'s guide (bsmg.wiki)'],
+        ['BL', 'BeatLeader', 'BeatLeader\'s ranking criteria'],
+        ['SS', 'ScoreSaber', 'ScoreSaber\'s ranking criteria'],
       ];
       const presetRow = document.createElement('span');
       presetRow.className = 'steps-buttons';
       const drawPresets = () =>
         presetRow.replaceChildren(
           ...presets.map(([id, label, hint]) => {
-            const button = Object.assign(document.createElement('button'), { type: 'button', textContent: `${settings().checkSources.includes(id) ? '☑' : '☐'} ${label}`, title: `${hint}. Можно выбрать несколько.` });
+            const button = Object.assign(document.createElement('button'), { type: 'button', textContent: `${settings().checkSources.includes(id) ? '☑' : '☐'} ${label}`, title: `${hint}. Several can be picked.` });
             button.classList.toggle('active', settings().checkSources.includes(id));
             button.addEventListener('click', () => {
               const now = new Set(settings().checkSources);
@@ -298,11 +298,11 @@ export function settingsDialog(restart: () => void, editorRef: Editor) {
           }),
         );
       drawPresets();
-      out.push(row('Критерии', presetRow, 'Отметьте один или несколько сайтов: включатся их правила, а где пороги разные (hot start, бомбы, длина стен) — берётся самый строгий из выбранных. Отдельные правила можно снять ниже.'));
+      out.push(row('Criteria', presetRow, 'Tick one or more sites: their rules are turned on, and where thresholds differ (hot start, bombs, wall length) the strictest of the picked is used. Single rules can be unticked below.'));
       const buttons = document.createElement('div');
       buttons.className = 'steps-buttons';
-      const on = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Включить все' });
-      const off = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Выключить все' });
+      const on = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Turn all on' });
+      const off = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Turn all off' });
       on.addEventListener('click', () => {
         all(true);
         drawPresets();
@@ -335,43 +335,43 @@ export function settingsDialog(restart: () => void, editorRef: Editor) {
     game: () => gameEnvironmentsSection(editorRef),
     saving: () => [
       row(
-        'Автосохранение',
+        'Autosave',
         choice<number>(
           [
-            ['Нет', 0],
-            ['1 мин', 1],
-            ['3 мин', 3],
-            ['5 мин', 5],
-            ['10 мин', 10],
+            ['No', 0],
+            ['1 min', 1],
+            ['3 min', 3],
+            ['5 min', 5],
+            ['10 min', 10],
           ],
           () => settings().autosave,
           (value) => change({ autosave: value }),
         ),
-        'Карта сохраняется сама, если в ней есть несохранённые изменения и не открыто никакое окно.',
+        'The map saves itself when it has unsaved changes and no window is open.',
       ),
       row(
-        'Автокопии на случай сбоя',
-        Object.assign(document.createElement('span'), { className: 'nm-dim', textContent: 'каждые 2 минуты' }),
-        'Несохранённые изменения раз в 2 минуты копируются в «Lumatic backups/autosave» (сама карта не меняется; хранятся 10 последних). Если Lumatic закрылся или завис, не сохранив, при следующем открытии карта предложит их вернуть.',
+        'Autosaves in case of a failure',
+        Object.assign(document.createElement('span'), { className: 'nm-dim', textContent: 'every 2 minutes' }),
+        'Unsaved changes are copied into “Lumatic backups/autosave” every 2 minutes (the map itself stays as it is; the last 10 are kept). If Lumatic closed or hung without saving, the map offers them back when it is opened next.',
       ),
       ...(window.chroeditorNative?.openLogs === undefined
         ? []
         : [
             row(
-              'Журнал',
+              'Log',
               Object.assign(document.createElement('button'), {
                 type: 'button',
-                textContent: 'Открыть папку журнала',
+                textContent: 'Open the log folder',
                 onclick: () => void window.chroeditorNative?.openLogs?.(),
               }),
-              'Ошибки, зависания и падения окна записываются в журнал (по файлу на день, 14 последних) — его можно приложить к рассказу о сбое.',
+              'Errors, hangs and window crashes are written into the log (a file a day, the last 14) — it can be attached when telling about a failure.',
             ),
           ]),
       row(
-        'Резервные копии',
+        'Backups',
         choice<number>(
           [
-            ['Нет', 0],
+            ['No', 0],
             ['3', 3],
             ['5', 5],
             ['10', 10],
@@ -380,15 +380,15 @@ export function settingsDialog(restart: () => void, editorRef: Editor) {
           () => settings().backups,
           (value) => change({ backups: value }),
         ),
-        'Перед каждым сохранением прежний файл сложности копируется в папку «Lumatic backups» рядом с картой; хранится столько последних копий.',
+        'Before each save the previous difficulty file is copied into the “Lumatic backups” folder next to the map; this many latest copies are kept.',
       ),
-      row('Качество песни (ogg)', oggQualitySlider(settings().oggQuality, (quality) => change({ oggQuality: quality })), 'Для новой карты и когда песня переделывается (тишина в начале): Ogg Vorbis, выше — лучше звук и больше файл.'),
+      row('Song quality (ogg)', oggQualitySlider(settings().oggQuality, (quality) => change({ oggQuality: quality })), 'For a new map and when the song is made again (silence at the start): Ogg Vorbis, higher — better sound and a bigger file.'),
       row(
-        'Формат новых карт',
+        'New map format',
         choice<Settings['newFormat']>(
           [
-            ['v3', '3', 'Современный формат (рекомендуется)'],
-            ['v2', '2', 'Старый формат — для старых модов и редакторов'],
+            ['v3', '3', 'The current format (recommended)'],
+            ['v2', '2', 'The old format — for old mods and editors'],
           ],
           () => settings().newFormat,
           (value) => change({ newFormat: value }),
@@ -417,7 +417,7 @@ export function settingsDialog(restart: () => void, editorRef: Editor) {
   showRestart();
 
   reset.addEventListener('click', () => {
-    if (!window.confirm('Вернуть все настройки по умолчанию? Горячие клавиши останутся как есть.')) return;
+    if (!window.confirm('Reset all settings to defaults? Hotkeys stay as they are.')) return;
     setSettings({ ...DEFAULT_SETTINGS, language: settings().language });
     draw();
     showRestart();
@@ -447,10 +447,10 @@ function aboutPage(): HTMLElement {
   logo.className = 'about-logo';
   logo.src = 'lumatic-wordmark.svg';
   logo.alt = 'Lumatic';
-  const version = Object.assign(document.createElement('div'), { className: 'about-version', textContent: tr('Версия {0} beta', __APP_VERSION__) });
+  const version = Object.assign(document.createElement('div'), { className: 'about-version', textContent: tr('Version {0} beta', __APP_VERSION__) });
   const author = document.createElement('div');
   author.className = 'about-line';
-  author.append(Object.assign(document.createElement('span'), { className: 'nm-dim', textContent: 'Разработчик Lumatic: ' }), Object.assign(document.createElement('b'), { textContent: 'Yougurton' }));
+  author.append(Object.assign(document.createElement('span'), { className: 'nm-dim', textContent: 'Lumatic is made by: ' }), Object.assign(document.createElement('b'), { textContent: 'Yougurton' }));
   const heading = (text: string) => Object.assign(document.createElement('div'), { className: 'about-heading', textContent: text });
   const link = (text: string, url: string) => Object.assign(document.createElement('a'), { textContent: text, href: url, target: '_blank', rel: 'noreferrer' });
   const item = (...parts: (string | HTMLElement)[]) => {
@@ -461,7 +461,7 @@ function aboutPage(): HTMLElement {
   const thanks = document.createElement('ul');
   thanks.className = 'about-list';
   thanks.append(
-    item('Разработчикам ', link('ChroViewer', 'https://github.com/Umbranoxio/chroviewer'), ' за просмотр карт, на котором построен 3D-вид Lumatic, и данные окружений игры.'),
+    item('To the developers of ', link('ChroViewer', 'https://github.com/Umbranoxio/chroviewer'), ' for the map viewer Lumatic\'s 3D view is built on, and the game\'s environment data.'),
   );
   const environments = document.createElement('ul');
   environments.className = 'about-list';
@@ -474,11 +474,11 @@ function aboutPage(): HTMLElement {
   const licence = document.createElement('p');
   licence.className = 'about-note';
   licence.append(
-    tr('Lumatic — свободная программа под лицензией GNU GPL версии 2 (как ChroViewer, на котором она построена): её можно запускать, изучать, менять и распространять на тех же условиях. Исходный код:'),
+    tr('Lumatic is free software under the GNU GPL version 2 (as ChroViewer, which it\'s built on): it can be run, studied, changed and shared on the same terms. Source code:'),
     ' ',
     link('github.com/Yougurton/Lumatic', 'https://github.com/Yougurton/Lumatic'),
-    tr('. Текст лицензии — LICENSE.txt рядом с программой, сторонние компоненты и их лицензии — THIRD_PARTY_NOTICES.md.'),
+    tr('. The licence text is LICENSE.txt next to the program; third-party components and their licences are in THIRD_PARTY_NOTICES.md.'),
   );
-  page.append(logo, version, author, heading('Спасибо'), thanks, heading('Готовые окружения'), environments, heading('Лицензия'), licence);
+  page.append(logo, version, author, heading('Thanks'), thanks, heading('Ready-made environments'), environments, heading('Licence'), licence);
   return page;
 }

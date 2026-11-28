@@ -69,7 +69,7 @@ export class FlyCamera {
         event.preventDefault();
         event.stopPropagation();
         this.speed = Math.min(80, Math.max(1, this.speed * Math.exp(-event.deltaY * 0.0015)));
-        this.hint(`Скорость полёта: ${this.speed.toFixed(1)} м/с`);
+        this.hint(`Flight speed: ${this.speed.toFixed(1)} m/s`);
       },
       { passive: false },
     );

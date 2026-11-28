@@ -152,18 +152,18 @@ export function silencePreview() {
       const w = ctx.measureText(text).width;
       ctx.fillText(text, Math.min(width - w - 2, x + 4), top + 18);
     };
-    if (view.downbeat !== null) mark(view.downbeat, '#7fe39a', 'сильная доля');
-    else mark(view.firstBeat, '#7fe39a', 'первая доля');
+    if (view.downbeat !== null) mark(view.downbeat, '#7fe39a', 'downbeat');
+    else mark(view.firstBeat, '#7fe39a', 'first beat');
     // (put together from whole phrases: each one translated as it is)
-    const silenceText = lead > 1e-3 ? tr('Тишина: {0} с', lead.toFixed(3)) : lead < -1e-3 ? tr('Отрежется: {0} с', (-lead).toFixed(3)) : tr('Песня начнётся сразу');
+    const silenceText = lead > 1e-3 ? tr('Silence: {0} s', lead.toFixed(3)) : lead < -1e-3 ? tr('Cut off: {0} s', (-lead).toFixed(3)) : tr('The song starts at once');
     const at = view.downbeat ?? view.firstBeat;
-    const landing = at === null ? '' : ` · ${tr(view.downbeat !== null ? 'сильная доля встанет на долю {0}' : 'первая доля встанет на долю {0}', ((at + lead) / beat).toFixed(2))}`;
-    note.textContent = `${silenceText}${landing}. ${tr('Цифры сверху — такты.')}`;
+    const landing = at === null ? '' : ` · ${tr(view.downbeat !== null ? 'the downbeat lands on beat {0}' : 'the first beat lands on beat {0}', ((at + lead) / beat).toFixed(2))}`;
+    note.textContent = `${silenceText}${landing}. ${tr('The numbers on top are bars.')}`;
     if (now !== null) {
       // where it plays
       ctx.fillStyle = '#ff4d6d';
       ctx.fillRect(toX(now) - 1, 0, 2, height);
-      const label = `${String(Math.round(bpm * 100) / 100)} BPM · ${now.toFixed(1)} с`;
+      const label = `${String(Math.round(bpm * 100) / 100)} BPM · ${now.toFixed(1)} from`;
       ctx.font = '11px system-ui, sans-serif';
       const tw = ctx.measureText(label).width;
       ctx.fillStyle = 'rgba(10,11,15,0.8)';

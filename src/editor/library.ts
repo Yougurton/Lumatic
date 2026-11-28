@@ -29,35 +29,35 @@ interface EffectCard {
 }
 
 const EFFECTS: EffectCard[] = [
-  { name: 'GLS-группа', hint: 'Блок как в редакторе Beat Saber (Group Lighting System): коробки с фильтрами, распределение по времени и яркости, свои события, строб, вращение колец', kind: 'gls', length: 4, params: () => ({}) },
-  { name: 'Волна', hint: 'Вспышка бежит по элементам группы по порядку', kind: 'wave', length: 4, params: () => ({ direction: 'forward', pulse: 1, startMode: 'flash', endMode: 'fade' }) },
-  { name: 'Туда-обратно', hint: 'Волна проходит туда и обратно', kind: 'wave', length: 4, params: () => ({ direction: 'pingpong', repeats: 2, pulse: 0.75, startMode: 'flash', endMode: 'fade' }) },
-  { name: 'От центра', hint: 'Волна расходится от середины к краям', kind: 'wave', length: 2, params: () => ({ direction: 'outward', pulse: 0.75, startMode: 'flash', endMode: 'fade' }) },
-  { name: 'К центру', hint: 'Волна сходится от краёв к середине', kind: 'wave', length: 2, params: () => ({ direction: 'inward', pulse: 0.75, startMode: 'flash', endMode: 'fade' }) },
+  { name: 'GLS group', hint: 'A block like in the Beat Saber editor (Group Lighting System): boxes with filters, spread over time and brightness, its own events, strobe, ring rotation', kind: 'gls', length: 4, params: () => ({}) },
+  { name: 'Wave', hint: 'A flash runs over the group\'s items in order', kind: 'wave', length: 4, params: () => ({ direction: 'forward', pulse: 1, startMode: 'flash', endMode: 'fade' }) },
+  { name: 'Back and forth', hint: 'A wave goes there and back', kind: 'wave', length: 4, params: () => ({ direction: 'pingpong', repeats: 2, pulse: 0.75, startMode: 'flash', endMode: 'fade' }) },
+  { name: 'From the center', hint: 'A wave spreads from the middle to the edges', kind: 'wave', length: 2, params: () => ({ direction: 'outward', pulse: 0.75, startMode: 'flash', endMode: 'fade' }) },
+  { name: 'To the center', hint: 'A wave closes in from the edges to the middle', kind: 'wave', length: 2, params: () => ({ direction: 'inward', pulse: 0.75, startMode: 'flash', endMode: 'fade' }) },
   {
-    name: 'Радужная волна',
-    hint: 'Волна, где каждый элемент своего оттенка',
+    name: 'Rainbow wave',
+    hint: 'A wave where each item has its own hue',
     kind: 'wave',
     length: 4,
     params: () => ({ direction: 'forward', pulse: 1.5, startMode: 'on', endMode: 'fade', color: { ref: 'custom', rgb: [1, 0, 0], brightness: 1 }, color2: { ref: 'custom', rgb: [0.7, 0, 1], brightness: 1 }, hsv: true }),
   },
-  { name: 'Цветная волна', hint: 'Волна с переходом цвета от первого элемента к последнему', kind: 'wave', length: 4, params: ({ other }) => ({ direction: 'forward', pulse: 1, startMode: 'flash', endMode: 'fade', color2: other }) },
-  { name: 'Заполнение', hint: 'Элементы зажигаются по очереди и горят до конца', kind: 'fill', length: 4, params: () => ({ direction: 'forward', pulse: 2, startMode: 'on', endMode: 'fade' }) },
-  { name: 'Стробоскоп', hint: 'Все лампы мигают разом', kind: 'strobe', length: 2, params: () => ({ pattern: 'all', rate: 0.25, duty: 0.5, startMode: 'on', endMode: 'off' }) },
-  { name: 'Строб 2 цвета', hint: 'Мигание с чередованием двух цветов', kind: 'strobe', length: 2, params: ({ other }) => ({ pattern: 'all', rate: 0.25, duty: 0.6, startMode: 'on', endMode: 'off', color2: other }) },
-  { name: 'Чередование', hint: 'Чётные и нечётные элементы мигают по очереди', kind: 'strobe', length: 2, params: () => ({ pattern: 'alternate', rate: 0.25, duty: 0.9, startMode: 'on', endMode: 'off' }) },
-  { name: 'Бегущий огонь', hint: 'Огонёк бегает по элементам по кругу', kind: 'strobe', length: 4, params: () => ({ pattern: 'sequence', rate: 0.125, duty: 1, startMode: 'on', endMode: 'off' }) },
-  { name: 'Пульс', hint: 'Вспышка на каждую долю, гаснущая к следующей', kind: 'strobe', length: 4, params: () => ({ pattern: 'all', rate: 1, duty: 0.95, startMode: 'flash', endMode: 'fade' }) },
-  { name: 'Градиент', hint: 'Все элементы горят, цвет плавно меняется от первого к последнему', kind: 'gradient', length: 4, params: ({ other }) => ({ startMode: 'fadeIn', fadeIn: 0.5, endMode: 'fade', color2: other }) },
-  { name: 'Мерцание', hint: 'Случайные лампы вспыхивают и гаснут', kind: 'twinkle', length: 4, params: () => ({ rate: 0.25, density: 0.3, duty: 1.5, startMode: 'flash', endMode: 'fade' }) },
-  { name: 'Огонёк', hint: 'Горит и дрожит, как пламя: то чуть тусклее, то чуть ярче', kind: 'fire', length: 4, params: () => ({ shape: 'steady', tremor: 0.35, rate: 0.125, pattern: 'alternate', startMode: 'on', endMode: 'off' }) },
-  { name: 'Вибрато', hint: 'Свет ровно качается — тише и обратно, как вибрато в музыке; лампы чуть вразнобой', kind: 'fire', length: 4, params: () => ({ shape: 'steady', wobble: 'vibrato', tremor: 0.6, rate: 0.5, vibratoLag: 0.15, vibratoIn: 1, vibratoOut: 1, pattern: 'alternate', startMode: 'on', endMode: 'off' }) },
-  { name: 'Разгорается', hint: 'Медленно нарастает, дрожа, как разгорающийся огонь', kind: 'fire', length: 8, params: () => ({ shape: 'rise', floor: 0.1, tremor: 0.3, rate: 0.125, pattern: 'alternate', startMode: 'on', endMode: 'stay' }) },
-  { name: 'Догорает', hint: 'Медленно затухает, дрожа, как догорающий огонь', kind: 'fire', length: 8, params: () => ({ shape: 'fall', floor: 0, tremor: 0.3, rate: 0.125, pattern: 'alternate', startMode: 'on', endMode: 'off' }) },
-  { name: 'Эквалайзер', hint: 'По звуку песни: первые лампы — низкие частоты, последние — высокие; яркость — их громкость', kind: 'sound', length: 4, params: ({ other }) => ({ soundMode: 'eq', soundStep: 1 / 16, release: 0.4, gain: 1, lowHz: 40, highHz: 12000, color2: other, soundColorBy: 'level', startMode: 'on', endMode: 'off' }) },
-  { name: 'Индикатор громкости', hint: 'По звуку песни: чем громче, тем больше ламп горит; верхняя медленно опускается', kind: 'sound', length: 4, params: ({ other }) => ({ soundMode: 'meter', soundStep: 1 / 16, release: 0.3, peakFall: 2, gain: 1, lowHz: 40, highHz: 12000, color2: other, soundColorBy: 'item', startMode: 'on', endMode: 'off' }) },
-  { name: 'Свет по громкости', hint: 'По звуку песни: все лампы светят ярче, когда громче', kind: 'sound', length: 4, params: () => ({ soundMode: 'level', soundStep: 1 / 16, release: 0.5, gain: 1, lowHz: 40, highHz: 12000, soundDelay: 0, startMode: 'on', endMode: 'off' }) },
-  { name: 'Волна под звук', hint: 'По звуку песни: яркость по громкости, на следующие лампы — с задержкой', kind: 'sound', length: 4, params: () => ({ soundMode: 'level', soundStep: 1 / 16, release: 0.5, gain: 1, lowHz: 40, highHz: 12000, soundDelay: 0.125, startMode: 'on', endMode: 'off' }) },
+  { name: 'Color wave', hint: 'A wave with a color change from the first item to the last', kind: 'wave', length: 4, params: ({ other }) => ({ direction: 'forward', pulse: 1, startMode: 'flash', endMode: 'fade', color2: other }) },
+  { name: 'Fill', hint: 'Items light up in turn and stay on to the end', kind: 'fill', length: 4, params: () => ({ direction: 'forward', pulse: 2, startMode: 'on', endMode: 'fade' }) },
+  { name: 'Strobe', hint: 'All lights blink at once', kind: 'strobe', length: 2, params: () => ({ pattern: 'all', rate: 0.25, duty: 0.5, startMode: 'on', endMode: 'off' }) },
+  { name: 'Two-color strobe', hint: 'Blinking alternating two colors', kind: 'strobe', length: 2, params: ({ other }) => ({ pattern: 'all', rate: 0.25, duty: 0.6, startMode: 'on', endMode: 'off', color2: other }) },
+  { name: 'Alternating', hint: 'Even and odd items blink in turn', kind: 'strobe', length: 2, params: () => ({ pattern: 'alternate', rate: 0.25, duty: 0.9, startMode: 'on', endMode: 'off' }) },
+  { name: 'Running light', hint: 'A light runs over the items in a circle', kind: 'strobe', length: 4, params: () => ({ pattern: 'sequence', rate: 0.125, duty: 1, startMode: 'on', endMode: 'off' }) },
+  { name: 'Pulse', hint: 'A flash on every beat, fading towards the next', kind: 'strobe', length: 4, params: () => ({ pattern: 'all', rate: 1, duty: 0.95, startMode: 'flash', endMode: 'fade' }) },
+  { name: 'Gradient', hint: 'All items on, the color changes smoothly from the first to the last', kind: 'gradient', length: 4, params: ({ other }) => ({ startMode: 'fadeIn', fadeIn: 0.5, endMode: 'fade', color2: other }) },
+  { name: 'Flicker', hint: 'Random lights flash and go out', kind: 'twinkle', length: 4, params: () => ({ rate: 0.25, density: 0.3, duty: 1.5, startMode: 'flash', endMode: 'fade' }) },
+  { name: 'Fire', hint: 'Burns and flickers like a flame: now a little dimmer, now a little brighter', kind: 'fire', length: 4, params: () => ({ shape: 'steady', tremor: 0.35, rate: 0.125, pattern: 'alternate', startMode: 'on', endMode: 'off' }) },
+  { name: 'Vibrato', hint: 'The light sways evenly — dimmer and back, like a vibrato in music; the lights slightly apart', kind: 'fire', length: 4, params: () => ({ shape: 'steady', wobble: 'vibrato', tremor: 0.6, rate: 0.5, vibratoLag: 0.15, vibratoIn: 1, vibratoOut: 1, pattern: 'alternate', startMode: 'on', endMode: 'off' }) },
+  { name: 'Flares up', hint: 'Slowly grows, flickering, like a fire catching', kind: 'fire', length: 8, params: () => ({ shape: 'rise', floor: 0.1, tremor: 0.3, rate: 0.125, pattern: 'alternate', startMode: 'on', endMode: 'stay' }) },
+  { name: 'Burns out', hint: 'Slowly dies down, flickering, like a fire burning out', kind: 'fire', length: 8, params: () => ({ shape: 'fall', floor: 0, tremor: 0.3, rate: 0.125, pattern: 'alternate', startMode: 'on', endMode: 'off' }) },
+  { name: 'Equaliser', hint: 'By the song\'s sound: the first lights are the low frequencies, the last the high ones; brightness is their loudness', kind: 'sound', length: 4, params: ({ other }) => ({ soundMode: 'eq', soundStep: 1 / 16, release: 0.4, gain: 1, lowHz: 40, highHz: 12000, color2: other, soundColorBy: 'level', startMode: 'on', endMode: 'off' }) },
+  { name: 'Level meter', hint: 'By the song\'s sound: the louder, the more lights are lit; the top one falls back slowly', kind: 'sound', length: 4, params: ({ other }) => ({ soundMode: 'meter', soundStep: 1 / 16, release: 0.3, peakFall: 2, gain: 1, lowHz: 40, highHz: 12000, color2: other, soundColorBy: 'item', startMode: 'on', endMode: 'off' }) },
+  { name: 'Light by loudness', hint: 'By the song\'s sound: all lights shine brighter when it\'s louder', kind: 'sound', length: 4, params: () => ({ soundMode: 'level', soundStep: 1 / 16, release: 0.5, gain: 1, lowHz: 40, highHz: 12000, soundDelay: 0, startMode: 'on', endMode: 'off' }) },
+  { name: 'Wave to the sound', hint: 'By the song\'s sound: brightness by loudness, later on each next light', kind: 'sound', length: 4, params: () => ({ soundMode: 'level', soundStep: 1 / 16, release: 0.5, gain: 1, lowHz: 40, highHz: 12000, soundDelay: 0.125, startMode: 'on', endMode: 'off' }) },
 ];
 
 /** A made-up song for the sketches of the effects by sound: a kick on the beats, a hat between them,
@@ -92,16 +92,16 @@ interface RingCard {
 }
 
 const RINGS: RingCard[] = [
-  { name: 'Ровно', hint: 'Все кольца встают ровно, одно за другим', type: 8, data: { rotation: 0, step: 0, prop: 50, speed: 2, direction: 0 } },
-  { name: 'Спираль', hint: 'Каждое следующее кольцо повёрнуто на 15°', type: 8, data: { rotation: 0, step: 15, prop: 50, speed: 2, direction: 0 } },
-  { name: 'Крутая спираль', hint: 'Каждое кольцо повёрнуто на 45°', type: 8, data: { rotation: 0, step: 45, prop: 50, speed: 2, direction: 0 } },
-  { name: 'Крест', hint: 'Кольца через одно повёрнуты на 90°', type: 8, data: { rotation: 0, step: 90, prop: 50, speed: 2, direction: 0 } },
-  { name: 'Поворот 90°', hint: 'Все кольца разом поворачиваются на 90°', type: 8, data: { rotation: 90, step: 0, prop: 50, speed: 2, direction: 0 } },
-  { name: 'Поворот волной', hint: 'Поворот на 90° бежит от ближних колец к дальним', type: 8, data: { rotation: 90, step: 0, prop: 1, speed: 1, direction: 0 } },
-  { name: 'Закрутка', hint: 'Пол-оборота со спиралью, волной', type: 8, data: { rotation: 180, step: 15, prop: 2, speed: 1, direction: 0 } },
-  { name: 'Обратно', hint: 'Поворот на 90° в другую сторону (по часовой)', type: 8, data: { rotation: 90, step: 0, prop: 50, speed: 2, direction: 1 } },
-  { name: 'Сжать', hint: 'Кольца сдвигаются ближе друг к другу', type: 9, data: { step: 0.5, speed: 2 } },
-  { name: 'Растянуть', hint: 'Кольца расходятся дальше друг от друга', type: 9, data: { step: 4, speed: 2 } },
+  { name: 'Even', hint: 'All rings line up evenly, one after another', type: 8, data: { rotation: 0, step: 0, prop: 50, speed: 2, direction: 0 } },
+  { name: 'Spiral', hint: 'Each next ring turned by 15°', type: 8, data: { rotation: 0, step: 15, prop: 50, speed: 2, direction: 0 } },
+  { name: 'Steep spiral', hint: 'Each ring turned by 45°', type: 8, data: { rotation: 0, step: 45, prop: 50, speed: 2, direction: 0 } },
+  { name: 'Cross', hint: 'Every other ring turned by 90°', type: 8, data: { rotation: 0, step: 90, prop: 50, speed: 2, direction: 0 } },
+  { name: 'Turn 90°', hint: 'All rings turn by 90° at once', type: 8, data: { rotation: 90, step: 0, prop: 50, speed: 2, direction: 0 } },
+  { name: 'Turn in a wave', hint: 'A 90° turn runs from the near rings to the far ones', type: 8, data: { rotation: 90, step: 0, prop: 1, speed: 1, direction: 0 } },
+  { name: 'Twist', hint: 'Half a turn with a spiral, in a wave', type: 8, data: { rotation: 180, step: 15, prop: 2, speed: 1, direction: 0 } },
+  { name: 'Back', hint: 'A 90° turn the other way (clockwise)', type: 8, data: { rotation: 90, step: 0, prop: 50, speed: 2, direction: 1 } },
+  { name: 'Squeeze', hint: 'The rings move closer to each other', type: 9, data: { step: 0.5, speed: 2 } },
+  { name: 'Stretch', hint: 'The rings spread further apart', type: 9, data: { step: 4, speed: 2 } },
 ];
 
 /** The effect sketch: 8 items in a row, lit as the effect would light them at `t`. */
@@ -238,9 +238,9 @@ export class Library {
     this.presetBox.className = 'lib-presets';
     this.presets = new PresetPanel(editor, this.presetBox);
     for (const [key, label] of [
-      ['effects', 'Эффекты'],
-      ['rings', 'Кольца'],
-      ['presets', 'Пресеты'],
+      ['effects', 'Effects'],
+      ['rings', 'Rings'],
+      ['presets', 'Presets'],
     ] as const) {
       const button = document.createElement('button');
       button.textContent = label;
@@ -290,8 +290,8 @@ export class Library {
     head.append(this.targetLabel);
     if (this.tab === 'effects') {
       const plain = document.createElement('button');
-      plain.textContent = 'Обычный свет';
-      plain.title = 'Рисовать обычные события (Esc)';
+      plain.textContent = 'Plain light';
+      plain.title = 'Draw ordinary events (Esc)';
       plain.className = this.editor.tool.kind === 'clip' ? 'active' : '';
       plain.addEventListener('click', () => this.arm(null));
       head.append(plain);
@@ -302,8 +302,8 @@ export class Library {
       if (systems.length > 1) {
         const pick = document.createElement('select');
         pick.className = 'lib-select';
-        pick.title = 'Какие кольца поворачивать (Chroma nameFilter)';
-        pick.append(Object.assign(document.createElement('option'), { value: '', textContent: 'Все кольца' }));
+        pick.title = 'Which rings to turn (Chroma nameFilter)';
+        pick.append(Object.assign(document.createElement('option'), { value: '', textContent: 'All rings' }));
         for (const system of systems) pick.append(Object.assign(document.createElement('option'), { value: system.name, textContent: `${ringSystemName(system.name)} (${String(system.rings)})` }));
         pick.value = this.ringFilter ?? '';
         pick.addEventListener('change', () => (this.ringFilter = pick.value === '' ? null : pick.value));
@@ -319,14 +319,14 @@ export class Library {
       // the exact poses: a block of them at the cursor, its editor opened
       const poses = document.createElement('button');
       poses.className = 'lib-poses';
-      poses.textContent = '◎ Точные позы колец…';
-      poses.title = 'Блок поз у курсора: угол каждого кольца, спирали, волны, ручная раскладка — с предпросмотром';
-      poses.title = 'Кисть: поставьте блок поз мышью на строку «Вращение колец» (клик — 4 доли, протянуть — своя длина), откроется его редактор';
-      this.armedLook(poses, 'Точные позы колец');
+      poses.textContent = '◎ Exact ring poses…';
+      poses.title = 'A pose block at the cursor: each ring\'s angle, spirals, waves, by hand — with a preview';
+      poses.title = 'Brush: place a pose block with the mouse on the "Ring rotation" row (click: 4 beats, drag: its own length); its editor opens';
+      this.armedLook(poses, 'Exact ring poses');
       poses.addEventListener('click', () => {
         const editor = this.editor;
         if (editor.project === null) return;
-        this.disarmOr('Точные позы колец', () => this.armRing('Точные позы колец', [8], newRingBlock(editor.ringInfo[0]!.name, 'event', 0, 4), true));
+        this.disarmOr('Exact ring poses', () => this.armRing('Exact ring poses', [8], newRingBlock(editor.ringInfo[0]!.name, 'event', 0, 4), true));
       });
       this.body.append(poses);
     }
@@ -334,34 +334,34 @@ export class Library {
       // a turn in steps: a small window of its own, the block at the cursor
       const steps = document.createElement('button');
       steps.className = 'lib-poses';
-      steps.textContent = '⟳ Кольца по шагам…';
-      steps.title = 'Кольца переходят из начального угла в конечный за несколько шагов: число шагов и скорость поворота настраиваются';
-      this.armedLook(steps, 'Кольца по шагам');
-      steps.addEventListener('click', () => this.disarmOr('Кольца по шагам', () => ringStepsDialog(this.editor, null, (block) => this.armRing('Кольца по шагам', [8], block))));
+      steps.textContent = '⟳ Rings in steps…';
+      steps.title = 'The rings go from a start angle to an end angle in a few steps: the number of steps and the turn speed can be set';
+      this.armedLook(steps, 'Rings in steps');
+      steps.addEventListener('click', () => this.disarmOr('Rings in steps', () => ringStepsDialog(this.editor, null, (block) => this.armRing('Rings in steps', [8], block))));
       this.body.append(steps);
     }
     if (this.tab === 'rings' && this.editor.ringInfo.length > 0) {
       // rings jerking about (scratches, glitches)
       const glitch = document.createElement('button');
       glitch.className = 'lib-poses';
-      glitch.textContent = '⚡ Глитч колец…';
-      glitch.title = 'Кольца дёргаются в случайные стороны — по сетке или по ударам песни (скретчи, глюки). Над выделенным участком песни, иначе от курсора';
-      this.armedLook(glitch, 'Глитч колец');
-      glitch.addEventListener('click', () => this.disarmOr('Глитч колец', () => ringGlitchDialog(this.editor, null, (block) => this.armRing('Глитч колец', [8], block))));
+      glitch.textContent = '⚡ Ring glitch…';
+      glitch.title = 'The rings jerk in random directions — on the grid or on the song\'s hits (scratches, glitches). Over the picked song range, otherwise from the cursor';
+      this.armedLook(glitch, 'Ring glitch');
+      glitch.addEventListener('click', () => this.disarmOr('Ring glitch', () => ringGlitchDialog(this.editor, null, (block) => this.armRing('Ring glitch', [8], block))));
       this.body.append(glitch);
     }
     if (this.tab === 'rings' && this.editor.project !== null) {
       // the rotating lasers: in a row, one way, by a set angle (Chroma's laser speed data)
       const lasers = document.createElement('button');
       lasers.className = 'lib-poses';
-      lasers.textContent = '✳ Лазеры…';
-      lasers.title = 'Вращающиеся лазеры: крутятся ровным рядом в выбранную сторону или поворачиваются на угол по шагам (нужен Chroma)';
-      this.armedLook(lasers, 'Лазеры');
+      lasers.textContent = '✳ Lasers…';
+      lasers.title = 'Rotating lasers: spin in an even row the chosen way or turn by an angle in steps (needs Chroma)';
+      this.armedLook(lasers, 'Lasers');
       lasers.addEventListener('click', () =>
-        this.disarmOr('Лазеры', () =>
+        this.disarmOr('Lasers', () =>
           laserDialog(this.editor, null, (block) => {
             const sides = block.lasers?.sides ?? 'both';
-            this.armRing('Лазеры', sides === 'left' ? [12] : sides === 'right' ? [13] : [12, 13], block);
+            this.armRing('Lasers', sides === 'left' ? [12] : sides === 'right' ? [13] : [12, 13], block);
           }),
         ),
       );
@@ -370,14 +370,14 @@ export class Library {
     if (this.tab === 'rings' && this.editor.zoomInfo.length > 0) {
       const zoom = document.createElement('button');
       zoom.className = 'lib-poses';
-      zoom.textContent = '⇹ Зум колец…';
-      zoom.title = 'Блок зума у курсора: расстояние между кольцами по позам — с предпросмотром';
-      zoom.title = 'Кисть: поставьте блок зума мышью на строку «Зум колец» (клик — 4 доли, протянуть — своя длина), откроется его редактор';
-      this.armedLook(zoom, 'Зум колец');
+      zoom.textContent = '⇹ Ring zoom…';
+      zoom.title = 'A zoom block at the cursor: the distance between rings, pose by pose — with a preview';
+      zoom.title = 'Brush: place a zoom block with the mouse on the "Ring zoom" row (click: 4 beats, drag: its own length); its editor opens';
+      this.armedLook(zoom, 'Ring zoom');
       zoom.addEventListener('click', () => {
         const editor = this.editor;
         if (editor.project === null) return;
-        this.disarmOr('Зум колец', () => this.armRing('Зум колец', [9], newZoomBlock(editor.zoomInfo[0], 0, 4, editor.zoomInfo.length > 1 ? editor.zoomInfo[0]!.name : ''), true));
+        this.disarmOr('Ring zoom', () => this.armRing('Ring zoom', [9], newZoomBlock(editor.zoomInfo[0], 0, 4, editor.zoomInfo.length > 1 ? editor.zoomInfo[0]!.name : ''), true));
       });
       this.body.append(zoom);
     }
@@ -400,22 +400,22 @@ export class Library {
       });
       this.body.append(button);
     };
-    if (this.tab === 'rings' && this.editor.ringInfo.length > 0 && this.editor.project !== null) spinButton('rotation', '∞ Постоянное вращение', 'Кольца крутятся (и закручиваются) с постоянной скоростью от начала блока до конца, с разгоном и торможением. Настройки — справа');
-    if (this.tab === 'rings' && this.editor.zoomInfo.length > 0 && this.editor.project !== null) spinButton('zoom', '∞ Постоянный зум', 'Расстояние между кольцами всё время меняется — в одну сторону или туда-обратно — от начала блока до конца. Настройки — справа');
+    if (this.tab === 'rings' && this.editor.ringInfo.length > 0 && this.editor.project !== null) spinButton('rotation', '∞ Continuous turning', 'The rings turn (and twist) at a steady speed from the block\'s start to its end, speeding up and slowing down. Settings on the right');
+    if (this.tab === 'rings' && this.editor.zoomInfo.length > 0 && this.editor.project !== null) spinButton('zoom', '∞ Continuous zoom', 'The spacing between the rings keeps changing, one way or there and back, from the block\'s start to its end. Settings on the right');
     const tip = document.createElement('div');
     tip.className = 'lib-tip';
     tip.textContent =
       this.tab === 'effects'
-        ? 'Клик — выбрать эффект и протянуть по строке таймлайна. Двойной клик — вставить на выбранную строку у курсора. ▶ — попробовать в окне просмотра.'
-        : 'Кнопки сверху — кисти: выберите, настройте и поставьте мышью на свою строку таймлайна (клик — своя длина, протянуть — по мыши; Esc — обычный свет). Карточки: клик — событие колец у курсора, ▶ — посмотреть.';
+        ? 'Click — pick an effect and drag along a timeline row. Double click — insert on the picked row at the cursor. ▶ — try it in the view window.'
+        : 'The buttons above are brushes: pick one, set it up and place it with the mouse on its timeline row (click: its own length, drag: as far as the mouse; Esc: plain light). Cards: click for a ring event at the cursor, ▶ to preview.';
     this.body.append(grid, tip);
   }
 
   private updateTarget() {
     if (this.targetLabel === null) return;
     const row = this.editor.libraryRow();
-    this.targetLabel.textContent = this.tab === 'rings' ? 'Кнопки — кисти (ставятся мышью), карточки — у курсора' : row === null ? 'Откройте карту' : `Строка: ${row.label}`;
-    this.targetLabel.title = 'Строка, на которую эффект ставится двойным кликом: последняя, по которой вы кликнули на таймлайне';
+    this.targetLabel.textContent = this.tab === 'rings' ? 'Buttons are brushes (placed with the mouse), cards go at the cursor' : row === null ? 'Open a map' : `Row: ${row.label}`;
+    this.targetLabel.title = 'The row a double click puts the effect on: the last one you clicked on the timeline';
   }
 
   /** A ring tool's button lit while it's the brush. */
@@ -436,11 +436,11 @@ export class Library {
     const editor = this.editor;
     if (template === null) {
       editor.tool = { kind: 'clip' };
-      editor.setStatus('Рисование обычного света');
+      editor.setStatus('Drawing plain light');
     } else {
       editor.tool = { kind: 'ring', name, types, template, open };
       const rows = types.map((type) => otherEventName(type)).join(' / ');
-      editor.setStatus(tr('Кисть «{0}»: кликните или протяните по строке «{1}» (Esc — обычный свет)', tr(name), rows));
+      editor.setStatus(tr('Brush "{0}": click or drag along the "{1}" row (Esc: plain light)', tr(name), rows));
     }
     this.render();
   }
@@ -450,7 +450,7 @@ export class Library {
     const editor = this.editor;
     if (card === null || (editor.tool.kind === 'effect' && editor.tool.name === card.name)) editor.tool = { kind: 'clip' };
     else editor.tool = { kind: 'effect', name: card.name, effect: card.kind, params: card.params(this.cardColors()) };
-    editor.setStatus(editor.tool.kind === 'effect' ? `Протяните по строке таймлайна, чтобы нарисовать «${card!.name}» (Esc — обычный свет)` : 'Рисование обычного света');
+    editor.setStatus(editor.tool.kind === 'effect' ? `Drag across the timeline's row to draw "${card!.name}" (Esc — plain lights)` : 'Drawing plain light');
     this.render();
   }
 
@@ -473,7 +473,7 @@ export class Library {
     const play = document.createElement('button');
     play.className = 'lib-try';
     play.textContent = '▶';
-    play.title = 'Попробовать в окне просмотра (не добавляя)';
+    play.title = 'Try it in the view window (without adding)';
     play.addEventListener('click', (event) => {
       event.stopPropagation();
       onTry();
@@ -529,7 +529,7 @@ export class Library {
     const effect = this.effectAtCursor(card);
     if (effect === null) return;
     this.editor.startTrial({ clips: this.editor.previewEffectChildren(effect), raw: [], start: effect.start, end: effect.end });
-    this.editor.setStatus(`Пробую «${card.name}» — Esc, чтобы остановить`);
+    this.editor.setStatus(`Trying "${card.name}" — Esc to stop`);
   }
 
   private ringEvent(card: RingCard): Omit<RawEvent, 'id'> {
@@ -539,22 +539,22 @@ export class Library {
   private insertRing(card: RingCard) {
     if (this.editor.project === null) return;
     this.editor.addRaw([this.ringEvent(card)]);
-    this.editor.setStatus(`«${card.name}» добавлено на ${String(this.editor.snapBeat(this.editor.playhead()))} долю`);
+    this.editor.setStatus(`"${card.name}" added at beat ${String(this.editor.snapBeat(this.editor.playhead()))}`);
   }
 
   private tryRing(card: RingCard) {
     if (this.editor.project === null) return;
     const event = { ...this.ringEvent(card), id: 'trial' };
     this.editor.startTrial({ clips: [], raw: [event], start: event.beat, end: event.beat + 4 });
-    this.editor.setStatus(`Пробую «${card.name}» — Esc, чтобы остановить`);
+    this.editor.setStatus(`Trying "${card.name}" — Esc to stop`);
   }
 }
 
 /** A ring system's name as people say it. */
 export function ringSystemName(name: string) {
   const lower = name.toLowerCase();
-  if (lower.includes('small')) return 'Малые кольца';
-  if (lower.includes('big')) return 'Большие кольца';
-  if (lower.includes('panel')) return 'Панели';
-  return name === '' ? 'Кольца' : name;
+  if (lower.includes('small')) return 'Small rings';
+  if (lower.includes('big')) return 'Big rings';
+  if (lower.includes('panel')) return 'Panels';
+  return name === '' ? 'Rings' : name;
 }

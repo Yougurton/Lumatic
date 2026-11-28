@@ -23,9 +23,9 @@ import { absolutePose, dataFirstRing, poseBefore, MOTIONS, EVENT_SHAPES, firstRi
 
 const WAYS: [TurnWay, string, string][] = [
   // (a short arc: the shorter way round; three quarters of a circle, an arrow on its end)
-  ['short', 'Короче — в ту сторону, где ближе', '<path d="M6 15a7 7 0 0 1 12 0"/><path d="M3 12l3 3 3-3"/><path d="M15 12l3 3 3-3"/>'],
-  ['ccw', 'Против часовой стрелки', '<path d="M17 6.5A7.5 7.5 0 1 0 19.5 12"/><path d="M12.5 3.5l4.5 3-3.5 4"/>'],
-  ['cw', 'По часовой стрелке', '<path d="M7 6.5A7.5 7.5 0 1 1 4.5 12"/><path d="M11.5 3.5L7 6.5l3.5 4"/>'],
+  ['short', 'Shortest — whichever way is closer', '<path d="M6 15a7 7 0 0 1 12 0"/><path d="M3 12l3 3 3-3"/><path d="M15 12l3 3 3-3"/>'],
+  ['ccw', 'Counterclockwise', '<path d="M17 6.5A7.5 7.5 0 1 0 19.5 12"/><path d="M12.5 3.5l4.5 3-3.5 4"/>'],
+  ['cw', 'Clockwise', '<path d="M7 6.5A7.5 7.5 0 1 1 4.5 12"/><path d="M11.5 3.5L7 6.5l3.5 4"/>'],
 ];
 
 /** Which way round the rings turn: three icon buttons. */
@@ -265,9 +265,9 @@ export class RingEditor {
     const title = document.createElement('div');
     title.className = 'gls-side-title';
     const index = [...block.poses].sort((a, b) => a.beat - b.beat).indexOf(pose) + 1;
-    title.textContent = `${isZoom(block) ? 'Зум колец' : 'Поза колец'} · ${String(index)} — ${tr('доля {0}', round(block.start + pose.beat))}`;
+    title.textContent = `${isZoom(block) ? 'Ring zoom' : 'Ring pose'} · ${String(index)} — ${tr('beat {0}', round(block.start + pose.beat))}`;
     panel.append(title);
-    if (block.poses.length > 1) panel.append(note(tr('Поза из группы «{0}» ({1} поз): группа двигается и тянется целиком.', block.name, block.poses.length)));
+    if (block.poses.length > 1) panel.append(note(tr('A pose of the group “{0}” ({1} poses): the group moves and stretches as a whole.', block.name, block.poses.length)));
     if (isZoom(block)) panel.append(this.zoomColumn(block));
     else panel.append(this.poseColumn(block), this.turnColumn(block));
     root.append(panel);
@@ -325,29 +325,29 @@ export class RingEditor {
     head.className = 'gls-head';
     const title = document.createElement('span');
     title.className = 'gls-title';
-    title.textContent = isZoom(block) ? 'Зум колец' : 'Позы колец';
+    title.textContent = isZoom(block) ? 'Ring zoom' : 'Ring poses';
     const name = textInput(block.name, (value) => this.change((item) => (item.name = value || item.name)));
     name.className = 'gls-name';
-    const length = labeled('Длина, долей', numberInput(block.end - block.start, 0.25, (value) => this.change((item) => (item.end = item.start + Math.max(0.25, value)), false)));
-    const play = button(this.editor.previewExtra !== null ? '■ Стоп' : '▶ Проиграть', 'Проиграть блок по кругу в окне просмотра (Пробел)', () => this.play());
-    const done = button('Готово', 'Закрыть (Esc)', () => this.close());
+    const length = labeled('Length, beats', numberInput(block.end - block.start, 0.25, (value) => this.change((item) => (item.end = item.start + Math.max(0.25, value)), false)));
+    const play = button(this.editor.previewExtra !== null ? '■ Stop' : '▶ Play', 'Play the block in a loop in the view window (Space)', () => this.play());
+    const done = button('Done', 'Close (Esc)', () => this.close());
     done.classList.add('primary');
     const spacer = document.createElement('span');
     spacer.className = 'gls-dim';
     // over to the other kind of block at the same place (the zoom of these poses, or the other way)
-    const other = button(isZoom(block) ? '⇄ Позы колец' : '⇄ Зум колец', isZoom(block) ? 'К позам колец в этом же месте (нет — будут созданы)' : 'К зуму колец в этом же месте (нет — будет создан)', () => this.switchKind(block));
+    const other = button(isZoom(block) ? '⇄ Ring poses' : '⇄ Ring zoom', isZoom(block) ? 'To the ring poses at the same place (none — they are made)' : 'To the ring zoom at the same place (none — it is made)', () => this.switchKind(block));
     if (isZoom(block)) {
       const zooms = this.editor.zoomInfo;
       const choices: [string, string][] = zooms.map((system) => [system.name, `${ringSystemName(system.name)} (${String(system.rings)})`]);
-      if (zooms.length > 1) choices.unshift(['', 'Все системы колец']);
+      if (zooms.length > 1) choices.unshift(['', 'All ring systems']);
       const current = block.system === '' && zooms.length === 1 ? zooms[0]!.name : block.system;
-      head.append(title, other, name, labeled('Кольца', select(choices, current, (value) => this.change((item) => (item.system = zooms.length === 1 ? '' : value)))), speedControl(this.editor), spacer, length, play, done);
+      head.append(title, other, name, labeled('Rings', select(choices, current, (value) => this.change((item) => (item.system = zooms.length === 1 ? '' : value)))), speedControl(this.editor), spacer, length, play, done);
       return head;
     }
     const systems = this.editor.ringInfo;
     const options: [string, string][] = systems.map((system) => [system.name, `${ringSystemName(system.name)} (${String(system.rings)})`]);
-    if (systems.length > 1) options.unshift(['', 'Все системы колец']);
-    const system = labeled('Кольца', select(options, block.system, (value) => this.change((item) => (item.system = value))));
+    if (systems.length > 1) options.unshift(['', 'All ring systems']);
+    const system = labeled('Rings', select(options, block.system, (value) => this.change((item) => (item.system = value))));
     head.append(title, other, name, system, speedControl(this.editor), spacer, length, play, done);
     return head;
   }
@@ -355,10 +355,10 @@ export class RingEditor {
   private laneColumn(block: RingBlock) {
     const col = document.createElement('div');
     col.className = 'gls-col';
-    col.append(heading('Позы'));
+    col.append(heading('Poses'));
     const hint = document.createElement('div');
     hint.className = 'gls-note';
-    hint.textContent = 'Позы — на полосе с песней сверху: клик по нижней дорожке в блоке — новая поза, перетаскивание — сдвинуть, Delete — удалить. Ctrl+колесо или −/+ — масштаб, Shift+колесо — вдоль песни. Выбранная поза видна в окне просмотра.';
+    hint.textContent = 'Poses are on the song strip above: a click on its lower lane inside the block — a new pose, drag — move, Delete — delete. Ctrl+wheel or −/+ — zoom, Shift+wheel — along the song. The picked pose shows in the view window.';
     col.append(hint);
     const list = document.createElement('div');
     list.className = 'ring-list';
@@ -367,10 +367,10 @@ export class RingEditor {
       row.className = `gls-box${pose.id === this.poseId ? ' active' : ''}`;
       const label = document.createElement('div');
       label.className = 'gls-box-name';
-      label.textContent = isZoom(block) ? `${String(index + 1)}. Расстояние ${String(round(pose.step))}` : `${String(index + 1)}. ${SHAPES.find(([shape]) => shape === shapeOf(pose, block))?.[1] ?? ''} · ${pose.relative === true && pose.shape !== 'manual' ? `${pose.angle >= 0 ? '+' : '−'}${String(Math.abs(round(pose.angle)))}° от прошлой` : `${String(round(pose.angle))}°`}${pose.shape === 'spiral' ? (pose.relativeStep === true ? ` · шаг ${pose.step >= 0 ? '+' : '−'}${String(Math.abs(round(pose.step)))}° от прошлой` : ` +${String(round(pose.step))}°`) : ''}`;
+      label.textContent = isZoom(block) ? `${String(index + 1)}. Distance ${String(round(pose.step))}` : `${String(index + 1)}. ${SHAPES.find(([shape]) => shape === shapeOf(pose, block))?.[1] ?? ''} · ${pose.relative === true && pose.shape !== 'manual' ? `${pose.angle >= 0 ? '+' : '−'}${String(Math.abs(round(pose.angle)))}° from the previous` : `${String(round(pose.angle))}°`}${pose.shape === 'spiral' ? (pose.relativeStep === true ? ` · step ${pose.step >= 0 ? '+' : '−'}${String(Math.abs(round(pose.step)))}° from the previous` : ` +${String(round(pose.step))}°`) : ''}`;
       const info = document.createElement('div');
       info.className = 'gls-dim';
-      info.textContent = isZoom(block) ? `доля ${String(round(pose.beat))} · переход ${String(round(pose.duration))}` : `доля ${String(round(pose.beat))} · поворот ${String(round(pose.duration))}${pose.delay > 0 ? ` · волна ${String(round(pose.delay))}` : ''}`;
+      info.textContent = isZoom(block) ? `beat ${String(round(pose.beat))} · transition ${String(round(pose.duration))}` : `beat ${String(round(pose.beat))} · rotation ${String(round(pose.duration))}${pose.delay > 0 ? ` · wave ${String(round(pose.delay))}` : ''}`;
       row.append(label, info);
       row.addEventListener('click', () => {
         this.poseId = pose.id;
@@ -384,8 +384,8 @@ export class RingEditor {
       col.append(
         note(
           block.mode === 'tracks'
-            ? 'Эти кольца построены из геометрии Chroma (Окружение → Детали и кольца): у каждого свой трек, позы работают у всех игроков и в любой версии игры.'
-            : 'Эти кольца построены из геометрии Chroma: события вращения их не поворачивают — включите «Каждое кольцо отдельно».',
+            ? 'These rings are built from Chroma geometry (Environment → Parts and rings): each has its own track, poses work for every player and in any game version.'
+            : 'These rings are built from Chroma geometry: rotation events don\'t turn them — switch on “Each ring separately”.',
         ),
       );
     } else if (!isZoom(block) && block.mode === 'tracks') col.append(this.gameRings());
@@ -399,10 +399,10 @@ export class RingEditor {
     box.className = 'ring-game';
     const fromData = dataFirstRing(editor.ringInfo);
     if (fromData === undefined) return box;
-    box.append(heading('Кольца в игре'));
-    box.append(note('Chroma находит каждое кольцо по его номеру в сцене игры — GameCore.[N]. Номер зависит от версии игры и модов: если в игре кольца не поворачиваются, укажите номер первого кольца (или возьмите его из лога игры) и сохраните карту ещё раз.'));
+    box.append(heading('Rings in the game'));
+    box.append(note('Chroma finds each ring by its number in the game\'s scene — GameCore.[N]. The number depends on the game version and mods: if the rings don\'t turn in the game, give the first ring\'s number (or take it from the game\'s log) and save the map again.'));
     const current = editor.gameFirstRing ?? fromData;
-    box.append(labeled('Номер первого кольца', numberInput(current, 1, (value) => {
+    box.append(labeled('First ring\'s number', numberInput(current, 1, (value) => {
       editor.gameFirstRing = value === fromData ? null : Math.max(0, Math.round(value));
       this.render();
     })));
@@ -416,19 +416,19 @@ export class RingEditor {
       void picked.text().then((text) => {
         const found = firstRingFromLog(text, ringObjectNames(editor.ringInfo));
         if (found === undefined) {
-          window.alert('В этом логе нет списка объектов окружения с кольцами. Включите в Beat Saber/UserData/Chroma.json "PrintEnvironmentEnhancementDebug": true и в Beat Saber/UserData/Beat Saber IPA.json "ShowDebug": true, сыграйте карту в этом окружении и выберите Beat Saber/Logs/_latest.log.');
+          window.alert('This log has no list of environment objects with rings. Set "PrintEnvironmentEnhancementDebug": true in Beat Saber/UserData/Chroma.json and "ShowDebug": true in Beat Saber/UserData/Beat Saber IPA.json, play the map in this environment and pick Beat Saber/Logs/_latest.log.');
           return;
         }
         editor.gameFirstRing = found === fromData ? null : found;
-        window.alert(`Первое кольцо в игре: GameCore.[${String(found)}]. Сохраните карту, чтобы записать кольца с этим номером.`);
+        window.alert(`The game's first ring: GameCore.[${String(found)}]. Save the map to write the rings with this number.`);
         this.render();
       });
     });
     const row = document.createElement('div');
     row.className = 'gls-swatches';
     row.append(
-      button('Из лога игры…', 'Найти номер в логе Beat Saber (Logs/_latest.log) — нужен отладочный вывод Chroma', () => file.click()),
-      button(`Как в данных (${String(fromData)})`, 'Номер из данных окружения', () => {
+      button('From the game\'s log…', 'Find the number in the Beat Saber log (Logs/_latest.log) — needs Chroma\'s debug output', () => file.click()),
+      button(`As in the data (${String(fromData)})`, 'The number from the environment data', () => {
         editor.gameFirstRing = null;
         this.render();
       }, editor.gameFirstRing === null),
@@ -449,13 +449,13 @@ export class RingEditor {
     col.className = 'gls-col';
     const pose = this.pose();
     if (pose === undefined) {
-      col.append(heading('Поза'), Object.assign(document.createElement('div'), { className: 'gls-note', textContent: 'Выберите позу на дорожке или добавьте новую кликом.' }));
+      col.append(heading('Pose'), Object.assign(document.createElement('div'), { className: 'gls-note', textContent: 'Pick a pose on the lane or add a new one with a click.' }));
       return col;
     }
     const events = block.mode === 'event';
-    col.append(heading('Поза'));
+    col.append(heading('Pose'));
     // (a single event: where it is is where it stands on the timeline — no beat within a block)
-    if (!isSingleRing(block)) col.append(labeled('Доля (от начала блока)', this.beatDrum(block, pose)));
+    if (!isSingleRing(block)) col.append(labeled('Beat (from the block\'s start)', this.beatDrum(block, pose)));
     // (ring events set the rings out evenly or as a spiral: those two)
     const shapes = SHAPES.filter(([shape]) => EVENT_SHAPES.has(shape));
     col.append(toggle(shapes, shapeOf(pose, block), (value) => this.changePose((item) => {
@@ -472,7 +472,7 @@ export class RingEditor {
       const relative = pose.relative === true;
       // (switching keeps where the rings end up: the angle becomes the turn there, or the other way)
       col.append(
-        check('От прошлой позы (+ / −)', relative, (on) => {
+        check('From the previous pose (+ / −)', relative, (on) => {
           const base = poseBase(this.editor.ringBlocks, block, pose);
           this.changePose((item) => {
             item.angle = round(on ? item.angle - base : base + item.angle);
@@ -481,19 +481,19 @@ export class RingEditor {
           });
         }),
       );
-      const label = relative ? (shape === 'wave' ? 'Средний угол: повернуть на, °' : 'Повернуть первое кольцо на, °') : shape === 'wave' ? 'Средний угол, °' : 'Угол первого кольца, °';
+      const label = relative ? (shape === 'wave' ? 'Middle angle: turn by, °' : 'Turn the first ring by, °') : shape === 'wave' ? 'Middle angle, °' : 'First ring\'s angle, °';
       // (a drum: 5° a notch — an exact angle typed in)
       col.append(labeled(label, numberDrum(`ring-angle:${pose.id}`, pose.angle, (value) => this.changePose((item) => (item.angle = value)), { step: 5, min: -720, max: 720, digits: 2 })));
       if (relative) {
         const base = poseBase(this.editor.ringBlocks, block, pose);
-        col.append(note(`До неё первое кольцо стоит на ${String(round(base))}°, после — на ${String(round(base + pose.angle))}°.`));
+        col.append(note(`Before it the first ring stands at ${String(round(base))}°, after — at ${String(round(base + pose.angle))}°.`));
       }
     }
     if (shape === 'spiral') {
       const relativeStep = pose.relativeStep === true;
       // (switching keeps the step the rings end up with: the step becomes what's added, or the other way)
       col.append(
-        check('Шаг — от прошлой позы (+ / −)', relativeStep, (on) => {
+        check('Step from the previous pose (+ / −)', relativeStep, (on) => {
           const before = poseBefore(this.editor.ringBlocks, block, pose).step;
           this.changePose((item) => {
             item.step = round(on ? item.step - before : before + item.step);
@@ -502,19 +502,19 @@ export class RingEditor {
           });
         }),
       );
-      col.append(labeled(relativeStep ? 'Прибавить к шагу, °' : 'Шаг от кольца к кольцу, °', numberDrum(`ring-step:${pose.id}`, pose.step, (value) => this.changePose((item) => (item.step = value)), { step: 1, min: -360, max: 360, digits: 2 })));
+      col.append(labeled(relativeStep ? 'Add to the step, °' : 'Step from ring to ring, °', numberDrum(`ring-step:${pose.id}`, pose.step, (value) => this.changePose((item) => (item.step = value)), { step: 1, min: -360, max: 360, digits: 2 })));
       if (relativeStep) {
         const before = poseBefore(this.editor.ringBlocks, block, pose).step;
-        col.append(note(`Шаг до неё — ${String(round(before))}°, после — ${String(round(before + pose.step))}°.`));
+        col.append(note(`The step before it is ${String(round(before))}°, after — ${String(round(before + pose.step))}°.`));
       }
     }
-    if (shape === 'wave' || shape === 'alternate' || shape === 'random') col.append(labeled(shape === 'alternate' ? 'Каждое второе повёрнуто на, °' : 'Размах, °', numberDrum(`ring-swing:${pose.id}`, pose.step, (value) => this.changePose((item) => (item.step = value)), { step: 1, min: -360, max: 360, digits: 2 })));
+    if (shape === 'wave' || shape === 'alternate' || shape === 'random') col.append(labeled(shape === 'alternate' ? 'Every other one turned by, °' : 'Amplitude, °', numberDrum(`ring-swing:${pose.id}`, pose.step, (value) => this.changePose((item) => (item.step = value)), { step: 1, min: -360, max: 360, digits: 2 })));
     if (shape === 'wave') {
-      col.append(labeled('Волн по кольцам', numberDrum(`ring-periods:${pose.id}`, pose.periods, (value) => this.changePose((item) => (item.periods = value)), { step: 0.25, min: -8, max: 8, digits: 3 })));
-      col.append(labeled('Сдвиг волны, °', numberDrum(`ring-phase:${pose.id}`, pose.phase, (value) => this.changePose((item) => (item.phase = value)), { step: 5, min: -360, max: 360, digits: 2 })));
+      col.append(labeled('Waves over the rings', numberDrum(`ring-periods:${pose.id}`, pose.periods, (value) => this.changePose((item) => (item.periods = value)), { step: 0.25, min: -8, max: 8, digits: 3 })));
+      col.append(labeled('Wave shift, °', numberDrum(`ring-phase:${pose.id}`, pose.phase, (value) => this.changePose((item) => (item.phase = value)), { step: 5, min: -360, max: 360, digits: 2 })));
     }
-    if (shape === 'random') col.append(button('🎲 Другой случай', 'Другие случайные углы', () => this.changePose((item) => (item.seed = Math.floor(Math.random() * 1e6)))));
-    col.append(button('Удалить позу', 'Delete', () => this.deletePose(), block.poses.length <= 1));
+    if (shape === 'random') col.append(button('🎲 Another roll', 'Other random angles', () => this.changePose((item) => (item.seed = Math.floor(Math.random() * 1e6)))));
+    col.append(button('Delete pose', 'Delete', () => this.deletePose(), block.poses.length <= 1));
     return col;
   }
 
@@ -522,14 +522,14 @@ export class RingEditor {
   private turnColumn(block: RingBlock) {
     const col = document.createElement('div');
     col.className = 'gls-col';
-    col.append(heading('Поворот к позе'));
+    col.append(heading('Turn to the pose'));
     const pose = this.pose();
     if (pose === undefined) return col;
     col.append(wayIcons(pose.way, (value) => this.changePose((item) => (item.way = value))));
-    col.append(labeled('Целых оборотов сверху', numberDrum(`ring-loops:${pose.id}`, pose.loops, (value) => this.changePose((item) => (item.loops = Math.max(0, Math.round(value)))), { step: 1, min: 0, max: 32 })));
-    col.append(labeled('Время поворота, долей (0 — сразу)', numberDrum(`ring-duration:${pose.id}:${String(beatDrumStep(this.editor.snap))}`, pose.duration, (value) => this.changePose((item) => (item.duration = Math.max(0, value))), { step: beatDrumStep(this.editor.snap), min: 0, max: 64, beats: true })));
-    col.append(labeled('Волна по кольцам, долей (0 — все разом)', numberDrum(`ring-delay:${pose.id}:${String(beatDrumStep(this.editor.snap))}`, pose.delay, (value) => this.changePose((item) => (item.delay = Math.max(0, value))), { step: beatDrumStep(this.editor.snap), min: 0, max: 8, beats: true })));
-    if (pose.delay > 0) col.append(note('Волна идёт от ближних колец к дальним.'));
+    col.append(labeled('Whole turns on top', numberDrum(`ring-loops:${pose.id}`, pose.loops, (value) => this.changePose((item) => (item.loops = Math.max(0, Math.round(value)))), { step: 1, min: 0, max: 32 })));
+    col.append(labeled('Turn time, beats (0 — at once)', numberDrum(`ring-duration:${pose.id}:${String(beatDrumStep(this.editor.snap))}`, pose.duration, (value) => this.changePose((item) => (item.duration = Math.max(0, value))), { step: beatDrumStep(this.editor.snap), min: 0, max: 64, beats: true })));
+    col.append(labeled('Wave over the rings, beats (0 — all at once)', numberDrum(`ring-delay:${pose.id}:${String(beatDrumStep(this.editor.snap))}`, pose.delay, (value) => this.changePose((item) => (item.delay = Math.max(0, value))), { step: beatDrumStep(this.editor.snap), min: 0, max: 8, beats: true })));
+    if (pose.delay > 0) col.append(note('The wave runs from the near rings to the far ones.'));
     // (the game's own closing in, or an easing made of short ring events)
     col.append(this.motionPick(pose));
     void block;
@@ -542,7 +542,7 @@ export class RingEditor {
     const wrap = document.createElement('div');
     wrap.append(
       labeled(
-        'Движение',
+        'Motion',
         easingPicker(MOTIONS(), pose.eventEasing ?? '', (value) =>
           this.changePose((item) => {
             if (value === '') delete item.eventEasing;
@@ -554,7 +554,7 @@ export class RingEditor {
     const block = this.block();
     if (block !== undefined && block.poses.length > 1 && block.poses.some((item) => (item.eventEasing ?? '') !== (pose.eventEasing ?? '')))
       wrap.append(
-        button('Так же у всех поз блока', 'Поставить это движение всем позам этого блока', () =>
+        button('Same for all poses of the block', 'Give this motion to every pose of this block', () =>
           this.change((item) => {
             for (const each of item.poses) {
               if ((pose.eventEasing ?? '') === '') delete each.eventEasing;
@@ -563,17 +563,17 @@ export class RingEditor {
           }),
         ),
       );
-    if ((pose.eventEasing ?? '') === '' && pose.duration > 0) wrap.append(note('Короткие быстрые переходы «как в игре» в игре выглядят рывками: игра двигает кольца ~30 раз в секунду, каждый раз заметно медленнее. Плавнее всего — «Разгон и торможение» или «Мягко (синус)».'));
+    if ((pose.eventEasing ?? '') === '' && pose.duration > 0) wrap.append(note('Short quick moves "as in the game" look jerky in the game: it moves the rings ~30 times a second, each time noticeably slower. Smoothest: "Ease in and out" or "Soft (sine)".'));
     return wrap;
   }
 
   private viewColumn(block: RingBlock) {
     const col = document.createElement('div');
     col.className = 'gls-col ring-view';
-    col.append(heading('Кольца'));
+    col.append(heading('Rings'));
     const system = this.system(block);
     if (system === undefined) {
-      col.append(note('В этом окружении нет вращающихся колец.'));
+      col.append(note('This environment has no rotating rings.'));
       return col;
     }
     const pose = this.shownPose(block);
@@ -581,7 +581,7 @@ export class RingEditor {
     views.className = 'ring-views';
     const sketch = document.createElement('canvas');
     sketch.className = 'ring-sketch';
-    sketch.title = 'Кольца, как их видно с платформы: ближние крупнее (форма колец условная)';
+    sketch.title = 'The rings as seen from the platform: near ones bigger (ring shape is schematic)';
     views.append(sketch);
     col.append(views);
     if (pose !== undefined) {
@@ -606,20 +606,20 @@ export class RingEditor {
     const pose = this.pose();
     const system = this.zoomSystem(block);
     if (pose === undefined) {
-      col.append(heading('Поза'), note('Выберите позу на дорожке или добавьте новую кликом.'));
+      col.append(heading('Pose'), note('Pick a pose on the lane or add a new one with a click.'));
       return col;
     }
-    col.append(heading('Поза'));
+    col.append(heading('Pose'));
     // (a single event: where it is is where it stands on the timeline — no beat within a block)
-    if (!isSingleRing(block)) col.append(labeled('Доля (от начала блока)', this.beatDrum(block, pose)));
+    if (!isSingleRing(block)) col.append(labeled('Beat (from the block\'s start)', this.beatDrum(block, pose)));
     // (spacings a tenth apart; the game's own ones — squeezed, at the start, stretched — among them)
-    col.append(labeled('Расстояние между кольцами', numberDrum(`zoom-step:${pose.id}`, pose.step, (value) => this.changePose((item) => (item.step = round(value))), { step: 0.1, min: -20, max: 40, digits: 2 })));
-    if (system !== undefined) col.append(note(`В игре: сжато — ${String(round(system.position.minPositionStep))}, в начале — ${String(round(system.initialStep))}, растянуто — ${String(round(system.position.maxPositionStep))}.`));
-    col.append(heading('Переход'));
-    col.append(labeled('Время перехода, долей (0 — сразу)', numberDrum(`zoom-duration:${pose.id}:${String(beatDrumStep(this.editor.snap))}`, pose.duration, (value) => this.changePose((item) => (item.duration = Math.max(0, value))), { step: beatDrumStep(this.editor.snap), min: 0, max: 64, beats: true })));
+    col.append(labeled('Distance between rings', numberDrum(`zoom-step:${pose.id}`, pose.step, (value) => this.changePose((item) => (item.step = round(value))), { step: 0.1, min: -20, max: 40, digits: 2 })));
+    if (system !== undefined) col.append(note(`In the game: compressed — ${String(round(system.position.minPositionStep))}, at the start — ${String(round(system.initialStep))}, stretched — ${String(round(system.position.maxPositionStep))}.`));
+    col.append(heading('Transition'));
+    col.append(labeled('Transition time, beats (0 — at once)', numberDrum(`zoom-duration:${pose.id}:${String(beatDrumStep(this.editor.snap))}`, pose.duration, (value) => this.changePose((item) => (item.duration = Math.max(0, value))), { step: beatDrumStep(this.editor.snap), min: 0, max: 64, beats: true })));
     col.append(this.motionPick(pose));
-    col.append(note('Событие зума задаёт расстояние сразу, а не прибавляет его, — поза всегда точная.'));
-    col.append(button('Удалить позу', 'Delete', () => this.deletePose(), block.poses.length <= 1));
+    col.append(note('A zoom event sets the spacing outright rather than adding to it, so the pose is always exact.'));
+    col.append(button('Delete pose', 'Delete', () => this.deletePose(), block.poses.length <= 1));
     return col;
   }
 
@@ -627,18 +627,18 @@ export class RingEditor {
   private zoomView(block: RingBlock) {
     const col = document.createElement('div');
     col.className = 'gls-col ring-view';
-    col.append(heading('Кольца сбоку'));
+    col.append(heading('Rings from the side'));
     const system = this.zoomSystem(block);
     const pose = this.shownPose(block);
     if (system === undefined) {
-      col.append(note('В этом окружении кольца не приближаются и не отдаляются.'));
+      col.append(note('In this environment the rings don\'t move closer or apart.'));
       return col;
     }
     const canvas = document.createElement('canvas');
     canvas.className = 'ring-side';
-    canvas.title = 'Кольца сбоку: слева — платформа, правее — дальше в тоннель';
+    canvas.title = 'The rings from the side: on the left — the platform, further right — deeper into the tunnel';
     col.append(canvas);
-    col.append(note('Слева — платформа. Яркие черты — где кольца встанут, бледные — где стояли на прошлой позе (или в начале песни).'));
+    col.append(note('On the left — the platform. Bright marks — where the rings will stand, faint ones — where they stood at the previous pose (or at the start of the song).'));
     if (pose !== undefined) {
       const before = [...block.poses].filter((item) => item.beat < pose.beat).sort((a, b) => b.beat - a.beat)[0];
       redrawOnResize(canvas, () => this.drawSide(canvas, system, pose.step, before?.step ?? system.initialStep));
@@ -683,7 +683,7 @@ export class RingEditor {
     draw(then, 'rgba(127,212,255,0.25)', 0.8);
     draw(now, '#7fd4ff', 1);
     ctx.fillStyle = '#c9cdd8';
-    ctx.fillText(`Расстояние ${String(round(step))} · кольца до ${String(round(Math.max(...now)))}`, left, 12);
+    ctx.fillText(`Distance ${String(round(step))} · rings to ${String(round(Math.max(...now)))}`, left, 12);
   }
 
   private deletePose() {

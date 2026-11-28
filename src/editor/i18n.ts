@@ -1,28 +1,29 @@
-import { EN } from './i18n-en';
+import { RU } from './i18n-ru';
 import { settings, type Language } from './settings';
 
 /**
- * The editor in English. The editor's text is written in Russian; in English it's put through the
- * dictionary (i18n-en.ts: the Russian text → its English) where it's shown: whatever the page puts on
- * screen (text, tooltips, placeholders — a MutationObserver), what's drawn on canvases (fillText,
- * measureText), the browser's own questions (confirm, alert, prompt). Text with numbers and names in
- * it is matched by the dictionary's patterns ("Выбрано: {0}"), the parts put in translated too.
- * Names people gave things themselves aren't in the dictionary and stay as they are.
+ * The editor's text is written in English; in Russian it's put through the overlay
+ * (i18n-ru.ts: the English text → its Russian) where it's shown: whatever the page puts on screen
+ * (text, tooltips, placeholders — a MutationObserver), what's drawn on canvases (fillText,
+ * measureText), the browser's own questions (confirm, alert, prompt). Text with numbers and names
+ * in it is matched by the overlay's patterns ("Выбрано: {0}"), the parts put in translated too.
+ * Names people gave things themselves aren't in the overlay and stay as they are. A string without
+ * a Russian translation falls back to its English.
  */
 
 export const language = (): Language => settings().language;
 
-const CYRILLIC = /[А-Яа-яЁё]/u;
+const LATIN_WORD = /[A-Za-z]{2,}/u;
 
 interface Pattern {
   regex: RegExp;
-  english: string;
+  russian: string;
   /** Its fixed text's length: the longer ones are tried first. */
   weight: number;
 }
 
 let exact: Map<string, string> | null = null;
-/** The same without the marks around the words (◆, ·, …, ▾, ✳…): "· by rings" found for "по кольцам". */
+/** The same without the marks around the words (◆, ·, …, ▾, ✳…): "· by rings" found for "by rings". */
 let bare: Map<string, string> | null = null;
 let patterns: Pattern[] = [];
 
@@ -34,35 +35,35 @@ function load() {
   if (exact !== null) return;
   exact = new Map();
   bare = new Map();
-  for (const [russian, english] of Object.entries(EN)) {
-    if (!/\{\d+\}/u.test(russian)) {
-      exact.set(russian, english);
-      const words = MARKS.exec(russian)![2]!;
-      if (words !== russian && !bare.has(words)) bare.set(words, MARKS.exec(english)![2]!);
+  for (const [english, russian] of Object.entries(RU)) {
+    if (!/\{\d+\}/u.test(english)) {
+      exact.set(english, russian);
+      const words = MARKS.exec(english)![2]!;
+      if (words !== english && !bare.has(words)) bare.set(words, MARKS.exec(russian)![2]!);
       continue;
     }
-    const parts = russian.split(/\{\d+\}/u);
+    const parts = english.split(/\{\d+\}/u);
     const source = parts.map((part) => part.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')).join('([\\s\\S]*?)');
-    patterns.push({ regex: new RegExp(`^${source}$`, 'u'), english, weight: parts.join('').length });
+    patterns.push({ regex: new RegExp(`^${source}$`, 'u'), russian, weight: parts.join('').length });
   }
   patterns = patterns.sort((a, b) => b.weight - a.weight);
 }
 
 const cache = new Map<string, string>();
 
-/** Separators text is often put together with: a whole that isn't in the dictionary is tried part
+/** Separators text is often put together with: a whole that isn't in the overlay is tried part
  *  by part. */
 const JOINS = [' · ', ' — ', '\n', '. ', ': ', ', ', ' ('];
 
-/** A pattern's match with what's put in translated; `strict`: only if every part in Russian is in the
- *  dictionary (so "Метка {0}" doesn't take "Метка у курсора"). */
+/** A pattern's match with what's put in translated; `strict`: only if every part put in has a
+ *  Russian translation (so "Метка {0}" doesn't take "Метка у курсора"). */
 function byPattern(text: string, depth: number, strict: boolean): string | null {
   for (const pattern of patterns) {
     const match = pattern.regex.exec(text);
     if (match === null) continue;
     const parts = match.slice(1).map((part) => (depth < 3 ? translateText(part, depth + 1) : part));
-    if (strict && parts.some((part) => CYRILLIC.test(part))) continue;
-    return pattern.english.replace(/\{(\d+)\}/gu, (_, index: string) => parts[Number(index)] ?? '');
+    if (strict && parts.some((part) => LATIN_WORD.test(part))) continue;
+    return pattern.russian.replace(/\{(\d+)\}/gu, (_, index: string) => parts[Number(index)] ?? '');
   }
   return null;
 }
@@ -97,7 +98,7 @@ function lookup(text: string, depth: number): string | null {
 }
 
 function translateText(text: string, depth = 0): string {
-  if (!CYRILLIC.test(text)) return text;
+  if (language() === 'en') return text;
   const start = /^\s*/u.exec(text)![0];
   const end = /\s*$/u.exec(text)![0];
   const core = text.slice(start.length, text.length - end.length).replace(/\s+/gu, ' ');
@@ -105,9 +106,9 @@ function translateText(text: string, depth = 0): string {
   return found === null ? text : start + found + end;
 }
 
-/** Text in the language picked (the editor's Russian text as it is in Russian). */
+/** Text in the language picked (the editor's English text as it is in English). */
 export function translate(text: string): string {
-  if (language() === 'ru' || !CYRILLIC.test(text)) return text;
+  if (language() === 'en') return text;
   const known = cache.get(text);
   if (known !== undefined) return known;
   const done = translateText(text);
@@ -116,18 +117,18 @@ export function translate(text: string): string {
   return done;
 }
 
-/** Russian text with its {0}, {1}… filled in, in the language picked. */
+/** English text with its {0}, {1}… filled in, in the language picked. */
 export function tr(text: string, ...values: (string | number)[]): string {
   const filled = (template: string) => template.replace(/\{(\d+)\}/gu, (_, index: string) => String(values[Number(index)] ?? ''));
-  if (language() === 'ru') return filled(text);
+  if (language() === 'en') return filled(text);
   // (what's put in translated too, when it's the editor's own text — names of groups, of effects…)
   values = values.map((value) => (typeof value === 'string' ? translate(value) : value));
   load();
-  const english = exact!.get(text) ?? EN[text];
-  return english !== undefined ? filled(english) : translate(filled(text));
+  const russian = exact!.get(text);
+  return russian !== undefined ? filled(russian) : translate(filled(text));
 }
 
-// ----- the page in English ------------------------------------------------------------------------
+// ----- the page in Russian ------------------------------------------------------------------------
 
 const ATTRIBUTES = ['title', 'placeholder', 'aria-label'];
 const SKIP = new Set(['SCRIPT', 'STYLE', 'TEXTAREA']);
@@ -155,11 +156,16 @@ function translateNode(node: Node) {
   for (let child = node.firstChild; child !== null; child = child.nextSibling) translateNode(child);
 }
 
-/** In English: the page, the canvases and the browser's questions from now on. */
+/** In the language picked (nothing to do in English: the page is already English): the page, the
+ *  canvases and the browser's questions from now on. Safe to call again (a detached window's page
+ *  calls it on its own). */
 export function installTranslation() {
-  if (language() === 'ru') return;
-  document.documentElement.lang = 'en';
+  if (language() === 'en') return;
+  const again = installed;
+  installed = true;
+  document.documentElement.lang = 'ru';
   translateNode(document.body);
+  if (again) return;
   new MutationObserver((records) => {
     for (const record of records) {
       if (record.type === 'characterData') translateNode(record.target);
@@ -191,3 +197,5 @@ export function installTranslation() {
   window.alert = (message?: unknown) => alert(typeof message === 'string' ? translate(message) : message);
   window.prompt = (message?: string, value?: string) => prompt(message === undefined ? undefined : translate(message), value === undefined ? undefined : translate(value));
 }
+
+let installed = false;

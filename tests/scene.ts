@@ -211,12 +211,12 @@ check('hidden', JSON.stringify(sceneCommand({ id: 'a', hidden: true })) === JSON
   };
   const { issues, load } = checkScene({ mods, knownIds: new Set(['Env.[1]Ring']), gameLights: new Map([[0, [1, 2, 3]]]), events: 12 });
   const has = (text: RegExp, target?: string) => issues.some((issue) => text.test(issue.text) && (target === undefined || issue.targets.includes(target)));
-  check('missing: an object the environment hasn\'t', has(/нет в этом окружении/, 'Gone.[9]Thing'));
-  check('in the notes\' way: the cube in front, not the one aside', has(/где летят ноты/, 'o:inway') && !has(/где летят ноты/, 'o:aside'));
-  check('lamps: the same number twice, one as the game\'s', has(/одинаковый номер/) && has(/совпадает с лампой самого окружения/, 'o:clash'));
-  check('materials: the unused one', has(/не используется/, 'm:spare'));
-  check('the player: eased and fast', has(/неравномерно/, 'player') && has(/движется быстро/, 'player'));
-  check('the load counted', JSON.stringify(load.map((item) => [item.name, item.value, item.level])) === JSON.stringify([['объектов', 4, 'ok'], ['материалов', 2, 'ok'], ['ламп', 3, 'ok'], ['событий', 12, 'ok']]), load);
+  check('missing: an object the environment hasn\'t', has(/isn\'t in this environment/, 'Gone.[9]Thing'));
+  check('in the notes\' way: the cube in front, not the one aside', has(/stands where the notes fly/, 'o:inway') && !has(/stands where the notes fly/, 'o:aside'));
+  check('lamps: the same number twice, one as the game\'s', has(/share number/) && has(/matches a light of the environment/, 'o:clash'));
+  check('materials: the unused one', has(/isn\'t used by any object/, 'm:spare'));
+  check('the player: eased and fast', has(/moves unevenly/, 'player') && has(/moves fast/, 'player'));
+  check('the load counted', JSON.stringify(load.map((item) => [item.name, item.value, item.level])) === JSON.stringify([['objects', 4, 'ok'], ['materials', 2, 'ok'], ['lights', 3, 'ok'], ['events', 12, 'ok']]), load);
   check('a clean scene: nothing but the load', checkScene({ mods: {}, knownIds: new Set(), gameLights: new Map(), events: 0 }).issues.length === 0);
 }
 

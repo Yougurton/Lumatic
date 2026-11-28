@@ -3,7 +3,7 @@ import { openLibraryMap, type GameInstallation, type MapFolder, type MapLibraryE
 import { setSettings, settings } from './settings';
 
 function environmentTitle(id: string) {
-  return environmentCatalog.find((entry) => entry.id === id)?.title ?? (id === '' ? 'Не указано' : id);
+  return environmentCatalog.find((entry) => entry.id === id)?.title ?? (id === '' ? 'Not specified' : id);
 }
 
 function versionLabel(entry: MapLibraryEntry) {
@@ -24,24 +24,24 @@ export async function mapLibraryDialog(open: (folder: MapFolder | null) => Promi
     const box = document.createElement('div');
     box.className = 'ce-dialog map-dialog';
     box.innerHTML = `
-      <div class="ce-dialog-title">Открыть карту</div>
-      <div class="map-installation"><label>Папка с картами <select data-id="installation"></select></label><button type="button" data-id="choose-folder">Выбрать…</button></div>
+      <div class="ce-dialog-title">Open map</div>
+      <div class="map-installation"><label>Map folder <select data-id="installation"></select></label><button type="button" data-id="choose-folder">Pick…</button></div>
       <div class="map-controls">
         <div class="map-tabs"><button type="button" data-id="wip">CustomWIP</button><button type="button" data-id="levels">CustomLevels</button></div>
-        <input type="text" data-id="search" placeholder="Песня, авторы, окружение, версия…">
-        <select data-id="sort" title="Сортировка">
-          <option value="recent">Сначала недавние</option>
-          <option value="name">По названию</option>
-          <option value="environment">По окружению</option>
-          <option value="version">По версии</option>
-          <option value="songAuthor">По автору песни</option>
-          <option value="mapAuthor">По автору карты</option>
+        <input type="text" data-id="search" placeholder="Song, authors, environment, version…">
+        <select data-id="sort" title="Sort">
+          <option value="recent">Most recent first</option>
+          <option value="name">By name</option>
+          <option value="environment">By environment</option>
+          <option value="version">By version</option>
+          <option value="songAuthor">By song author</option>
+          <option value="mapAuthor">By map author</option>
         </select>
-        <button type="button" data-id="refresh" title="Перечитать карты">↻</button>
+        <button type="button" data-id="refresh" title="Rescan maps">↻</button>
       </div>
-      <div class="map-status" data-id="status">Читаю карты…</div>
+      <div class="map-status" data-id="status">Reading maps…</div>
       <div class="map-grid" data-id="grid"></div>
-      <div class="ce-dialog-buttons"><button type="button" data-id="cancel">Отмена</button><button type="button" class="primary" data-id="open" disabled>Открыть</button></div>`;
+      <div class="ce-dialog-buttons"><button type="button" data-id="cancel">Cancel</button><button type="button" class="primary" data-id="open" disabled>Open</button></div>`;
     shade.append(box);
     document.body.append(shade);
 
@@ -110,7 +110,7 @@ export async function mapLibraryDialog(open: (folder: MapFolder | null) => Promi
       const token = generation;
       grid.replaceChildren();
       if (installationSelect.value === '') {
-        status.textContent = 'Папка с игрой не найдена. Выберите папку с игрой, CustomWIPLevels, CustomLevels или любую папку с картами.';
+        status.textContent = 'No game folder was found. Choose a game folder, CustomWIPLevels, CustomLevels, or any folder containing maps.';
         select(null);
         return;
       }
@@ -133,10 +133,10 @@ export async function mapLibraryDialog(open: (folder: MapFolder | null) => Promi
         const title = document.createElement('strong');
         title.textContent = entry.songName;
         const songAuthor = document.createElement('span');
-        songAuthor.textContent = entry.songAuthor === '' ? 'Автор песни не указан' : entry.songAuthor;
+        songAuthor.textContent = entry.songAuthor === '' ? 'Song author not specified' : entry.songAuthor;
         const mapAuthor = document.createElement('span');
         mapAuthor.className = 'map-author';
-        mapAuthor.textContent = entry.mapAuthor === '' ? 'Автор карты не указан' : `Карта: ${entry.mapAuthor}`;
+        mapAuthor.textContent = entry.mapAuthor === '' ? 'Map author not specified' : `Map: ${entry.mapAuthor}`;
         const environment = document.createElement('span');
         environment.className = 'map-environment';
         environment.textContent = environmentTitle(entry.environment);
@@ -150,7 +150,7 @@ export async function mapLibraryDialog(open: (folder: MapFolder | null) => Promi
         grid.append(card);
         if (entry.cover !== null) jobs.push({ image, path: entry.cover, gameFolder });
       }
-      status.textContent = entries.length === 0 ? 'Карт не найдено' : `Карт: ${String(entries.length)} · ${tab === 'wip' ? 'CustomWIPLevels' : 'CustomLevels (только чтение)'}`;
+      status.textContent = entries.length === 0 ? 'No maps found' : `${String(entries.length)} maps · ${tab === 'wip' ? 'CustomWIPLevels' : 'CustomLevels (read-only)'}`;
       select(entries.find((entry) => entry.path === selected?.path) ?? null);
       void loadCovers(jobs, token);
     }
@@ -170,7 +170,7 @@ export async function mapLibraryDialog(open: (folder: MapFolder | null) => Promi
         draw();
         return;
       }
-      status.textContent = 'Читаю карты…';
+      status.textContent = 'Reading maps…';
       grid.replaceChildren();
       draw();
       const gameFolder = installationSelect.value;
@@ -183,8 +183,8 @@ export async function mapLibraryDialog(open: (folder: MapFolder | null) => Promi
     async function loadInstallations() {
       installations = await maps.installations(settings().gameFolder).catch(() => []);
       const picked = settings().mapFolder;
-      if (picked !== '' && !installations.some((item) => item.folder === picked)) installations.push({ folder: picked, version: 'Папка с картами' });
-      if (installations.length === 0) installations = [{ folder: '', version: 'Папка не выбрана' }];
+      if (picked !== '' && !installations.some((item) => item.folder === picked)) installations.push({ folder: picked, version: 'Map folder' });
+      if (installations.length === 0) installations = [{ folder: '', version: 'No folder selected' }];
       installationSelect.replaceChildren(
         ...installations.map((installation) => {
           const option = document.createElement('option');

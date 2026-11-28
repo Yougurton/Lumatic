@@ -95,10 +95,10 @@ export function openColorPick(anchor: HTMLElement, start: Rgb, options: ColorPic
   box.innerHTML = `
     <canvas class="cp-sv" width="240" height="150"></canvas>
     <canvas class="cp-hue" width="240" height="14"></canvas>
-    <div class="cp-row"><span class="cp-preview"></span><input class="cp-hex" spellcheck="false"><button type="button" class="cp-drop" title="Пипетка: цвет с любого места экрана (Esc — отмена)">💧 Пипетка</button></div>
-    <div class="cp-title"><span>Палитра карты</span><button type="button" class="cp-add" title="Сохранить этот цвет в палитру карты">＋ В палитру</button></div>
+    <div class="cp-row"><span class="cp-preview"></span><input class="cp-hex" spellcheck="false"><button type="button" class="cp-drop" title="Eyedropper: a colour from anywhere on the screen (Esc — cancel)">💧 Eyedropper</button></div>
+    <div class="cp-title"><span>Map palette</span><button type="button" class="cp-add" title="Keep this colour in the map's palette">＋ Add to the palette</button></div>
     <div class="cp-palette"></div>
-    <div class="cp-foot"><button type="button" class="cp-import" title="Добавить цвета палитры другой карты">Импорт из карты…</button><button type="button" class="cp-close">Готово</button></div>`;
+    <div class="cp-foot"><button type="button" class="cp-import" title="Add the colours of another map's palette">Import from a map…</button><button type="button" class="cp-close">Done</button></div>`;
   document.body.append(box);
   const sv = box.querySelector<HTMLCanvasElement>('.cp-sv')!;
   const hueBar = box.querySelector<HTMLCanvasElement>('.cp-hue')!;
@@ -148,13 +148,13 @@ export function openColorPick(anchor: HTMLElement, start: Rgb, options: ColorPic
   const drawPalette = () => {
     paletteRow.replaceChildren();
     const list = options.palette();
-    if (list.length === 0) paletteRow.append(Object.assign(document.createElement('span'), { className: 'cp-empty', textContent: 'Пока пусто: «＋ В палитру» сохранит цвет в эту карту' }));
+    if (list.length === 0) paletteRow.append(Object.assign(document.createElement('span'), { className: 'cp-empty', textContent: 'Empty so far: “＋ To palette” keeps a colour in this map' }));
     list.forEach((rgb, index) => {
       const chip = document.createElement('button');
       chip.type = 'button';
       chip.className = 'cp-chip';
       chip.style.background = toHex(rgb);
-      chip.title = `${toHex(rgb).toUpperCase()} — клик: поставить, ПКМ: убрать из палитры`;
+      chip.title = `${toHex(rgb).toUpperCase()} — click: apply, right-click: remove from the palette`;
       chip.addEventListener('click', () => set(rgb));
       chip.addEventListener('contextmenu', (event) => {
         event.preventDefault();
@@ -219,7 +219,7 @@ export function openColorPick(anchor: HTMLElement, start: Rgb, options: ColorPic
       if (result === null) return;
       options.setPalette(result.colors);
       drawPalette();
-      importButton.textContent = result.added > 0 ? `Добавлено цветов: ${String(result.added)}` : 'Новых цветов там нет';
+      importButton.textContent = result.added > 0 ? `Colours added: ${String(result.added)}` : 'No new colours there';
     });
   });
   box.querySelector('.cp-close')!.addEventListener('click', () => close());

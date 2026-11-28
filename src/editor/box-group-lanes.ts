@@ -26,7 +26,7 @@ export interface BoxGroupSource {
   pick(id: string | null, beat: number | null): void;
 }
 
-export const KIND_NAMES: Record<BoxGroupKind, string> = { color: 'цвет', rotation: 'вращение', translation: 'перемещение', fx: 'эффект' };
+export const KIND_NAMES: Record<BoxGroupKind, string> = { color: 'colour', rotation: 'rotation', translation: 'translation', fx: 'effect' };
 const KIND_COLOURS: Record<BoxGroupKind, string> = { color: '#e58cff', rotation: '#ffb45a', translation: '#6aa6ff', fx: '#7fdc9a' };
 export const AXIS_NAMES = ['X', 'Y', 'Z'];
 
@@ -110,7 +110,7 @@ export class BoxGroupLanes {
     if (lines.length === 0) {
       ctx.fillStyle = '#8a8d98';
       ctx.font = '13px system-ui, sans-serif';
-      ctx.fillText(tr(this.tab === 'light' ? 'В карте нет блоков цвета групп света (GLS)' : 'В карте нет блоков вращения, перемещения и эффектов групп света (GLS)'), host.left + 14, host.lanesTop + 26);
+      ctx.fillText(tr(this.tab === 'light' ? 'The map has no GLS colour blocks' : 'The map has no GLS rotation, translation or effect blocks'), host.left + 14, host.lanesTop + 26);
       ctx.restore();
       return;
     }
@@ -150,7 +150,7 @@ export class BoxGroupLanes {
       const middle = line.top + line.height / 2;
       const text =
         line.kind === 'title'
-          ? `${line.row.name !== '' ? line.row.name : tr('Группа {0}', line.row.group)}${line.row.missing ? ` (${tr('нет в окружении')})` : ''}${line.row.count > 0 ? ` · ${String(line.row.count)}` : ''}`
+          ? `${line.row.name !== '' ? line.row.name : tr('Group {0}', line.row.group)}${line.row.missing ? ` (${tr('not in the environment')})` : ''}${line.row.count > 0 ? ` · ${String(line.row.count)}` : ''}`
           : `${tr(KIND_NAMES[line.lane!.kind])}${line.lane!.axis === undefined ? '' : ` ${AXIS_NAMES[line.lane!.axis] ?? String(line.lane!.axis)}`}`;
       ctx.font = line.kind === 'title' ? '600 12px system-ui, sans-serif' : '11px system-ui, sans-serif';
       const width = ctx.measureText(text).width + 14;

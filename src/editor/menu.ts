@@ -98,7 +98,7 @@ export function ask(title: string, value = ''): Promise<string | null> {
     ok.className = 'primary';
     const cancel = document.createElement('button');
     cancel.type = 'button';
-    cancel.textContent = 'Отмена';
+    cancel.textContent = 'Cancel';
     buttons.append(cancel, ok);
     box.append(label, input, buttons);
     shade.append(box);

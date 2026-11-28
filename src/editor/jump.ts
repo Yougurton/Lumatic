@@ -53,14 +53,14 @@ export function jumpWarnings(difficulty: string, njs: number, distance: number, 
   const out: { text: string; level: 'warn' | 'bad' }[] = [];
   const range = DIFFICULTY_RANGES[difficulty];
   const name = DIFFICULTY_NAMES.find(([id]) => id === difficulty)?.[1] ?? difficulty;
-  if (reaction < 350) out.push({ level: 'bad', text: `Очень мало времени на реакцию: ${String(Math.round(reaction))} мс. Ноты появляются слишком близко — их трудно прочитать.` });
-  else if (reaction < 450) out.push({ level: 'warn', text: `Мало времени на реакцию: ${String(Math.round(reaction))} мс — подойдёт только опытным игрокам.` });
-  else if (range !== undefined && (difficulty === 'Easy' || difficulty === 'Normal' || difficulty === 'Hard') && reaction < 600) out.push({ level: 'warn', text: `Для ${name} обычно дают больше времени на реакцию (от 600 мс).` });
-  if (reaction > 1300) out.push({ level: 'warn', text: `Ноты видны очень заранее (${String(Math.round(reaction))} мс): на экране много нот сразу, их легко перепутать.` });
+  if (reaction < 350) out.push({ level: 'bad', text: `Very little time to react: ${String(Math.round(reaction))} ms. The notes appear too close — they are hard to read.` });
+  else if (reaction < 450) out.push({ level: 'warn', text: `Little time to react: ${String(Math.round(reaction))} ms — only for experienced players.` });
+  else if (range !== undefined && (difficulty === 'Easy' || difficulty === 'Normal' || difficulty === 'Hard') && reaction < 600) out.push({ level: 'warn', text: `${name} maps usually give more time to react (from 600 ms).` });
+  if (reaction > 1300) out.push({ level: 'warn', text: `The notes are visible far too early (${String(Math.round(reaction))} ms): many notes are on screen at once and are easy to confuse.` });
   if (range !== undefined) {
-    if (njs < range.njs[0] || njs > range.njs[1]) out.push({ level: 'warn', text: `NJS ${String(njs)} вне обычного для ${name} (${String(range.njs[0])}–${String(range.njs[1])}, по BSMG).` });
-    if (distance < range.jd[0] || distance > range.jd[1]) out.push({ level: 'warn', text: tr('Дальность появления {0} м вне обычной для {1} ({2}–{3} м, по BSMG).', distance.toFixed(1), name, range.jd[0], range.jd[1]) });
-    if (nps !== undefined && nps > 0 && (nps < range.nps[0] || nps > range.nps[1])) out.push({ level: 'warn', text: `Нот в секунду ${nps.toFixed(2)} — вне обычного для ${name} (${String(range.nps[0])}–${String(range.nps[1])}, по официальным картам).` });
+    if (njs < range.njs[0] || njs > range.njs[1]) out.push({ level: 'warn', text: `NJS ${String(njs)} is outside the usual range for ${name} (${String(range.njs[0])}–${String(range.njs[1])}, by BSMG).` });
+    if (distance < range.jd[0] || distance > range.jd[1]) out.push({ level: 'warn', text: tr('Jump distance {0} m is outside the usual for {1} ({2}–{3} m, per BSMG).', distance.toFixed(1), name, range.jd[0], range.jd[1]) });
+    if (nps !== undefined && nps > 0 && (nps < range.nps[0] || nps > range.nps[1])) out.push({ level: 'warn', text: `Notes per second ${nps.toFixed(2)} — outside the usual range for ${name} (${String(range.nps[0])}–${String(range.nps[1])}, by official maps).` });
   }
   return out;
 }
@@ -75,11 +75,11 @@ export function jumpEditor(start: { bpm: number; difficulty: string; njs: number
   element.className = 'jump-editor';
   element.innerHTML = `
     <div class="jump-fields">
-      <label title="Скорость нот (м/с): выше — точнее нужно попадать, ниже — легче читать">NJS<input type="number" data-id="njs" min="1" max="50" step="any"></label>
-      <label title="Сдвиг появления нот (доли): плюс — ноты появляются раньше и дальше, минус — позже и ближе">Смещение<input type="number" data-id="offset" step="any"></label>
-      <label title="Сколько видна нота до удара. Впишите своё — смещение подстроится">Время реакции, мс<input type="number" data-id="rt" min="100" max="3000" step="any"></label>
+      <label title="Note speed (m/s): higher — timing must be tighter, lower — easier to read">NJS<input type="number" data-id="njs" min="1" max="50" step="any"></label>
+      <label title="Spawn offset (beats): plus — notes appear earlier and farther, minus — later and closer">Offset<input type="number" data-id="offset" step="any"></label>
+      <label title="How long a note is seen before the hit. Type your own — the offset follows">Reaction time, ms<input type="number" data-id="rt" min="100" max="3000" step="any"></label>
     </div>
-    <label class="adjust-check jump-keep"><input type="checkbox" data-id="keep"> При смене NJS держать время реакции</label>
+    <label class="adjust-check jump-keep"><input type="checkbox" data-id="keep"> Keep the reaction time when NJS changes</label>
     <div class="nm-dim" data-id="readout"></div>
     <div data-id="warnings" class="jump-warnings"></div>`;
   const el = <T extends HTMLElement>(id: string) => element.querySelector<T>(`[data-id="${id}"]`)!;
@@ -88,11 +88,11 @@ export function jumpEditor(start: { bpm: number; difficulty: string; njs: number
     if (except !== 'njs') el<HTMLInputElement>('njs').value = String(state.njs);
     if (except !== 'offset') el<HTMLInputElement>('offset').value = String(Math.round(state.offset * 1000) / 1000);
     if (except !== 'rt') el<HTMLInputElement>('rt').value = String(Math.round(jump.reaction));
-    el('readout').textContent = `Подлёт: ${jump.half.toFixed(2)} доли · дальность появления ${jump.distance.toFixed(1)} м · время реакции ${String(Math.round(jump.reaction))} мс`;
+    el('readout').textContent = `Approach: ${jump.half.toFixed(2)} beats · spawn distance ${jump.distance.toFixed(1)} m · reaction time ${String(Math.round(jump.reaction))} ms`;
     const warnings = jumpWarnings(state.difficulty, state.njs, jump.distance, jump.reaction, state.nps);
     el('warnings').replaceChildren(
       ...(warnings.length === 0
-        ? [Object.assign(document.createElement('div'), { className: 'jump-ok', textContent: '✓ В пределах рекомендаций BSMG' })]
+        ? [Object.assign(document.createElement('div'), { className: 'jump-ok', textContent: '✓ Within BSMG\'s recommendations' })]
         : warnings.map((warning) => Object.assign(document.createElement('div'), { className: `jump-${warning.level}`, textContent: `⚠ ${warning.text}` }))),
     );
   };

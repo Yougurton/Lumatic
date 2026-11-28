@@ -13,10 +13,10 @@ import { DEFAULT_GLITCH, newGlitchBlock, type RingBlock, type RingGlitch } from 
  */
 
 const SOUNDS: [string, string][] = [
-  ['', 'по сетке'],
-  ['hats', 'по хэтам'],
-  ['mid', 'по середине'],
-  ['all', 'по всем ударам'],
+  ['', 'on the grid'],
+  ['hats', 'on the hats'],
+  ['mid', 'on the middle'],
+  ['all', 'on all hits'],
 ];
 
 let remembered: RingGlitch = { ...DEFAULT_GLITCH };
@@ -38,20 +38,20 @@ export function ringGlitchDialog(editor: Editor, blockId: string | null, brush?:
   const box = document.createElement('div');
   box.className = 'ce-dialog adjust-dialog steps-dialog';
   box.innerHTML = `
-    <div class="ce-dialog-title">Глитч колец</div>
-    <label data-id="system-row">Кольца <select data-id="system">${editor.ringInfo.map((item) => `<option value="${item.name}">${ringSystemName(item.name)} (${String(item.rings)})</option>`).join('')}</select></label>
+    <div class="ce-dialog-title">Ring glitch</div>
+    <label data-id="system-row">Rings <select data-id="system">${editor.ringInfo.map((item) => `<option value="${item.name}">${ringSystemName(item.name)} (${String(item.rings)})</option>`).join('')}</select></label>
     <div class="adjust-pair">
-      <label>Длится, долей <input type="number" data-id="length" min="0.25" step="0.5"></label>
-      <label>Сила, ° <input type="number" data-id="strength" min="0" step="5"></label>
-      <label>Разброс колец, ° <input type="number" data-id="chaos" min="0" step="2"></label>
+      <label>Lasts, beats <input type="number" data-id="length" min="0.25" step="0.5"></label>
+      <label>Strength, ° <input type="number" data-id="strength" min="0" step="5"></label>
+      <label>Ring spread, ° <input type="number" data-id="chaos" min="0" step="2"></label>
     </div>
-    <div class="steps-line"><span class="adjust-head">Рывки</span><span class="steps-buttons" data-id="sound"></span></div>
-    <div class="steps-line" data-id="every-row"><span class="adjust-head">Каждые, долей</span><span class="steps-buttons" data-id="every"></span></div>
-    <div class="steps-line"><span class="adjust-head">Резкость</span><span class="steps-buttons" data-id="snap"></span></div>
-    <label class="adjust-check"><input type="checkbox" data-id="back"> В конце вернуть кольца как были</label>
+    <div class="steps-line"><span class="adjust-head">Jerks</span><span class="steps-buttons" data-id="sound"></span></div>
+    <div class="steps-line" data-id="every-row"><span class="adjust-head">Every, beats</span><span class="steps-buttons" data-id="every"></span></div>
+    <div class="steps-line"><span class="adjust-head">Sharpness</span><span class="steps-buttons" data-id="snap"></span></div>
+    <label class="adjust-check"><input type="checkbox" data-id="back"> Put the rings back as they were at the end</label>
     <canvas class="steps-picture" data-id="picture" width="400" height="56"></canvas>
     <div class="nm-dim" data-id="summary"></div>
-    <div class="ce-dialog-buttons"><button type="button" data-id="dice" title="Другие случайные рывки">🎲 Другой вариант</button><span class="adjust-gap"></span><button type="button" data-id="cancel">Отмена</button><button type="button" class="primary" data-id="apply">${old === undefined ? (brush !== undefined ? 'Ставить мышью' : 'Поставить') : 'Готово'}</button></div>`;
+    <div class="ce-dialog-buttons"><button type="button" data-id="dice" title="Other random jerks">🎲 Another variant</button><span class="adjust-gap"></span><button type="button" data-id="cancel">Cancel</button><button type="button" class="primary" data-id="apply">${old === undefined ? (brush !== undefined ? 'Place with the mouse' : 'Apply') : 'Done'}</button></div>`;
   shade.append(box);
   document.body.append(shade);
   const el = <T extends HTMLElement>(name: string) => box.querySelector<T>(`[data-id="${name}"]`)!;
@@ -88,7 +88,7 @@ export function ringGlitchDialog(editor: Editor, blockId: string | null, brush?:
       update();
     }, [1]),
   );
-  buttons<number>('snap', [['Мгновенно', 0], ['Рывком', 0.15], ['Быстро', 0.35], ['Плавно', 0.8]], () => glitch.snap, (value) => (glitch.snap = value));
+  buttons<number>('snap', [['Instant', 0], ['Snap', 0.15], ['Fast', 0.35], ['Smooth', 0.8]], () => glitch.snap, (value) => (glitch.snap = value));
   for (const key of ['length', 'strength', 'chaos'] as const) {
     const input = el<HTMLInputElement>(key);
     input.value = String(glitch[key]);
@@ -119,7 +119,7 @@ export function ringGlitchDialog(editor: Editor, blockId: string | null, brush?:
     if (hits?.key === key) return;
     const flux = editor.songFlux(band.lowHz, band.highHz);
     if (flux === null) {
-      el('summary').textContent = 'Песня ещё загружается…';
+      el('summary').textContent = 'The song is still loading…';
       return;
     }
     void flux.then((found) => {
@@ -179,7 +179,7 @@ export function ringGlitchDialog(editor: Editor, blockId: string | null, brush?:
     current = made();
     draw();
     const waiting = sound !== '' && hits === null;
-    el('summary').textContent = waiting ? 'Ищу удары в песне…' : `${String(current.poses.length)} рывков · ${String(Math.round((current.end - current.start) * 100) / 100)} долей с доли ${String(Math.round(start * 1000) / 1000)}${current.mode === 'tracks' ? ' · каждое кольцо отдельно' : ' · событиями колец'}`;
+    el('summary').textContent = waiting ? 'Looking for hits in the song…' : `${String(current.poses.length)} jerks · ${String(Math.round((current.end - current.start) * 100) / 100)} beats from beat ${String(Math.round(start * 1000) / 1000)}${current.mode === 'tracks' ? ' · each ring separately' : ' · as ring events'}`;
     window.clearTimeout(timer);
     timer = window.setTimeout(() => editor.tryRingBlock(current), 80);
   };

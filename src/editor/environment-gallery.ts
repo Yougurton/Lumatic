@@ -27,14 +27,14 @@ export interface GalleryOptions {
 }
 
 /** What a game environment's card says of it: with GLS, its light groups are the game's own (and its maps v3). */
-export const standardDetail = (id: string) => (isGLSCapableEnvironment(id) ? 'окружение игры · группы света GLS (карты v3)' : 'окружение игры');
+export const standardDetail = (id: string) => (isGLSCapableEnvironment(id) ? 'game environment · GLS light groups (v3 maps)' : 'game environment');
 
 const environmentName = (id: string) => id.replace(/Environment$/u, '').replace(/([a-z])([A-Z])/gu, '$1 $2');
 
 /** Why a ready-made environment can't go into the difficulty (null: it can). */
 export function presetBlocked(preset: Preset, version: GalleryOptions['version']) {
-  if (version === '4') return 'Карты v4 редактор пока не сохраняет.';
-  if (version === '2' && !preset.v2) return 'Только для карт v3 (в этом окружении есть то, чего нет в v2).';
+  if (version === '4') return 'The editor doesn\'t save v4 maps yet.';
+  if (version === '2' && !preset.v2) return 'For v3 maps only (this environment uses what v2 doesn\'t have).';
   return null;
 }
 
@@ -49,7 +49,7 @@ export function standardImage(environment: string) {
 /** The plate a choice shows as: picture, name, who made it, what it's built on. */
 export function choiceLabel(choice: EnvironmentChoice, standard: GalleryOptions['standard']) {
   const preset = findPreset(choice.preset);
-  if (preset !== undefined) return { image: presetImage(preset), name: preset.name, detail: `автор: ${preset.author} · на ${environmentName(preset.environment)}${preset.noodle ? ' · Noodle' : ''}` };
+  if (preset !== undefined) return { image: presetImage(preset), name: preset.name, detail: `by ${preset.author} · on ${environmentName(preset.environment)}${preset.noodle ? ' · Noodle' : ''}` };
   const name = standard.find(([id]) => id === choice.environment)?.[1] ?? environmentName(choice.environment);
   return { image: standardImage(choice.environment), name, detail: standardDetail(choice.environment) };
 }
@@ -61,18 +61,18 @@ export function environmentGallery(options: GalleryOptions): HTMLElement {
   bar.className = 'env-filter';
   const group = document.createElement('select');
   const groups: [string, string][] = [
-    ['standard', 'Окружения игры'],
-    ['all', 'Все готовые'],
+    ['standard', 'Game environments'],
+    ['all', 'All ready-made'],
     ...PRESET_COLLECTIONS.map((collection): [string, string] => [collection.id, `${collection.name} — ${collection.author}`]),
   ];
   for (const [value, label] of groups) group.append(Object.assign(document.createElement('option'), { value, textContent: label }));
   const base = document.createElement('select');
-  base.title = 'На каком окружении игры';
-  base.append(Object.assign(document.createElement('option'), { value: '', textContent: 'Любое окружение' }));
+  base.title = 'Built on game environment';
+  base.append(Object.assign(document.createElement('option'), { value: '', textContent: 'Any environment' }));
   for (const id of [...new Set(PRESETS.map((preset) => preset.environment))].sort()) base.append(Object.assign(document.createElement('option'), { value: id, textContent: environmentName(id) }));
   const search = document.createElement('input');
   search.type = 'search';
-  search.placeholder = 'Поиск: название, автор';
+  search.placeholder = 'Search: name, author';
   bar.append(group, base, search);
   const grid = document.createElement('div');
   grid.className = 'env-grid';
@@ -97,7 +97,7 @@ export function environmentGallery(options: GalleryOptions): HTMLElement {
     if (notes !== '') {
       const details = document.createElement('details');
       details.className = 'env-card-lights';
-      details.innerHTML = '<summary>Свет и как пользоваться</summary>';
+      details.innerHTML = '<summary>Lights and how to use</summary>';
       details.append(Object.assign(document.createElement('div'), { textContent: notes }));
       element.append(details);
     }
@@ -124,11 +124,11 @@ export function environmentGallery(options: GalleryOptions): HTMLElement {
         const active = options.current.preset === undefined && options.current.environment === id;
         const action =
           options.mode === 'pick'
-            ? { label: active ? 'Выбрано' : 'Выбрать', run: () => options.choose({ environment: id }) }
-            : { label: active ? 'Стоит сейчас' : 'Поставить', disabled: active ? 'Это окружение уже стоит' : options.version === '4' ? 'Карты v4 редактор пока не сохраняет.' : null, run: () => options.choose({ environment: id }) };
+            ? { label: active ? 'Selected' : 'Select', run: () => options.choose({ environment: id }) }
+            : { label: active ? 'Applied now' : 'Apply', disabled: active ? 'This environment is already applied' : options.version === '4' ? 'The editor doesn\'t save v4 maps yet.' : null, run: () => options.choose({ environment: id }) };
         grid.append(card(standardImage(id), name, [standardDetail(id)], active, '', action));
       }
-      credits.textContent = 'Картинки окружений игры — кадры из 3D-вида редактора.';
+      credits.textContent = 'Game environment pictures are frames from the editor\'s 3D view.';
       return;
     }
     base.hidden = false;
@@ -141,16 +141,16 @@ export function environmentGallery(options: GalleryOptions): HTMLElement {
     for (const preset of shown) {
       const active = findPreset(options.current.preset)?.id === preset.id;
       const blocked = presetBlocked(preset, options.version);
-      const lines = [`автор: ${preset.author}`, `на ${environmentName(preset.environment)}${preset.noodle ? ' · нужен Noodle Extensions' : ''}`, ...(preset.summary !== '' ? [preset.summary] : [])];
+      const lines = [`by ${preset.author}`, `on ${environmentName(preset.environment)}${preset.noodle ? ' · needs Noodle Extensions' : ''}`, ...(preset.summary !== '' ? [preset.summary] : [])];
       const action =
         options.mode === 'pick'
-          ? { label: active ? 'Выбрано' : 'Выбрать', disabled: blocked, run: () => options.choose({ environment: preset.environment, preset: preset.id }) }
+          ? { label: active ? 'Selected' : 'Select', disabled: blocked, run: () => options.choose({ environment: preset.environment, preset: preset.id }) }
           : active
-            ? { label: 'Убрать', run: () => options.choose({ environment: preset.environment }) }
-            : { label: 'Поставить', disabled: blocked, run: () => options.choose({ environment: preset.environment, preset: preset.id }) };
+            ? { label: 'Remove', run: () => options.choose({ environment: preset.environment }) }
+            : { label: 'Apply', disabled: blocked, run: () => options.choose({ environment: preset.environment, preset: preset.id }) };
       grid.append(card(presetImage(preset), preset.name, lines, active, preset.lights, action));
     }
-    if (shown.length === 0) grid.append(Object.assign(document.createElement('div'), { className: 'nm-dim', textContent: 'Ничего не нашлось.' }));
+    if (shown.length === 0) grid.append(Object.assign(document.createElement('div'), { className: 'nm-dim', textContent: 'Nothing found.' }));
     // whose they are: every collection shown, its source and licence
     credits.replaceChildren();
     for (const collection of PRESET_COLLECTIONS.filter((item) => shown.some((preset) => preset.collection === item.id))) {
@@ -161,9 +161,9 @@ export function environmentGallery(options: GalleryOptions): HTMLElement {
       link.target = '_blank';
       link.rel = 'noreferrer';
       link.textContent = collection.source.replace(/^https:\/\//u, '');
-      line.append(link, `). ${collection.license} `);
+      line.append(link, ') ', collection.license, ' ');
       const license = document.createElement('details');
-      license.innerHTML = '<summary>Текст</summary>';
+      license.innerHTML = '<summary>Text</summary>';
       const text = document.createElement('pre');
       text.className = 'env-license';
       license.append(text);

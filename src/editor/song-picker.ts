@@ -24,12 +24,12 @@ export function previewPicker(buffer: AudioBuffer, spectrogram: Spectrogram | Pr
   wrap.className = 'pp-wrap';
   const canvas = document.createElement('canvas');
   canvas.className = 'pp-canvas';
-  canvas.title = 'Превью песни: тяните светлую полосу, её края — длину; клик — поставить туда';
+  canvas.title = 'Song preview: drag the light band, its edges set the length; click — put it there';
   const play = document.createElement('button');
   play.type = 'button';
   play.className = 'pp-play';
   play.textContent = '▶';
-  play.title = 'Послушать превью';
+  play.title = 'Listen to the preview';
   wrap.append(canvas, play);
   let picture: Spectrogram | null = spectrogram instanceof Promise ? null : spectrogram;
   if (spectrogram instanceof Promise) {
@@ -71,7 +71,7 @@ export function previewPicker(buffer: AudioBuffer, spectrogram: Spectrogram | Pr
     } else {
       ctx.fillStyle = '#4b4f5c';
       ctx.font = '12px system-ui, sans-serif';
-      ctx.fillText('Спектрограмма считается…', 10, g.height / 2);
+      ctx.fillText('Computing the spectrogram…', 10, g.height / 2);
     }
     // the rest dimmed, the preview lit
     const x0 = g.toX(from);
@@ -94,7 +94,7 @@ export function previewPicker(buffer: AudioBuffer, spectrogram: Spectrogram | Pr
       }
     }
     ctx.font = '11px system-ui, sans-serif';
-    const label = `${(from + lead).toFixed(2)} с · ${length.toFixed(2)} с`;
+    const label = `${(from + lead).toFixed(2)} s · ${length.toFixed(2)} s`;
     const tw = ctx.measureText(label).width;
     const lx = Math.min(Math.max(2, x0 + 4), g.width - tw - 6);
     ctx.fillStyle = 'rgba(10,11,15,0.8)';

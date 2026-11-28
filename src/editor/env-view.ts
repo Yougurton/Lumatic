@@ -100,7 +100,7 @@ export class EnvView {
     this.mode = mode;
     this.controls.setMode(mode);
     this.onMode?.();
-    if (say) this.editor.setStatus(tr(mode === 'translate' ? 'Двигать (W): тяните за стрелку — по оси, за квадрат — по плоскости' : mode === 'rotate' ? 'Вращать (E): тяните за кольцо' : 'Масштаб (R): тяните за кубик на оси, за центр — весь объект'));
+    if (say) this.editor.setStatus(tr(mode === 'translate' ? 'Move (W): drag an arrow along its axis, a square across its plane' : mode === 'rotate' ? 'Rotate (E): drag a ring' : 'Scale (R): drag an axis\'s cube, the centre for the whole object'));
   }
 
   /** The handles step: a tenth of a metre, 15°, a tenth of the size. */
@@ -304,7 +304,7 @@ export class EnvView {
     if (data === null || first === null) return;
     const before = editor.sceneShown(keys[0]!);
     if (before === null || (before.object === undefined && (before.id === null || before.id === undefined))) {
-      editor.setStatus(tr('У этого объекта нет id для Chroma: его нельзя изменить'));
+      editor.setStatus(tr('This object has no id for Chroma: it can\'t be changed'));
       return;
     }
     this.proxy.updateMatrixWorld(true);

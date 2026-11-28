@@ -318,7 +318,7 @@ export function loadPreset(id: string) {
   let loading = presetCache.get(id);
   if (loading === undefined) {
     loading = fetch(`custom-envs/${preset?.id ?? id}.json`).then(async (response) => {
-      if (!response.ok) throw new Error(`Нет окружения ${id}`);
+      if (!response.ok) throw new Error(`No environment ${id}`);
       const data = (await response.json()) as Record<string, unknown>;
       return {
         environmentName: String(data.environmentName ?? ''),

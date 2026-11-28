@@ -14,21 +14,21 @@ import { showMenu } from './menu';
 import { newId } from './model';
 import { classicGroupName } from './names';
 
-export const SHAPE_NAMES: Record<Shape, string> = { Cube: 'Куб', Sphere: 'Сфера', Cylinder: 'Цилиндр', Capsule: 'Капсула', Plane: 'Плоскость', Quad: 'Квадрат', Triangle: 'Треугольник' };
+export const SHAPE_NAMES: Record<Shape, string> = { Cube: 'Cube', Sphere: 'Sphere', Cylinder: 'Cylinder', Capsule: 'Capsule', Plane: 'Plane', Quad: 'Quad', Triangle: 'Triangle' };
 const SHADER_NAMES: Record<Shader, string> = {
-  Standard: 'Обычный',
-  Glowing: 'Светящийся',
-  OpaqueLight: 'Лампа (непрозрачная)',
-  TransparentLight: 'Лампа (прозрачная)',
-  BaseWater: 'Вода',
-  BTSPillar: 'Колонна BTS',
-  BillieWater: 'Вода Billie',
-  WaterfallMirror: 'Зеркало-водопад',
-  InterscopeConcrete: 'Бетон',
-  InterscopeCar: 'Машина',
+  Standard: 'Standard',
+  Glowing: 'Glowing',
+  OpaqueLight: 'Light (opaque)',
+  TransparentLight: 'Light (transparent)',
+  BaseWater: 'Water',
+  BTSPillar: 'BTS pillar',
+  BillieWater: 'Billie water',
+  WaterfallMirror: 'Waterfall mirror',
+  InterscopeConcrete: 'Concrete',
+  InterscopeCar: 'Car',
 };
 
-const ARRAY_NAMES: Record<ArrayKind, string> = { row: 'Ряд', circle: 'По кругу', grid: 'Сетка', line: 'Вдоль линии', scatter: 'Россыпь' };
+const ARRAY_NAMES: Record<ArrayKind, string> = { row: 'Row', circle: 'Around a circle', grid: 'Grid', line: 'Along a line', scatter: 'Scatter' };
 /** How a material's kind looks on its tile (a rough picture of it). */
 const SHADER_LOOK: Record<Shader, string> = {
   Standard: 'linear-gradient(135deg, #8a8d96, #3c3f47)',
@@ -45,15 +45,15 @@ const SHADER_LOOK: Record<Shader, string> = {
 
 /** The player's colours a material can take. */
 const PLAYER_COLORS: [string, string][] = [
-  ['', 'нет — свой цвет'],
-  ['baseNote0Color', 'левые ноты'],
-  ['baseNote1Color', 'правые ноты'],
-  ['baseSaberAColor', 'левая сабля'],
-  ['baseSaberBColor', 'правая сабля'],
-  ['baseObstaclesColor', 'стены'],
-  ['baseEnvironmentColor0', 'левый свет'],
-  ['baseEnvironmentColor1', 'правый свет'],
-  ['baseEnvironmentColorW', 'белый свет'],
+  ['', 'none — its own colour'],
+  ['baseNote0Color', 'left notes'],
+  ['baseNote1Color', 'right notes'],
+  ['baseSaberAColor', 'left saber'],
+  ['baseSaberBColor', 'right saber'],
+  ['baseObstaclesColor', 'walls'],
+  ['baseEnvironmentColor0', 'left lights'],
+  ['baseEnvironmentColor1', 'right lights'],
+  ['baseEnvironmentColorW', 'white lights'],
 ];
 
 const hex = (color: readonly number[]) => `#${color.slice(0, 3).map((value) => Math.round(Math.max(0, Math.min(1, value)) * 255).toString(16).padStart(2, '0')).join('')}`;
@@ -101,32 +101,32 @@ export class EnvPanel {
     sceneRoot.classList.add('env-scene');
     const head = document.createElement('div');
     head.className = 'env-head';
-    const search = Object.assign(document.createElement('input'), { type: 'search', placeholder: 'Поиск по имени объекта' });
+    const search = Object.assign(document.createElement('input'), { type: 'search', placeholder: 'Search by object name' });
     search.addEventListener('input', () => {
       this.search = search.value.trim().toLowerCase();
       this.render();
     });
     const changed = document.createElement('label');
     changed.className = 'adjust-check';
-    changed.title = 'Показать только объекты, которые вы изменили или скрыли';
+    changed.title = 'Show only the objects you changed or hid';
     const box = Object.assign(document.createElement('input'), { type: 'checkbox' });
     box.addEventListener('change', () => {
       this.changedOnly = box.checked;
       this.render();
     });
-    changed.append(box, ' Только изменённые');
-    const take = Object.assign(document.createElement('button'), { type: 'button', textContent: '☰ Окружение ▾', title: 'Записи карты, файлы окружения Chroma, галерея сцен, рекомендованные настройки' });
+    changed.append(box, ' Changed only');
+    const take = Object.assign(document.createElement('button'), { type: 'button', textContent: '☰ Environment ▾', title: 'Map entries, Chroma environment files, scene gallery, recommended settings' });
     take.addEventListener('click', () => {
       const rect = take.getBoundingClientRect();
       setTimeout(() =>
         showMenu(rect.left, rect.bottom + 2, [
-          { label: '⤓ Взять записи карты', hint: 'сделанные не в Lumatic', action: () => void editor.importMapEnvironment() },
+          { label: '⤓ Take the map\'s entries', hint: 'made outside Lumatic', action: () => void editor.importMapEnvironment() },
           null,
-          { label: '⤒ Сохранить как окружение Chroma…', hint: '.dat для UserData/Chroma/Environments', action: () => void exportEnvironmentDialog(editor) },
-          { label: '⤓ Загрузить окружение Chroma…', hint: 'из файла .dat', action: () => importEnvironmentFile(editor) },
-          { label: '🖼 Галерея сцен…', hint: 'сохранить и применить к другим картам', action: () => galleryDialog(editor) },
+          { label: '⤒ Save as a Chroma environment…', hint: '.dat for UserData/Chroma/Environments', action: () => void exportEnvironmentDialog(editor) },
+          { label: '⤓ Load a Chroma environment…', hint: 'from a .dat file', action: () => importEnvironmentFile(editor) },
+          { label: '🖼 Scene gallery…', hint: 'save and apply to other maps', action: () => galleryDialog(editor) },
           null,
-          { label: '⚙ Рекомендованные настройки…', hint: 'Settings Setter, Info.dat', action: () => void settingsDialog(editor) },
+          { label: '⚙ Recommended settings…', hint: 'Settings Setter, Info.dat', action: () => void settingsDialog(editor) },
         ]),
       );
     });
@@ -152,7 +152,7 @@ export class EnvPanel {
     if (id !== this.dataFor) {
       this.dataFor = id;
       this.data = null;
-      this.list.replaceChildren(Object.assign(document.createElement('div'), { className: 'nm-dim', textContent: tr('Загружаю окружение…') }));
+      this.list.replaceChildren(Object.assign(document.createElement('div'), { className: 'nm-dim', textContent: tr('Loading the environment…') }));
       try {
         const data = await editor.environmentSource(id);
         if (this.dataFor !== id) return;
@@ -163,7 +163,7 @@ export class EnvPanel {
         for (const root of editor.envTree()?.roots ?? []) this.open.add(root);
       } catch (error) {
         console.error(error);
-        this.list.replaceChildren(Object.assign(document.createElement('div'), { className: 'nm-dim', textContent: tr('Не удалось загрузить окружение') }));
+        this.list.replaceChildren(Object.assign(document.createElement('div'), { className: 'nm-dim', textContent: tr('Couldn\'t load the environment') }));
         return;
       }
       this.shownKey = '';
@@ -243,7 +243,7 @@ export class EnvPanel {
       eye.type = 'button';
       eye.className = 'env-eye';
       eye.textContent = hidden ? '◌' : '👁';
-      eye.title = hidden ? 'Скрыт в игре. Показать' : 'Скрыть объект в игре';
+      eye.title = hidden ? 'Hidden in the game. Show' : 'Hide the object in the game';
       eye.disabled = !enabled;
       eye.addEventListener('click', (event) => {
         event.stopPropagation();
@@ -256,7 +256,7 @@ export class EnvPanel {
       button.type = 'button';
       button.className = 'env-eye';
       button.textContent = locked ? '🔒' : '🔓';
-      button.title = locked ? 'Запрещён выбор в 3D. Разблокировать' : 'Запретить выбор в 3D (в дереве выбирать можно)';
+      button.title = locked ? 'Selection in 3D is locked. Unlock' : 'Lock selection in 3D (selection remains available in the tree)';
       button.addEventListener('click', (event) => {
         event.stopPropagation();
         toggle();
@@ -268,7 +268,7 @@ export class EnvPanel {
     // the added objects
     const objects = editor.sceneObjects().filter((object) => fits(object.name));
     if (objects.length > 0) {
-      heading(tr('Мои объекты'));
+      heading(tr('My objects'));
       for (const object of objects) {
         const key = `o:${object.uid}`;
         const line = document.createElement('div');
@@ -289,7 +289,7 @@ export class EnvPanel {
     // the materials
     const materials = Object.entries(editor.sceneMaterials());
     if (materials.length > 0 && this.search === '' && !this.changedOnly) {
-      heading(tr('Материалы'));
+      heading(tr('Materials'));
       for (const [name, material] of materials) {
         const line = document.createElement('div');
         line.className = 'env-node';
@@ -307,8 +307,8 @@ export class EnvPanel {
     }
     // the fog, the player
     if (this.search === '' && !this.changedOnly) {
-      heading(tr('Особые'));
-      for (const [key, icon, text] of [['f:fog', '🌫', 'Туман'], ['p:player', '🧍', 'Игрок']] as const) {
+      heading(tr('Special'));
+      for (const [key, icon, text] of [['f:fog', '🌫', 'Fog'], ['p:player', '🧍', 'Player']] as const) {
         const line = document.createElement('div');
         line.className = 'env-node';
         line.classList.toggle('picked', picked.has(key) && this.material === null);
@@ -323,7 +323,7 @@ export class EnvPanel {
       }
     }
     // the game's environment
-    heading(tr('Окружение игры'));
+    heading(tr('Game environment'));
     if (tree !== null) {
       const edited = new Set(editor.sceneEdits().map((edit) => edit.id));
       const row = (node: SceneNode, depth: number, flat: boolean) => {
@@ -350,7 +350,7 @@ export class EnvPanel {
           this.render();
         });
         const name = Object.assign(document.createElement('span'), { className: 'env-name', textContent: node.name });
-        name.title = node.id ?? tr('У объекта нет id для Chroma: его нельзя изменить');
+        name.title = node.id ?? tr('The object has no id for Chroma: it can\'t be changed');
         const changedMark = edit !== undefined && (edit.position !== undefined || edit.rotation !== undefined || edit.scale !== undefined);
         const marks = Object.assign(document.createElement('span'), { className: 'env-marks', textContent: `${this.motionMarks(key)}${changedMark ? '✎' : ''}${node.below > 0 && !flat ? ` ${String(node.below)}` : ''}` });
         line.append(twist, name, marks, eyeButton(edit?.hidden === true, node.id !== null, () => editor.applyScene([key], (_key, now) => ({ hidden: !now.hidden }))), lockButton(edit?.locked === true, () => editor.applyScene([key], (_key, now) => ({ locked: now.locked !== true }))));
@@ -376,7 +376,7 @@ export class EnvPanel {
         };
         for (const root of tree.roots) walk(root, 0);
       }
-      if (rows.length === before) rows.push(Object.assign(document.createElement('div'), { className: 'nm-dim env-empty', textContent: tr('Ничего не найдено') }));
+      if (rows.length === before) rows.push(Object.assign(document.createElement('div'), { className: 'nm-dim env-empty', textContent: tr('Nothing found') }));
     }
     this.order = order;
     this.list.replaceChildren(...rows);
@@ -399,7 +399,7 @@ export class EnvPanel {
     const environmentEntries = difficulty === undefined ? undefined : (difficulty.chromaEnvironment?.enhancements as unknown as readonly Record<string, unknown>[] | undefined);
     const { issues, load } = checkScene({ mods, knownIds, gameLights: editor.lightsByType, events, environmentEntries });
     this.count.replaceChildren();
-    this.count.title = tr('Нагрузка сцены: зелёный — нормально, жёлтый — много, красный — тяжело для Quest');
+    this.count.title = tr('Scene load: green — fine, yellow — a lot, red — heavy for Quest');
     const shortNames = ['O', 'M', 'L', 'E'];
     load.forEach((item, at) => {
       if (at > 0) this.count.append(' · ');
@@ -449,7 +449,7 @@ export class EnvPanel {
     const button = Object.assign(document.createElement('button'), { type: 'button', className: 'env-icon env-key', textContent: all.length === 0 ? '◇' : '◆' });
     button.classList.toggle('keyed', all.length > 0);
     button.classList.toggle('here', at !== undefined);
-    button.title = at !== undefined ? tr('На этой доле стоит ключ. Нажмите, чтобы убрать его') : all.length > 0 ? tr('Ключей: {0}. Нажмите, чтобы поставить ключ на текущей доле', all.length) : tr('Поставить ключ анимации на текущей доле (K — ключ того, что меняют ручки)');
+    button.title = at !== undefined ? tr('There is a key at this beat. Click to remove it') : all.length > 0 ? tr('Keys: {0}. Click to set a key at the current beat', all.length) : tr('Set an animation key at the current beat (K — a key of what the handles change)');
     button.addEventListener('click', () => (at !== undefined ? editor.removeAnimKeys(new Set([at.id])) : editor.addAnimKeys(keys, [part])));
     button.addEventListener('dblclick', (event) => {
       event.preventDefault();
@@ -476,16 +476,16 @@ export class EnvPanel {
     const editor = this.editor;
     const head = document.createElement('div');
     head.className = 'env-headline';
-    head.append(Object.assign(document.createElement('h3'), { textContent: tr('Туман') }));
-    const back = Object.assign(document.createElement('button'), { type: 'button', className: 'env-icon', textContent: '↺', title: tr('Туман как в окружении (ключи остаются)') });
+    head.append(Object.assign(document.createElement('h3'), { textContent: tr('Fog') }));
+    const back = Object.assign(document.createElement('button'), { type: 'button', className: 'env-icon', textContent: '↺', title: tr('Fog as in the environment (keys stay)') });
     back.disabled = editor.project?.environmentMods?.fog === undefined;
     back.addEventListener('click', () => editor.resetFog());
     head.append(back);
     root.append(head);
-    this.valueLine(root, 'Плотность', 'Насколько густой туман (attenuation). Шкала логарифмическая: маленькие изменения заметны сильно', ['f:fog'], 'attenuation', { step: 0.0005, min: 0, max: 1, digits: 4 });
-    this.valueLine(root, 'Смещение', 'Сдвиг начала тумана (offset)', ['f:fog'], 'offset', { step: 1, min: -1000, max: 1000, digits: 2 });
-    this.valueLine(root, 'Нижняя граница', 'С какой высоты начинается переход тумана, м (startY)', ['f:fog'], 'startY', { step: 1, min: -1000, max: 1000, digits: 2 });
-    this.valueLine(root, 'Высота перепада', 'На какой высоте над нижней границей туман сходит на нет, м (height)', ['f:fog'], 'height', { step: 0.5, min: 0, max: 1000, digits: 2 });
+    this.valueLine(root, 'Density', 'How thick the fog is (attenuation). The scale is logarithmic: small changes are very noticeable', ['f:fog'], 'attenuation', { step: 0.0005, min: 0, max: 1, digits: 4 });
+    this.valueLine(root, 'Offset', 'Shift of the fog\'s start (offset)', ['f:fog'], 'offset', { step: 1, min: -1000, max: 1000, digits: 2 });
+    this.valueLine(root, 'Lower edge', 'The height where the fog\'s fade starts, m (startY)', ['f:fog'], 'startY', { step: 1, min: -1000, max: 1000, digits: 2 });
+    this.valueLine(root, 'Fade height', 'At what height above the lower edge the fog fades out, m (height)', ['f:fog'], 'height', { step: 0.5, min: 0, max: 1000, digits: 2 });
     const presets = document.createElement('div');
     presets.className = 'ins-buttons';
     const preset = (text: string, values: Partial<Record<'attenuation' | 'offset' | 'startY' | 'height', number>>) => {
@@ -495,19 +495,19 @@ export class EnvPanel {
       });
       presets.append(button);
     };
-    preset('Чисто', { attenuation: 0.0001, offset: 0, startY: -300, height: 10 });
-    preset('Лёгкая дымка', { attenuation: 0.004, offset: 0, startY: -300, height: 10 });
-    preset('Густой', { attenuation: 0.03, offset: 0, startY: -300, height: 10 });
-    preset('Низкий туман', { attenuation: 0.02, offset: 0, startY: -1, height: 3 });
+    preset('Clear', { attenuation: 0.0001, offset: 0, startY: -300, height: 10 });
+    preset('Light haze', { attenuation: 0.004, offset: 0, startY: -300, height: 10 });
+    preset('Thick', { attenuation: 0.03, offset: 0, startY: -300, height: 10 });
+    preset('Low fog', { attenuation: 0.02, offset: 0, startY: -1, height: 3 });
     root.append(presets);
-    root.append(Object.assign(document.createElement('div'), { className: 'nm-dim', textContent: tr('Туман — один на окружение. В окне просмотра он показан приближённо, проверьте в игре.') }));
+    root.append(Object.assign(document.createElement('div'), { className: 'nm-dim', textContent: tr('There is one fog per environment. The preview shows it approximately — check in the game.') }));
   }
 
   /** The player: where it stands (keys only), its turn when the risk is taken. */
   private renderPlayer(root: HTMLElement) {
     const editor = this.editor;
-    root.append(Object.assign(document.createElement('h3'), { textContent: tr('Игрок') }));
-    root.append(Object.assign(document.createElement('div'), { className: 'ins-note env-warning', textContent: tr('Движение игрока легко вызывает укачивание в VR. Двигайте редко, медленно и равномерно. Платформа и ноты едут вместе с игроком.') }));
+    root.append(Object.assign(document.createElement('h3'), { textContent: tr('Player') }));
+    root.append(Object.assign(document.createElement('div'), { className: 'ins-note env-warning', textContent: tr('Moving the player easily causes motion sickness in VR. Move rarely, slowly and evenly. The platform and the notes travel with the player.') }));
     const risky = editor.playerRisky();
     const now = editor.sceneShown('p:player');
     if (now === null) return;
@@ -529,24 +529,24 @@ export class EnvPanel {
       row.append(drums, this.keyButton(['p:player'], part), document.createElement('span'));
       root.append(row);
     };
-    line('Положение', 'position', 0.1);
-    if (risky) line('Поворот', 'rotation', 1);
+    line('Position', 'position', 0.1);
+    if (risky) line('Turn', 'rotation', 1);
     this.renderKeys(root);
     const check = document.createElement('label');
     check.className = 'adjust-check';
     const box = Object.assign(document.createElement('input'), { type: 'checkbox', checked: risky });
     box.addEventListener('change', () => {
-      if (box.checked && !window.confirm(tr('Повороты и неравномерное движение игрока почти всегда вызывают укачивание. Включить их?'))) {
+      if (box.checked && !window.confirm(tr('Rotating the player and uneven movement almost always cause motion sickness. Enable them?'))) {
         box.checked = false;
         return;
       }
       editor.setPlayerRisky(box.checked);
     });
-    check.title = tr('Без галочки: только равномерное движение, без поворотов и плавности');
-    check.append(box, ` ${tr('Я понимаю риск: повороты и плавность')}`);
+    check.title = tr('Unchecked: only even movement, no rotation or easing');
+    check.append(box, ` ${tr('I understand the risk: rotation and easing')}`);
     root.append(check);
     if (editor.animOf('p:player') !== undefined) {
-      const clear = Object.assign(document.createElement('button'), { type: 'button', textContent: tr('✕ Убрать анимацию') });
+      const clear = Object.assign(document.createElement('button'), { type: 'button', textContent: tr('✕ Remove animation') });
       clear.addEventListener('click', () => editor.clearAnims(['p:player']));
       root.append(clear);
     }
@@ -572,7 +572,7 @@ export class EnvPanel {
       if (now.object !== undefined) made.push({ ...structuredClone({ ...now.object, arrayLights: undefined }), uid: newId('o'), name: copyName(now.object.name, [...editor.sceneObjects(), ...made].map((item) => item.name)), position: aside, ...(now.object.light === undefined ? {} : { light: { type: now.object.light.type, id: editor.freeLightId(now.object.light.type, made.flatMap((item) => (item.light?.type === now.object!.light!.type ? [item.light.id] : []))) } }) });
       else if (now.id !== null && now.id !== undefined) made.push({ uid: newId('o'), name: copyName(editor.envTree()?.nodes.get(Number(key.slice(2)))?.name ?? '', [...editor.sceneObjects(), ...made].map((item) => item.name)), kind: 'copy', source: now.id, position: aside, rotation: [...now.rotation], scale: [...now.scale] });
     }
-    if (made.length === 0) editor.setStatus(tr('Копировать можно объекты с id для Chroma и свои объекты'));
+    if (made.length === 0) editor.setStatus(tr('Only objects with a Chroma id and your own objects can be copied'));
     else editor.addSceneObjects(made);
   }
 
@@ -589,7 +589,7 @@ export class EnvPanel {
         made.push({ ...rest, ...placing, uid: newId('o'), name: copyName(now.object.name, [...editor.sceneObjects(), ...made].map((item) => item.name)), ...(rest.light === undefined ? {} : { light: { type: rest.light.type, id: editor.freeLightId(rest.light.type, made.flatMap((item) => (item.light?.type === rest.light!.type ? [item.light.id] : []))) } }) });
       } else if (now.id !== null && now.id !== undefined) made.push({ uid: newId('o'), name: copyName(editor.envTree()?.nodes.get(Number(key.slice(2)))?.name ?? '', [...editor.sceneObjects(), ...made].map((item) => item.name)), kind: 'copy', source: now.id, ...placing });
     }
-    if (made.length === 0) editor.setStatus(tr('Копировать можно объекты с id для Chroma и свои объекты'));
+    if (made.length === 0) editor.setStatus(tr('Only objects with a Chroma id and your own objects can be copied'));
     else editor.addSceneObjects(made);
   }
 
@@ -610,21 +610,21 @@ export class EnvPanel {
     const game = key.startsWith('g:');
     setTimeout(() =>
       showMenu(event.clientX, event.clientY, [
-        { label: tr('Выбрано: {0}', keys.length), heading: true },
-        { label: '⧉ Копия', hint: 'Ctrl+D', action: () => this.copy() },
-        { label: '⇋ Зеркальная копия', hint: 'слева направо', action: () => this.mirror() },
-        { label: 'Размножить', heading: true },
+        { label: tr('Selected: {0}', keys.length), heading: true },
+        { label: '⧉ Copy', hint: 'Ctrl+D', action: () => this.copy() },
+        { label: '⇋ Mirrored copy', hint: 'left to right', action: () => this.mirror() },
+        { label: 'Multiply', heading: true },
         ...ARRAY_KINDS.map((kind) => ({ label: ARRAY_NAMES[kind], action: () => editor.setArray(keys, (base) => defaultArray(kind, base)) })),
         ...(game
           ? [
-              { label: 'Выбрать все такие же', hint: 'соседи с тем же именем', action: () => editor.selectEnv(this.alike(key)) },
-              { label: 'Выбрать каждый второй из таких же', action: () => editor.selectEnv(this.alike(key).filter((_item, at) => at % 2 === 0)) },
-              { label: 'Выбрать каждый третий из таких же', action: () => editor.selectEnv(this.alike(key).filter((_item, at) => at % 3 === 0)) },
+              { label: 'Select all alike', hint: 'neighbours with the same name', action: () => editor.selectEnv(this.alike(key)) },
+              { label: 'Select every second of the alike', action: () => editor.selectEnv(this.alike(key).filter((_item, at) => at % 2 === 0)) },
+              { label: 'Select every third of the alike', action: () => editor.selectEnv(this.alike(key).filter((_item, at) => at % 3 === 0)) },
             ]
           : []),
         null,
-        { label: '◌ Скрыть / показать', action: () => editor.applyScene(keys, (_key, now) => ({ hidden: !now.hidden })) },
-        game ? { label: '↺ Вернуть как было', action: () => editor.applyScene(keys, () => 'reset') } : { label: '🗑 Удалить', hint: 'Delete', action: () => this.remove() },
+        { label: '◌ Hide / show', action: () => editor.applyScene(keys, (_key, now) => ({ hidden: !now.hidden })) },
+        game ? { label: '↺ Back as it was', action: () => editor.applyScene(keys, () => 'reset') } : { label: '🗑 Delete', hint: 'Delete', action: () => this.remove() },
       ]),
     );
   }
@@ -641,8 +641,8 @@ export class EnvPanel {
     let name = lastUsed ?? Object.keys(materials).find((item) => wanted(materials[item]!));
     let added: Record<string, SceneMaterial> | undefined;
     if (name === undefined) {
-      name = tr(lamp ? 'Лампа' : 'Материал');
-      for (let n = 2; materials[name] !== undefined; n++) name = `${tr(lamp ? 'Лампа' : 'Материал')} ${String(n)}`;
+      name = tr(lamp ? 'Light' : 'Material');
+      for (let n = 2; materials[name] !== undefined; n++) name = `${tr(lamp ? 'Light' : 'Material')} ${String(n)}`;
       added = { [name]: lamp ? { shader: 'OpaqueLight', color: [1, 1, 1, 1] } : { shader: 'Standard', color: [0.6, 0.6, 0.65, 1] } };
     }
     const count = editor.sceneObjects().filter((object) => object.shape === shape).length + 1;
@@ -701,7 +701,7 @@ export class EnvPanel {
     const first = keys[0];
     const now = first === undefined ? null : editor.sceneShown(first);
     if (first === undefined || now === null) {
-      root.append(Object.assign(document.createElement('div'), { className: 'ins-note', textContent: tr('Выберите объект: кликните по нему в 3D-окне или в списке слева. Ctrl — добавить к выбранным, Shift — выбрать всё от прошлого до этого. Новый объект — кнопками «＋ Объект» и «＋ Свет» над 3D-окном.') }));
+      root.append(Object.assign(document.createElement('div'), { className: 'ins-note', textContent: tr('Select an object: click it in the 3D view or in the list on the left. Ctrl adds to the selection, Shift selects everything from the previous one to this one. New objects — the “＋ Object” and “＋ Light” buttons above the 3D view.') }));
       return;
     }
     const object = now.object;
@@ -717,8 +717,8 @@ export class EnvPanel {
       name.addEventListener('change', () => editor.changeObjects([object.uid], (item) => (item.name = name.value.trim() || item.name)));
       head.append(name);
     } else {
-      const title = Object.assign(document.createElement('h3'), { textContent: keys.length === 1 ? (node?.name ?? '') : tr('Выбрано объектов: {0}', keys.length) });
-      title.title = keys.length === 1 ? (now.id ?? '') : tr('Выбрано несколько: барабаны и ручки в 3D меняют все выбранные на одну и ту же величину (числа показаны для первого).');
+      const title = Object.assign(document.createElement('h3'), { textContent: keys.length === 1 ? (node?.name ?? '') : tr('Objects picked: {0}', keys.length) });
+      title.title = keys.length === 1 ? (now.id ?? '') : tr('Several selected: the drums and the 3D handles change all of them by the same amount (the numbers shown are the first one\'s).');
       head.append(title);
     }
     const icon = (text: string, title: string, run: (event: MouseEvent) => void) => {
@@ -728,31 +728,31 @@ export class EnvPanel {
     };
     const game = keys.filter((key) => key.startsWith('g:'));
     const own = keys.filter((key) => key.startsWith('o:'));
-    icon(now.hidden ? '◌' : '👁', 'Скрыть выбранные объекты в игре (вместе со всем, что внутри них)', () => editor.applyScene(keys, () => ({ hidden: !now.hidden })));
-    icon('⧉', 'Ещё один такой же объект рядом (Ctrl+D)', () => this.copy(keys));
-    icon('⇋', 'Копия на другой стороне: слева направо', () => this.mirror(keys));
-    if (game.length > 0) icon('↺', 'Убрать все изменения выбранных объектов игры', () => editor.applyScene(keys, () => 'reset'));
-    if (own.length > 0) icon('🗑', 'Удалить выбранные свои объекты (Delete)', () => this.remove(own));
-    icon('⋯', 'Ещё', (event) => {
+    icon(now.hidden ? '◌' : '👁', 'Hide the picked objects in the game (with everything inside them)', () => editor.applyScene(keys, () => ({ hidden: !now.hidden })));
+    icon('⧉', 'One more such object next to it (Ctrl+D)', () => this.copy(keys));
+    icon('⇋', 'A copy on the other side: left to right', () => this.mirror(keys));
+    if (game.length > 0) icon('↺', 'Remove all changes of the selected game objects', () => editor.applyScene(keys, () => 'reset'));
+    if (own.length > 0) icon('🗑', 'Delete the selected own objects (Delete)', () => this.remove(own));
+    icon('⋯', 'More', (event) => {
       const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
       setTimeout(() =>
         showMenu(rect.left, rect.bottom + 2, [
-          ...(game.length === 1 && keys.length === 1 ? [{ label: 'Выбрать все такие же', hint: 'соседи с тем же именем', action: () => editor.selectEnv(this.alike(first)) }] : []),
-          { label: '◆ Ключ всего сразу', hint: 'положение, поворот, масштаб', disabled: able.length === 0, action: () => editor.addAnimKeys(able, ANIM_PARTS) },
-          { label: '✕ Убрать анимацию', hint: 'все ключи выбранных', disabled: !able.some((key) => editor.animOf(key) !== undefined), action: () => editor.clearAnims(able) },
-          ...(able.length > 0 && !first.startsWith('p:') ? [null, { label: tr('＋ Движение с текущей доли'), heading: true }, ...MOTION_KINDS.map((kind) => ({ label: tr(MOTION_NAMES[kind]), action: () => editor.addMotion(able[0]!, kind) }))] : []),
+          ...(game.length === 1 && keys.length === 1 ? [{ label: 'Select all alike', hint: 'neighbours with the same name', action: () => editor.selectEnv(this.alike(first)) }] : []),
+          { label: '◆ Key everything at once', hint: 'position, rotation, scale', disabled: able.length === 0, action: () => editor.addAnimKeys(able, ANIM_PARTS) },
+          { label: '✕ Remove animation', hint: 'all keys of the selected', disabled: !able.some((key) => editor.animOf(key) !== undefined), action: () => editor.clearAnims(able) },
+          ...(able.length > 0 && !first.startsWith('p:') ? [null, { label: tr('＋ Motion from the current beat'), heading: true }, ...MOTION_KINDS.map((kind) => ({ label: tr(MOTION_NAMES[kind]), action: () => editor.addMotion(able[0]!, kind) }))] : []),
         ]),
       );
     });
     root.append(head);
     if (object === undefined && (now.id === null || now.id === undefined)) {
-      root.append(Object.assign(document.createElement('div'), { className: 'ins-note', textContent: tr('У этого объекта нет id для Chroma — изменить можно только объект выше или ниже по дереву.') }));
+      root.append(Object.assign(document.createElement('div'), { className: 'ins-note', textContent: tr('This object has no id for Chroma; only an object above or below it in the tree can be changed.') }));
       return;
     }
 
     const tabs = document.createElement('div');
     tabs.className = 'env-inspector-tabs';
-    for (const [id, label] of [['object', 'Объект'], ['animation', 'Анимация'], ['more', 'Размножение']] as const) {
+    for (const [id, label] of [['object', 'Object'], ['animation', 'Animation'], ['more', 'Multiplying']] as const) {
       const button = Object.assign(document.createElement('button'), { type: 'button', textContent: tr(label), className: this.inspectorTab === id ? 'active' : '' });
       button.addEventListener('click', () => {
         this.inspectorTab = id;
@@ -773,9 +773,9 @@ export class EnvPanel {
         this.arrayShown.add(object!.uid);
         this.folds.add('array');
       }
-      this.renderArray(this.fold(root, 'array', tr('Размножение'), array === undefined ? '' : `${tr(ARRAY_NAMES[array.kind])} ×${String(arrayCount(array))}`), keys, object);
+      this.renderArray(this.fold(root, 'array', tr('Multiplying'), array === undefined ? '' : `${tr(ARRAY_NAMES[array.kind])} ×${String(arrayCount(array))}`), keys, object);
       if (first.startsWith('g:') && keys.length === 1) this.renderRule(root, first);
-      const written = this.fold(root, 'written', tr('Как это записано в карту'));
+      const written = this.fold(root, 'written', tr('How it\'s written into the map'));
       const commands = keys.flatMap((key) => {
         const values = editor.sceneValues(key);
         if (values === null) return [];
@@ -785,7 +785,7 @@ export class EnvPanel {
       }).filter((command) => command !== null);
       const code = document.createElement('pre');
       code.className = 'env-code';
-      code.textContent = commands.length === 0 ? tr('Объект не изменён — в карту ничего не пишется.\nid: {0}', now.id ?? '') : commands.map((command) => JSON.stringify(command, null, 2)).join(',\n');
+      code.textContent = commands.length === 0 ? tr('The object is unchanged — nothing is written into the map.\nid: {0}', now.id ?? '') : commands.map((command) => JSON.stringify(command, null, 2)).join(',\n');
       written.append(code);
       return;
     }
@@ -794,8 +794,8 @@ export class EnvPanel {
     const ownShapes = new Set(editor.sceneObjects().filter((item) => item.kind === 'shape').map((item) => `o:${item.uid}`));
     if (keys.every((key) => !ownShapes.has(key))) {
       const space = now.space ?? 'local';
-      const toggle = Object.assign(document.createElement('button'), { type: 'button', className: 'env-space', textContent: space === 'world' ? 'В мире' : 'Свои оси' });
-      toggle.title = space === 'world' ? 'Положение и поворот в мире (position / rotation). Нажмите, чтобы перейти к осям родителя' : 'Положение и поворот относительно игрового родителя (localPosition / localRotation). Нажмите, чтобы перейти в мир';
+      const toggle = Object.assign(document.createElement('button'), { type: 'button', className: 'env-space', textContent: space === 'world' ? 'World' : 'Local axes' });
+      toggle.title = space === 'world' ? 'World position and rotation (position / rotation). Click to switch to the parent\'s axes' : 'Position and rotation relative to the game parent (localPosition / localRotation). Click to switch to world space';
       toggle.addEventListener('click', () => editor.setSceneSpace(keys, space === 'world' ? 'local' : 'world'));
       root.append(toggle);
     }
@@ -825,7 +825,7 @@ export class EnvPanel {
       row.append(name, drums);
       if (able.length > 0) row.append(this.keyButton(able, part));
       if (now.own !== undefined) {
-        const back = Object.assign(document.createElement('button'), { type: 'button', className: 'env-icon', textContent: '↺', title: 'Вернуть как в игре' });
+        const back = Object.assign(document.createElement('button'), { type: 'button', className: 'env-icon', textContent: '↺', title: 'Back as in the game' });
         back.disabled = now[part].every((value, k) => Math.abs(value - now.own![part][k]!) < 1e-6);
         back.addEventListener('click', () => editor.applyScene(keys, (_key, values) => (values.own === undefined ? {} : { [part]: values.own[part] })));
         row.append(back);
@@ -833,17 +833,17 @@ export class EnvPanel {
       root.append(row);
     };
     const world = object?.kind === 'shape';
-    if (object?.ghost === true) root.append(Object.assign(document.createElement('div'), { className: 'ins-note', textContent: tr('Размноженный объект игры: первый в ряду — сам объект игры ({0}). Чтобы сдвинуть всё, двигайте его; здесь — число и шаг копий.', object.source ?? '') }));
+    if (object?.ghost === true) root.append(Object.assign(document.createElement('div'), { className: 'ins-note', textContent: tr('A multiplied game object: the first one is the game object itself ({0}). To move everything, move it; here are the number and step of the copies.', object.source ?? '') }));
     else {
-      line('Положение', 'position', 0.1, -500, 500, world ? 'Положение в мире, в метрах: X — вправо, Y — вверх, Z — вперёд' : 'Своё положение объекта относительно родителя, в метрах: X — вправо, Y — вверх, Z — вперёд');
-      line('Поворот', 'rotation', 1, -360, 360, 'Поворот объекта вокруг осей X, Y, Z, в градусах');
-      line('Масштаб', 'scale', 0.05, 0, 200, 'Размер объекта по осям (1 — как в игре; у фигуры — метры)');
+      line('Position', 'position', 0.1, -500, 500, world ? 'Position in the world, in metres: X — right, Y — up, Z — forward' : 'The object\'s own position relative to its parent, in metres: X right, Y up, Z forward');
+      line('Turn', 'rotation', 1, -360, 360, 'Rotation of the object about the X, Y, Z axes, in degrees');
+      line('Scale', 'scale', 0.05, 0, 200, 'Size of the object along the axes (1 — as in the game; for a shape — metres)');
     }
     // a lamp: how bright its colour is, how much it glows in the fog
     const lamps = able.filter((key) => editor.isTube(key));
     if (lamps.length > 0 && lamps.length === able.length) {
-      this.valueLine(root, 'Яркость', 'Множитель яркости цвета лампы (colorAlphaMultiplier, 1 — как есть)', lamps, 'alpha', { step: 0.05, min: 0, max: 20, digits: 2 });
-      this.valueLine(root, 'Свечение', 'Множитель свечения лампы в тумане (bloomFogIntensityMultiplier, 1 — как есть)', lamps, 'bloom', { step: 0.05, min: 0, max: 20, digits: 2 });
+      this.valueLine(root, 'Brightness', 'Multiplier of the light\'s colour brightness (colorAlphaMultiplier, 1 — as is)', lamps, 'alpha', { step: 0.05, min: 0, max: 20, digits: 2 });
+      this.valueLine(root, 'Glow', 'Multiplier of the light\'s glow in the fog (bloomFogIntensityMultiplier, 1 — as is)', lamps, 'bloom', { step: 0.05, min: 0, max: 20, digits: 2 });
     }
     this.renderLink(root, able);
     if (object?.kind === 'shape') this.renderShape(root, object, keys);
@@ -858,11 +858,11 @@ export class EnvPanel {
     head.className = 'env-headline';
     head.append(Object.assign(document.createElement('h3'), { textContent: `▶ ${tr(MOTION_NAMES[motion.kind])}` }));
     if (isPeriodic(motion)) {
-      const bake = Object.assign(document.createElement('button'), { type: 'button', className: 'env-icon', textContent: '◆', title: tr('Разобрать в ключи: движение станет обычными ключами (каждая четверть доли)') });
+      const bake = Object.assign(document.createElement('button'), { type: 'button', className: 'env-icon', textContent: '◆', title: tr('Turn into keys: the motion becomes ordinary keys (every quarter beat)') });
       bake.addEventListener('click', () => editor.bakeMotion(motion.id));
       head.append(bake);
     }
-    const remove = Object.assign(document.createElement('button'), { type: 'button', className: 'env-icon', textContent: '🗑', title: tr('Удалить движение (Delete)') });
+    const remove = Object.assign(document.createElement('button'), { type: 'button', className: 'env-icon', textContent: '🗑', title: tr('Delete the motion (Delete)') });
     remove.addEventListener('click', () => editor.removeMotion(motion.id));
     head.append(remove);
     box.append(head);
@@ -895,52 +895,52 @@ export class EnvPanel {
       return label;
     };
     const axes: [string, string][] = [['0', 'X'], ['1', 'Y'], ['2', 'Z']];
-    row('Доли', 'С какой доли и сколько долей длится движение', drum('start', motion.start, (item, next) => (item.start = Math.max(0, next), item.end = item.start + (motion.end - motion.start)), { step: 0.25, min: 0, max: 100000, digits: 3 }), drum('length', motion.end - motion.start, (item, next) => (item.end = item.start + Math.max(0.25, next)), { step: 0.25, min: 0.25, max: 10000, digits: 3 }));
-    const axis = (label: string, all = false) => row(label, 'Ось движения', choice(all ? [...axes, ['3', 'все']] : axes, String(motion.axis), (item, next) => (item.axis = Number(next))));
-    const period = (hint: string) => row('Период, доли', hint, drum('period', motion.period, (item, next) => (item.period = Math.max(0.0625, next)), { step: 0.25, min: 0.0625, max: 1000, digits: 3 }));
-    const reverse = () => box.append(check('В другую сторону', motion.reverse === true, (item, next) => (item.reverse = next || undefined)));
+    row('Beats', 'From which beat and for how many beats the motion lasts', drum('start', motion.start, (item, next) => (item.start = Math.max(0, next), item.end = item.start + (motion.end - motion.start)), { step: 0.25, min: 0, max: 100000, digits: 3 }), drum('length', motion.end - motion.start, (item, next) => (item.end = item.start + Math.max(0.25, next)), { step: 0.25, min: 0.25, max: 10000, digits: 3 }));
+    const axis = (label: string, all = false) => row(label, 'Axis of the motion', choice(all ? [...axes, ['3', 'all']] : axes, String(motion.axis), (item, next) => (item.axis = Number(next))));
+    const period = (hint: string) => row('Period, beats', hint, drum('period', motion.period, (item, next) => (item.period = Math.max(0.0625, next)), { step: 0.25, min: 0.0625, max: 1000, digits: 3 }));
+    const reverse = () => box.append(check('The other way', motion.reverse === true, (item, next) => (item.reverse = next || undefined)));
     if (motion.kind === 'orbit') {
-      axis('Вокруг оси');
-      row('Радиус, м', 'Как далеко центр круга от объекта (объект начинает с того места, где стоит)', drum('size', motion.size, (item, next) => (item.size = next), { step: 0.25, min: 0, max: 500, digits: 2 }));
-      period('За сколько долей полный круг');
+      axis('Around axis');
+      row('Radius, m', 'How far the circle\'s centre is from the object (the object starts where it stands)', drum('size', motion.size, (item, next) => (item.size = next), { step: 0.25, min: 0, max: 500, digits: 2 }));
+      period('Beats for a full circle');
       reverse();
     } else if (motion.kind === 'swing') {
-      axis('Вокруг оси');
-      row('Угол, °', 'Насколько качается в каждую сторону', drum('size', motion.size, (item, next) => (item.size = next), { step: 5, min: 0, max: 360, digits: 1 }));
-      period('За сколько долей туда и обратно');
+      axis('Around axis');
+      row('Angle, °', 'How far it swings each way', drum('size', motion.size, (item, next) => (item.size = next), { step: 5, min: 0, max: 360, digits: 1 }));
+      period('Beats there and back');
       reverse();
     } else if (motion.kind === 'spin') {
-      axis('Вокруг оси');
-      period('За сколько долей полный оборот');
+      axis('Around axis');
+      period('Beats for a full turn');
       reverse();
     } else if (motion.kind === 'bob') {
-      axis('Вдоль оси');
-      row('Размах, м', 'Насколько поднимается и опускается', drum('size', motion.size, (item, next) => (item.size = next), { step: 0.1, min: 0, max: 100, digits: 2 }));
-      period('За сколько долей вверх и вниз');
+      axis('Along axis');
+      row('Range, m', 'How far it goes up and down', drum('size', motion.size, (item, next) => (item.size = next), { step: 0.1, min: 0, max: 100, digits: 2 }));
+      period('Beats up and down');
       reverse();
     } else if (motion.kind === 'pulse') {
-      axis('По оси', true);
-      row('Рост, ×', 'Насколько больше становится в самой большой точке (0,3 — на 30 %)', drum('size', motion.size, (item, next) => (item.size = next), { step: 0.05, min: 0, max: 20, digits: 2 }));
-      period('За сколько долей вырасти и вернуться');
+      axis('On axis', true);
+      row('Growth, ×', 'How much bigger it gets at its largest (0.3 — by 30 %)', drum('size', motion.size, (item, next) => (item.size = next), { step: 0.05, min: 0, max: 20, digits: 2 }));
+      period('Beats to grow and come back');
     } else if (motion.kind === 'follow') {
-      row('За кем', 'Чьё положение повторяет объект', choice([['head', 'голова'], ['left', 'левая рука'], ['right', 'правая рука']], motion.source ?? 'head', (item, next) => (item.source = next)));
-      row('Плавность', 'Насколько плавно догоняет (меньше — плавнее, 0 — без сглаживания)', drum('smooth', motion.smooth ?? 0, (item, next) => (item.smooth = Math.max(0, next)), { step: 1, min: 0, max: 100, digits: 1 }));
-      row('Сдвиг, м', 'Где объект относительно головы или руки (оси мира: X — вправо, Y — вверх, Z — вперёд)', ...[0, 1, 2].map((k) => drum(`offset${String(k)}`, motion.offset?.[k] ?? 0, (item, next) => {
+      row('Follows', 'Whose position the object repeats', choice([['head', 'head'], ['left', 'left hand'], ['right', 'right hand']], motion.source ?? 'head', (item, next) => (item.source = next)));
+      row('Smoothing', 'How smoothly it catches up (lower — smoother, 0 — no smoothing)', drum('smooth', motion.smooth ?? 0, (item, next) => (item.smooth = Math.max(0, next)), { step: 1, min: 0, max: 100, digits: 1 }));
+      row('Offset, m', 'Where the object is relative to the head or hand (world axes: X — right, Y — up, Z — forward)', ...[0, 1, 2].map((k) => drum(`offset${String(k)}`, motion.offset?.[k] ?? 0, (item, next) => {
         const offset = [...(item.offset ?? [0, 0, 0])];
         offset[k] = next;
         item.offset = offset;
       }, { step: 0.1, min: -100, max: 100, digits: 2 })));
-      box.append(check('И поворачиваться так же', motion.turn === true, (item, next) => (item.turn = next || undefined)));
+      box.append(check('Turn the same way too', motion.turn === true, (item, next) => (item.turn = next || undefined)));
     } else {
-      row('От чего', 'Какое значение игры двигает объект', choice([['energy', 'энергия (0–1)'], ['score', 'процент очков (0–1)'], ['combo', 'комбо (÷100)'], ['progress', 'ход песни (0–1)']], motion.source ?? 'energy', (item, next) => (item.source = next)));
-      row('Что меняется', 'Какое свойство объекта зависит от значения', choice([['scale', 'масштаб'], ['position', 'положение'], ['rotation', 'поворот']], motion.part ?? 'scale', (item, next) => {
+      row('Source', 'Which game value drives the object', choice([['energy', 'energy (0–1)'], ['score', 'score percentage (0–1)'], ['combo', 'combo (÷100)'], ['progress', 'song progress (0–1)']], motion.source ?? 'energy', (item, next) => (item.source = next)));
+      row('What changes', 'Which property of the object depends on the value', choice([['scale', 'scale'], ['position', 'position'], ['rotation', 'rotation']], motion.part ?? 'scale', (item, next) => {
         item.part = next as SceneMotion['part'];
         if (next !== 'scale' && item.axis >= 3) item.axis = 1;
       }));
-      axis('По оси', (motion.part ?? 'scale') === 'scale');
-      row('Сколько', (motion.part ?? 'scale') === 'scale' ? 'Во сколько раз больше при значении 1' : (motion.part ?? 'scale') === 'position' ? 'На сколько метров сдвинется при значении 1' : 'На сколько градусов повернётся при значении 1', drum('size', motion.size, (item, next) => (item.size = next), { step: 0.1, min: -1000, max: 1000, digits: 2 }));
+      axis('On axis', (motion.part ?? 'scale') === 'scale');
+      row('How much', (motion.part ?? 'scale') === 'scale' ? 'How many times bigger at value 1' : (motion.part ?? 'scale') === 'position' ? 'How many metres it moves at value 1' : 'How many degrees it turns at value 1', drum('size', motion.size, (item, next) => (item.size = next), { step: 0.1, min: -1000, max: 1000, digits: 2 }));
     }
-    box.append(Object.assign(document.createElement('div'), { className: 'nm-dim', textContent: tr(isPeriodic(motion) ? 'Движение складывается с ключами объекта.' : 'Пока идёт блок, он заменяет ключи этого свойства. Голова, руки и значения игры в окне просмотра показаны условно — проверьте в игре.') }));
+    box.append(Object.assign(document.createElement('div'), { className: 'nm-dim', textContent: tr(isPeriodic(motion) ? 'The motion adds to the object\'s keys.' : 'While the block lasts it replaces this property\'s keys. The preview shows the head, hands and game values only roughly — check in the game.') }));
     root.append(box);
   }
 
@@ -953,28 +953,28 @@ export class EnvPanel {
     const children = editor.linkChildrenOf(able[0]!);
     const row = document.createElement('div');
     row.className = 'env-line env-line-wide';
-    const name = Object.assign(document.createElement('span'), { className: 'env-line-name', textContent: tr('Родитель') });
-    name.title = tr('К чему привязан объект: он движется вместе с ним (нужен Noodle Extensions)');
+    const name = Object.assign(document.createElement('span'), { className: 'env-line-name', textContent: tr('Parent') });
+    name.title = tr('What the object is attached to: it moves with it (Noodle Extensions required)');
     const pair = document.createElement('div');
     pair.className = 'env-pair';
-    const shown = Object.assign(document.createElement('button'), { type: 'button', className: 'env-link-name', textContent: parent === null ? tr('нет') : editor.thingName(parent) });
+    const shown = Object.assign(document.createElement('button'), { type: 'button', className: 'env-link-name', textContent: parent === null ? tr('none') : editor.thingName(parent) });
     shown.disabled = parent === null;
-    shown.title = tr('Выбрать родителя');
+    shown.title = tr('Select the parent');
     shown.addEventListener('click', () => parent !== null && editor.selectEnv([parent]));
     const pick = Object.assign(document.createElement('button'), { type: 'button', className: 'env-icon', textContent: '📌' });
     pick.classList.toggle('active', editor.linkPicking !== null);
-    pick.title = tr('Привязать к другому объекту: нажмите, затем кликните по родителю в 3D-окне или в списке');
+    pick.title = tr('Attach to another object: click, then click the parent in the 3D view or in the list');
     pick.addEventListener('click', () => (editor.linkPicking !== null ? ((editor.linkPicking = null), editor.emit('selection')) : editor.startLinkPick(able)));
     pair.append(shown, pick);
     if (parent !== null) {
-      const off = Object.assign(document.createElement('button'), { type: 'button', className: 'env-icon', textContent: '✕', title: tr('Отвязать') });
+      const off = Object.assign(document.createElement('button'), { type: 'button', className: 'env-icon', textContent: '✕', title: tr('Detach') });
       off.addEventListener('click', () => editor.setLinkParent(able, null));
       pair.append(off);
     }
     row.append(name, pair);
     root.append(row);
     if (children.length > 0) {
-      const list = Object.assign(document.createElement('div'), { className: 'nm-dim env-link-children', textContent: tr('Привязаны к нему: {0}', children.map((key) => editor.thingName(key)).join(', ')) });
+      const list = Object.assign(document.createElement('div'), { className: 'nm-dim env-link-children', textContent: tr('Attached to it: {0}', children.map((key) => editor.thingName(key)).join(', ')) });
       root.append(list);
     }
   }
@@ -985,7 +985,7 @@ export class EnvPanel {
     const like = this.alike(key);
     if (like.length < 3) return;
     const rule = this.rule;
-    const body = this.fold(root, 'rule', tr('Выбрать по правилу'), tr('таких же: {0}', like.length));
+    const body = this.fold(root, 'rule', tr('Select by a rule'), tr('alike: {0}', like.length));
     const row = document.createElement('div');
     row.className = 'env-line env-line-free';
     const drums = document.createElement('div');
@@ -996,10 +996,10 @@ export class EnvPanel {
       item.append(Object.assign(document.createElement('span'), { textContent: label }), numberDrum(`env:rule:${name}`, rule[name], (next) => (rule[name] = Math.max(min, Math.round(next))), { step: 1, min, max: like.length, digits: 0 }));
       drums.append(item);
     };
-    cell('каждый', 'every', 1, 'Каждый какой по счёту: 1 — все подряд, 2 — через один');
-    cell('с', 'from', 1, 'С какого по счёту начать');
-    cell('по', 'to', 0, 'На каком закончить (0 — до последнего)');
-    const pick = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Выбрать' });
+    cell('every', 'every', 1, 'Every which one: 1 — all in a row, 2 — every other');
+    cell('from', 'from', 1, 'Which one to start from');
+    cell('to', 'to', 0, 'Which one to end at (0 — up to the last)');
+    const pick = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Select' });
     pick.addEventListener('click', () => {
       const to = rule.to === 0 ? like.length : rule.to;
       editor.selectEnv(like.filter((_item, at) => at + 1 >= rule.from && at + 1 <= to && (at + 1 - rule.from) % rule.every === 0));
@@ -1016,13 +1016,13 @@ export class EnvPanel {
     if (one === undefined) return;
     const row = document.createElement('div');
     row.className = 'env-line env-line-keys';
-    const name = Object.assign(document.createElement('span'), { className: 'env-line-name', textContent: picked.length === 1 ? tr('◆ Ключ') : tr('◆ Ключей: {0}', picked.length) });
+    const name = Object.assign(document.createElement('span'), { className: 'env-line-name', textContent: picked.length === 1 ? tr('◆ Key') : tr('◆ Keys: {0}', picked.length) });
     const controls = document.createElement('div');
     controls.className = 'env-pair';
     const easing = document.createElement('select');
     for (const [id, title] of EASINGS) easing.append(Object.assign(document.createElement('option'), { value: id, textContent: title }));
     easing.value = one.key.easing ?? 'easeLinear';
-    easing.title = 'Как объект приходит к этому ключу от предыдущего';
+    easing.title = 'How the object arrives at this key from the previous one';
     // (the player: even moves only, unless the risk is taken)
     easing.disabled = picked.some((item) => item.anim.target === 'player') && !editor.playerRisky();
     easing.addEventListener('change', () => editor.changeAnimKeys(new Set(picked.map((item) => item.key.id)), (key) => (easing.value === 'easeLinear' ? delete key.easing : (key.easing = easing.value))));
@@ -1030,26 +1030,26 @@ export class EnvPanel {
     if (picked.length === 1) {
       const beat = document.createElement('label');
       beat.className = 'env-mini';
-      beat.title = 'Доля ключа';
-      beat.append(Object.assign(document.createElement('span'), { textContent: tr('доля') }), numberDrum(`env:key:${one.key.id}`, one.key.beat, (next) => editor.changeAnimKeys(new Set([one.key.id]), (key) => (key.beat = Math.max(0, next)), 'anim:beat'), { step: 0.25, min: 0, max: 100000, digits: 3 }));
+      beat.title = 'Key beat';
+      beat.append(Object.assign(document.createElement('span'), { textContent: tr('beat') }), numberDrum(`env:key:${one.key.id}`, one.key.beat, (next) => editor.changeAnimKeys(new Set([one.key.id]), (key) => (key.beat = Math.max(0, next)), 'anim:beat'), { step: 0.25, min: 0, max: 100000, digits: 3 }));
       controls.append(beat);
     }
     const runs = document.createElement('label');
     runs.className = 'env-mini';
-    runs.title = 'Сколько раз подряд проигрываются ключи этого свойства (1 — один раз)';
+    runs.title = 'How many times in a row this property\'s keys play (1 — once)';
     runs.append(Object.assign(document.createElement('span'), { textContent: '↻' }), numberDrum(`env:runs:${one.anim.target}:${one.part}`, animRuns(one.anim, one.part), (next) => editor.setAnimRuns(one.anim.target, one.part, next), { step: 1, min: 1, max: 64, digits: 0 }));
     controls.append(runs);
-    const remove = Object.assign(document.createElement('button'), { type: 'button', className: 'env-icon', textContent: '🗑', title: 'Удалить выбранные ключи (Delete)' });
+    const remove = Object.assign(document.createElement('button'), { type: 'button', className: 'env-icon', textContent: '🗑', title: 'Delete the selected keys (Delete)' });
     remove.addEventListener('click', () => editor.removeAnimKeys(new Set(picked.map((item) => item.key.id))));
     // (the curves: opened in the part's line on the timeline; the smooth curve through the keys)
     const thing = editor.animKeyOf(one.anim);
-    const curve = Object.assign(document.createElement('button'), { type: 'button', className: 'env-icon', textContent: '〰', title: tr('Кривые этого свойства — в его строке на таймлайне') });
+    const curve = Object.assign(document.createElement('button'), { type: 'button', className: 'env-icon', textContent: '〰', title: tr('This property\'s curves — in its line on the timeline') });
     curve.disabled = thing === null;
     curve.classList.toggle('active', thing !== null && editor.curveRows.has(`${thing}|${one.part}`));
     curve.addEventListener('click', () => thing !== null && editor.toggleCurve(thing, one.part));
     controls.append(curve);
     if (one.part !== 'rotation') {
-      const smooth = Object.assign(document.createElement('button'), { type: 'button', className: 'env-icon', textContent: '∿', title: tr('Плавная кривая через ключи') });
+      const smooth = Object.assign(document.createElement('button'), { type: 'button', className: 'env-icon', textContent: '∿', title: tr('Smooth curve through the keys') });
       smooth.classList.toggle('active', one.anim.spline?.[one.part] === true);
       smooth.addEventListener('click', () => editor.setAnimSpline(one.anim.target, one.part, one.anim.spline?.[one.part] !== true));
       controls.append(smooth);
@@ -1066,10 +1066,10 @@ export class EnvPanel {
     const box = document.createElement('div');
     box.className = 'env-row';
     const kind = document.createElement('select');
-    kind.append(Object.assign(document.createElement('option'), { value: '', textContent: 'Нет — один объект' }));
+    kind.append(Object.assign(document.createElement('option'), { value: '', textContent: 'None — a single object' }));
     for (const item of ARRAY_KINDS) kind.append(Object.assign(document.createElement('option'), { value: item, textContent: ARRAY_NAMES[item] }));
     kind.value = array?.kind ?? '';
-    kind.title = 'Много таких же объектов: рядом, по кругу, сеткой, вдоль линии или россыпью. Число и шаг можно менять потом';
+    kind.title = 'Many objects like this: in a row, around a circle, as a grid, along a line or scattered. The number and step can be changed later';
     kind.addEventListener('change', () => editor.setArray(keys, kind.value === '' ? null : (base) => defaultArray(kind.value as ArrayKind, base)));
     box.append(kind);
     root.append(box);
@@ -1095,39 +1095,39 @@ export class EnvPanel {
     const metres = { step: 0.5, min: -500, max: 500, digits: 2 };
     const degrees = { step: 5, min: -360, max: 360, digits: 1 };
     if (array.kind === 'row') {
-      field('Сколько всего', 'Сколько объектов в ряду, считая первый', one('count', array.count, (item, next) => item.kind === 'row' && (item.count = Math.round(next)), count));
-      field('Шаг, м (X Y Z)', 'На сколько каждый следующий сдвинут от предыдущего', ...three('step', array.step, (item, axis, next) => item.kind === 'row' && (item.step[axis] = next), metres));
-      field('Доворот, ° (X Y Z)', 'На сколько каждый следующий повёрнут относительно предыдущего', ...three('turn', array.turn, (item, axis, next) => item.kind === 'row' && (item.turn[axis] = next), degrees));
-      field('Рост размера', 'Во сколько раз каждый следующий больше предыдущего (1 — одинаковые)', one('grow', array.grow, (item, next) => item.kind === 'row' && (item.grow = next), { step: 0.05, min: 0.1, max: 3, digits: 2 }));
+      field('How many in all', 'How many objects in the row, the first included', one('count', array.count, (item, next) => item.kind === 'row' && (item.count = Math.round(next)), count));
+      field('Step, m (X Y Z)', 'How far each next one is moved from the previous', ...three('step', array.step, (item, axis, next) => item.kind === 'row' && (item.step[axis] = next), metres));
+      field('Extra turn, ° (X Y Z)', 'How much each next one is turned relative to the previous', ...three('turn', array.turn, (item, axis, next) => item.kind === 'row' && (item.turn[axis] = next), degrees));
+      field('Size growth', 'How many times each next one is bigger than the previous (1 — all the same)', one('grow', array.grow, (item, next) => item.kind === 'row' && (item.grow = next), { step: 0.05, min: 0.1, max: 3, digits: 2 }));
     } else if (array.kind === 'circle') {
-      field('Сколько всего', 'Сколько объектов по кругу, считая первый', one('count', array.count, (item, next) => item.kind === 'circle' && (item.count = Math.round(next)), count));
+      field('How many in all', 'How many objects around the circle, the first included', one('count', array.count, (item, next) => item.kind === 'circle' && (item.count = Math.round(next)), count));
       const axis = document.createElement('select');
       ['X', 'Y', 'Z'].forEach((name, at) => axis.append(Object.assign(document.createElement('option'), { value: String(at), textContent: name })));
       axis.value = String(array.axis);
       axis.addEventListener('change', () => set((item) => item.kind === 'circle' && (item.axis = Number(axis.value) as 0 | 1 | 2), 'axis'));
-      field('Вокруг оси', 'Ось, вокруг которой идёт круг: Y — по горизонтали вокруг столба, Z — колесом лицом к игроку', axis);
-      field('Центр, м (X Y Z)', 'Точка, вокруг которой стоят объекты; радиус — расстояние от первого объекта до неё', ...three('centre', array.centre, (item, at, next) => item.kind === 'circle' && (item.centre[at] = next), metres));
-      field('Дуга, °', '360 — полный круг; меньше — часть круга от первого объекта', one('angle', array.angle, (item, next) => item.kind === 'circle' && (item.angle = next), { step: 15, min: -360, max: 360, digits: 1 }));
+      field('Around axis', 'The axis the circle goes around: Y — horizontally around a pole, Z — as a wheel facing the player', axis);
+      field('Centre, m (X Y Z)', 'The point the objects stand around; the radius is the distance from the first object to it', ...three('centre', array.centre, (item, at, next) => item.kind === 'circle' && (item.centre[at] = next), metres));
+      field('Arc, °', '360 — a full circle; less — a part of it from the first object', one('angle', array.angle, (item, next) => item.kind === 'circle' && (item.angle = next), { step: 15, min: -360, max: 360, digits: 1 }));
       const face = Object.assign(document.createElement('input'), { type: 'checkbox', checked: array.face });
       face.addEventListener('change', () => set((item) => item.kind === 'circle' && (item.face = face.checked), 'face'));
-      field('Поворачивать с кругом', 'Каждый объект повёрнут так же, как сдвинут по кругу (все смотрят на центр одинаково)', face);
+      field('Turn with the circle', 'Each object is turned as far as it is moved around the circle (all face the centre alike)', face);
     } else if (array.kind === 'grid') {
-      field('Сколько (X Y Z)', 'Сколько объектов вправо, вверх и вперёд', ...three('counts', array.counts, (item, at, next) => item.kind === 'grid' && (item.counts[at] = Math.round(next)), { step: 1, min: 1, max: 100, digits: 0 }));
-      field('Шаг, м (X Y Z)', 'Расстояние между соседними по каждой оси', ...three('steps', array.steps, (item, at, next) => item.kind === 'grid' && (item.steps[at] = next), metres));
+      field('How many (X Y Z)', 'How many objects to the right, up and forward', ...three('counts', array.counts, (item, at, next) => item.kind === 'grid' && (item.counts[at] = Math.round(next)), { step: 1, min: 1, max: 100, digits: 0 }));
+      field('Step, m (X Y Z)', 'Distance between neighbours along each axis', ...three('steps', array.steps, (item, at, next) => item.kind === 'grid' && (item.steps[at] = next), metres));
     } else if (array.kind === 'line') {
-      field('Сколько всего', 'Сколько объектов вдоль линии, считая первый', one('count', array.count, (item, next) => item.kind === 'line' && (item.count = Math.max(2, Math.round(next))), { ...count, min: 2 }));
-      field('Конец, м (X Y Z)', 'Где стоит последний объект — считая от первого', ...three('end', array.end, (item, at, next) => item.kind === 'line' && (item.end[at] = next), metres));
-      field('Изгиб, м (X Y Z)', 'Куда и насколько выгнута середина линии (0 0 0 — прямая)', ...three('bend', array.bend, (item, at, next) => item.kind === 'line' && (item.bend[at] = next), metres));
+      field('How many in all', 'How many objects along the line, the first included', one('count', array.count, (item, next) => item.kind === 'line' && (item.count = Math.max(2, Math.round(next))), { ...count, min: 2 }));
+      field('End, m (X Y Z)', 'Where the last object stands — counted from the first', ...three('end', array.end, (item, at, next) => item.kind === 'line' && (item.end[at] = next), metres));
+      field('Bend, m (X Y Z)', 'Where and how far the middle of the line is bent (0 0 0 — straight)', ...three('bend', array.bend, (item, at, next) => item.kind === 'line' && (item.bend[at] = next), metres));
     } else {
-      field('Сколько всего', 'Сколько объектов в россыпи, считая первый', one('count', array.count, (item, next) => item.kind === 'scatter' && (item.count = Math.round(next)), count));
-      field('Объём, м (X Y Z)', 'Размер области вокруг первого объекта, в которой разбросаны остальные', ...three('size', array.size, (item, at, next) => item.kind === 'scatter' && (item.size[at] = Math.max(0, next)), { ...metres, min: 0 }));
-      field('Разброс поворота, °', 'Насколько сильно случайно повёрнут каждый (0 — все как первый)', one('turn', array.turn, (item, next) => item.kind === 'scatter' && (item.turn = next), { step: 15, min: 0, max: 180, digits: 0 }));
-      field('Размер от / до', 'Случайный размер каждого — во сколько раз от первого', one('sizeFrom', array.sizeFrom, (item, next) => item.kind === 'scatter' && (item.sizeFrom = next), { step: 0.1, min: 0.05, max: 10, digits: 2 }), one('sizeTo', array.sizeTo, (item, next) => item.kind === 'scatter' && (item.sizeTo = next), { step: 0.1, min: 0.05, max: 10, digits: 2 }));
-      const again = Object.assign(document.createElement('button'), { type: 'button', textContent: '🎲 Другая', title: 'Разбросать по-другому (тот же номер — та же россыпь)' });
+      field('How many in all', 'How many objects in the scatter, the first included', one('count', array.count, (item, next) => item.kind === 'scatter' && (item.count = Math.round(next)), count));
+      field('Volume, m (X Y Z)', 'Size of the area around the first object in which the rest are scattered', ...three('size', array.size, (item, at, next) => item.kind === 'scatter' && (item.size[at] = Math.max(0, next)), { ...metres, min: 0 }));
+      field('Rotation spread, °', 'How strongly each is randomly turned (0 — all like the first)', one('turn', array.turn, (item, next) => item.kind === 'scatter' && (item.turn = next), { step: 15, min: 0, max: 180, digits: 0 }));
+      field('Size from / to', 'Random size of each — as a multiple of the first', one('sizeFrom', array.sizeFrom, (item, next) => item.kind === 'scatter' && (item.sizeFrom = next), { step: 0.1, min: 0.05, max: 10, digits: 2 }), one('sizeTo', array.sizeTo, (item, next) => item.kind === 'scatter' && (item.sizeTo = next), { step: 0.1, min: 0.05, max: 10, digits: 2 }));
+      const again = Object.assign(document.createElement('button'), { type: 'button', textContent: '🎲 Another', title: 'Scatter differently (the same number — the same scatter)' });
       again.addEventListener('click', () => set((item) => item.kind === 'scatter' && (item.seed = item.seed + 1), 'seed'));
-      field('Россыпь №', 'Номер случайной россыпи: один и тот же номер всегда даёт одно и то же', one('seed', array.seed, (item, next) => item.kind === 'scatter' && (item.seed = Math.round(next)), { step: 1, min: 1, max: 9999, digits: 0 }), again);
+      field('Scatter no.', 'The number of the random scatter: the same number always gives the same result', one('seed', array.seed, (item, next) => item.kind === 'scatter' && (item.seed = Math.round(next)), { step: 1, min: 1, max: 9999, digits: 0 }), again);
     }
-    const apart = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Сделать отдельными', title: 'Каждая копия станет обычным объектом: их можно будет двигать по одной, но число и шаг больше не поменять' });
+    const apart = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Make separate', title: 'Each copy becomes an ordinary object: they can be moved one by one, but the number and step can no longer be changed' });
     apart.addEventListener('click', () => editor.detachArrays([uid]));
     root.append(apart);
   }
@@ -1152,11 +1152,11 @@ export class EnvPanel {
     for (const item of SHAPES) shape.append(Object.assign(document.createElement('option'), { value: item, textContent: SHAPE_NAMES[item] }));
     shape.value = object.shape ?? 'Cube';
     shape.addEventListener('change', () => editor.changeObjects(shapeUids, (item) => (item.shape = shape.value as Shape)));
-    shape.title = 'Фигура';
+    shape.title = 'Shape';
 
     const material = document.createElement('select');
     for (const name of Object.keys(materials)) material.append(Object.assign(document.createElement('option'), { value: name, textContent: name }));
-    material.append(Object.assign(document.createElement('option'), { value: '+', textContent: '＋ Новый материал…' }));
+    material.append(Object.assign(document.createElement('option'), { value: '+', textContent: '＋ New material…' }));
     material.value = object.material ?? '';
     material.addEventListener('change', () => {
       if (material.value !== '+') {
@@ -1169,28 +1169,28 @@ export class EnvPanel {
         });
         return;
       }
-      let name = tr('Материал');
-      for (let n = 2; materials[name] !== undefined; n++) name = `${tr('Материал')} ${String(n)}`;
+      let name = tr('Material');
+      for (let n = 2; materials[name] !== undefined; n++) name = `${tr('Material')} ${String(n)}`;
       const base = object.material === undefined ? undefined : materials[object.material];
       editor.setSceneMaterial(name, base === undefined ? { shader: 'Standard', color: [0.6, 0.6, 0.65, 1] } : structuredClone(base));
       editor.changeObjects(shapeUids, (item) => (item.material = name), 'env:new-material');
       this.material = name;
       this.render();
     });
-    material.title = 'Материал';
-    const edit = Object.assign(document.createElement('button'), { type: 'button', className: 'env-icon', textContent: '✎', title: 'Вид и цвет материала (меняется у всех объектов из него)' });
+    material.title = 'Material';
+    const edit = Object.assign(document.createElement('button'), { type: 'button', className: 'env-icon', textContent: '✎', title: 'The material\'s look and colour (changes for all objects made of it)' });
     edit.addEventListener('click', () => {
       this.material = object.material ?? null;
       this.render();
     });
-    const own = Object.assign(document.createElement('button'), { type: 'button', className: 'env-icon', textContent: '⧉', title: 'Сделать материал своим: создать его копию только для выбранных объектов, не меняя остальные' });
+    const own = Object.assign(document.createElement('button'), { type: 'button', className: 'env-icon', textContent: '⧉', title: 'Make the material local: create a copy only for the selected objects, leaving the others unchanged' });
     own.disabled = object.material === undefined;
     own.addEventListener('click', () => {
       const name = editor.makeMaterialOwn(shapeUids);
       if (name !== null) this.material = name;
       this.render();
     });
-    row('Фигура', shape, material, edit, own);
+    row('Shape', shape, material, edit, own);
 
     const collision = document.createElement('label');
     collision.className = 'adjust-check';
@@ -1199,7 +1199,7 @@ export class EnvPanel {
       if (collisionBox.checked) item.collision = true;
       else delete item.collision;
     }));
-    collision.append(collisionBox, ' Осколки отскакивают (collision)');
+    collision.append(collisionBox, ' Debris bounces (collision)');
     root.append(collision);
 
     const made = object.material === undefined ? undefined : materials[object.material];
@@ -1210,7 +1210,7 @@ export class EnvPanel {
     const type = document.createElement('select');
     for (const item of types) type.append(Object.assign(document.createElement('option'), { value: String(item), textContent: `${tr(classicGroupName(item))} (${String(item)})` }));
     type.value = String(light.type);
-    type.title = 'Какой группой событий света управляется лампа (тип события)';
+    type.title = 'Which light event group controls the light (event type)';
     type.addEventListener('change', () => {
       const next = Number(type.value);
       const taken: number[] = [];
@@ -1222,17 +1222,17 @@ export class EnvPanel {
     });
     const id = document.createElement('label');
     id.className = 'env-mini';
-    id.title = 'Номер лампы (light ID)';
+    id.title = 'Light number (light ID)';
     if (shapes.length === 1) id.append(Object.assign(document.createElement('span'), { textContent: 'ID' }), numberDrum(`env:${object.uid}:light`, light.id, (next) => editor.changeObjects([object.uid], (item) => (item.light = { type: light.type, id: Math.max(0, Math.round(next)) }), 'env:light-id'), { step: 1, min: 0, max: 5000, digits: 0 }));
-    const group = Object.assign(document.createElement('button'), { type: 'button', textContent: '💡 В группу', title: 'Выбранные лампы — отдельной строкой на вкладке «Свет»: на неё ставятся события и эффекты' });
+    const group = Object.assign(document.createElement('button'), { type: 'button', textContent: '💡 To a group', title: 'The selected lights as a separate row on the “Lights” tab: events and effects are placed on it' });
     group.addEventListener('click', () => {
       const lamps = shapes.filter((item) => item.light !== undefined);
       if (lamps.length === 0) return;
       const all = expandObjects(lamps);
-      editor.addGroup(lamps.length === 1 ? lamps[0]!.name : tr('Лампы сцены ({0})', all.length), all.map((item) => ({ kind: 'light' as const, type: item.light!.type, id: item.light!.id })));
-      editor.setStatus(tr('Группа света создана: она появилась строкой на вкладке «Свет»'));
+      editor.addGroup(lamps.length === 1 ? lamps[0]!.name : tr('Scene lights ({0})', all.length), all.map((item) => ({ kind: 'light' as const, type: item.light!.type, id: item.light!.id })));
+      editor.setStatus(tr('Light group created: it appeared as a row on the “Lights” tab'));
     });
-    row('Свет', type, ...(shapes.length === 1 ? [id] : []), group);
+    row('Lights', type, ...(shapes.length === 1 ? [id] : []), group);
   }
 
   /** A material: its name, look and colour (all the shapes made of it change with it). */
@@ -1241,7 +1241,7 @@ export class EnvPanel {
     const material = editor.sceneMaterials()[name];
     if (material === undefined) return;
     const users = editor.sceneObjects().filter((object) => object.material === name);
-    root.append(Object.assign(document.createElement('h3'), { textContent: tr('Материал') }));
+    root.append(Object.assign(document.createElement('h3'), { textContent: tr('Material') }));
     const row = (label: string, control: HTMLElement) => {
       const line = document.createElement('label');
       line.className = 'env-field';
@@ -1258,7 +1258,7 @@ export class EnvPanel {
       this.material = next;
       editor.setSceneMaterial(name, material, next);
     });
-    row('Название', title);
+    row('Title', title);
     const pickShader = (next: Shader) => {
       editor.setSceneMaterial(name, { ...material, shader: next });
       // (a lamp now, or not any more: the shapes made of it get their light IDs, or lose them)
@@ -1272,7 +1272,7 @@ export class EnvPanel {
         }
       }, 'env:shader');
     };
-    root.append(this.section(tr('Вид')));
+    root.append(this.section(tr('View')));
     const tiles = document.createElement('div');
     tiles.className = 'env-tiles';
     for (const item of SHADERS) {
@@ -1293,38 +1293,38 @@ export class EnvPanel {
     const colorPair = document.createElement('span');
     colorPair.className = 'env-pair';
     colorPair.append(color, this.keyButton([thing], 'color'));
-    row('Цвет', colorPair);
+    row('Color', colorPair);
     const player = document.createElement('select');
     for (const [id, text] of PLAYER_COLORS) player.append(Object.assign(document.createElement('option'), { value: id, textContent: tr(text) }));
     player.value = material.playerColor ?? '';
-    player.title = tr('Красить как вещи игрока: цвет берётся из его цветовой схемы (свой цвет выше — до начала песни и в редакторах без схемы)');
+    player.title = tr('Colour as the player\'s things: the colour comes from their colour scheme (the own colour above — before the song starts and in editors without a scheme)');
     player.addEventListener('change', () => {
       const { playerColor: _old, ...rest } = material;
       editor.setSceneMaterial(name, player.value === '' ? rest : { ...rest, playerColor: player.value });
     });
-    row('Как у игрока', player);
-    row(isLightShader(material.shader) ? 'Яркость (альфа)' : 'Альфа', numberDrum(`env:alpha:${name}`, shownColor[3] ?? 1, (next) => editor.setPart([thing], 'color', (_key, now) => [now[0]!, now[1]!, now[2]!, next], `env:alpha:${name}`), { step: 0.05, min: 0, max: 5, digits: 2 }));
+    row('As the player\'s', player);
+    row(isLightShader(material.shader) ? 'Brightness (alpha)' : 'Alpha', numberDrum(`env:alpha:${name}`, shownColor[3] ?? 1, (next) => editor.setPart([thing], 'color', (_key, now) => [now[0]!, now[1]!, now[2]!, next], `env:alpha:${name}`), { step: 0.05, min: 0, max: 5, digits: 2 }));
     this.renderKeys(root);
-    if (isLightShader(material.shader)) root.append(Object.assign(document.createElement('div'), { className: 'ins-note', textContent: tr('Лампа: объектом из этого материала управляют события света. «Прозрачная» не видна, пока не горит. Цвет в игре задают события; здесь — только вид в редакторе до первого события.') }));
-    else if (material.shader !== 'Standard' && material.shader !== 'Glowing') root.append(Object.assign(document.createElement('div'), { className: 'ins-note', textContent: tr('В окне просмотра этот вид показан приближённо — проверьте его в игре.') }));
+    if (isLightShader(material.shader)) root.append(Object.assign(document.createElement('div'), { className: 'ins-note', textContent: tr('Light: an object of this material is controlled by light events. A “transparent” one is invisible until lit. In the game the colour comes from events; here it is only the look in the editor before the first event.') }));
+    else if (material.shader !== 'Standard' && material.shader !== 'Glowing') root.append(Object.assign(document.createElement('div'), { className: 'ins-note', textContent: tr('The preview shows this look approximately — check it in the game.') }));
     // more: a track for its colour, the shader's keywords
     const more = document.createElement('details');
     more.className = 'env-written';
     more.open = material.track !== undefined || material.keywords !== undefined;
-    more.append(Object.assign(document.createElement('summary'), { textContent: tr('Дополнительно') }));
+    more.append(Object.assign(document.createElement('summary'), { textContent: tr('Advanced') }));
     const tracked = document.createElement('label');
     tracked.className = 'adjust-check';
-    tracked.title = 'Материал получает дорожку (track): по ней его цвет можно менять событиями анимации';
+    tracked.title = 'The material gets a track: its colour can be changed through it by animation events';
     const trackBox = Object.assign(document.createElement('input'), { type: 'checkbox', checked: material.track !== undefined });
     trackBox.addEventListener('change', () => {
       const { track: _track, ...rest } = material;
       editor.setSceneMaterial(name, trackBox.checked ? { ...rest, track: `lumatic_material_${name.replace(/[^\p{L}\p{N}]+/gu, '_')}` } : rest);
     });
-    tracked.append(trackBox, ' Цвет можно анимировать');
+    tracked.append(trackBox, ' The colour can be animated');
     more.append(tracked);
-    if (material.track !== undefined) more.append(Object.assign(document.createElement('div'), { className: 'nm-dim', textContent: tr('Дорожка: {0}', material.track) }));
-    const words = Object.assign(document.createElement('input'), { type: 'text', value: (material.keywords ?? []).join(', '), placeholder: 'как у шейдера по умолчанию' });
-    words.title = 'Ключевые слова шейдера через запятую — вместо его собственных. Для тех, кто знает шейдеры игры; пусто — как по умолчанию';
+    if (material.track !== undefined) more.append(Object.assign(document.createElement('div'), { className: 'nm-dim', textContent: tr('Track: {0}', material.track) }));
+    const words = Object.assign(document.createElement('input'), { type: 'text', value: (material.keywords ?? []).join(', '), placeholder: 'the shader\'s defaults' });
+    words.title = 'Shader keywords, comma-separated — instead of its own. For those who know the game\'s shaders; empty — the defaults';
     words.addEventListener('change', () => {
       const list = words.value.split(',').map((item) => item.trim()).filter((item) => item !== '');
       const { keywords: _keywords, ...rest } = material;
@@ -1332,19 +1332,19 @@ export class EnvPanel {
     });
     const wordsLine = document.createElement('label');
     wordsLine.className = 'env-field';
-    wordsLine.append(Object.assign(document.createElement('span'), { textContent: 'Ключевые слова' }), words);
+    wordsLine.append(Object.assign(document.createElement('span'), { textContent: 'Keywords' }), words);
     more.append(wordsLine);
     root.append(more);
-    root.append(Object.assign(document.createElement('div'), { className: 'nm-dim', textContent: tr('Объектов из этого материала: {0}', users.length) }));
+    root.append(Object.assign(document.createElement('div'), { className: 'nm-dim', textContent: tr('Objects of this material: {0}', users.length) }));
     const buttons = document.createElement('div');
     buttons.className = 'ins-buttons';
-    const pick = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Выбрать объекты' });
+    const pick = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Select the objects' });
     pick.disabled = users.length === 0;
     pick.addEventListener('click', () => {
       this.material = null;
       editor.selectEnv(users.map((object) => `o:${object.uid}`));
     });
-    const remove = Object.assign(document.createElement('button'), { type: 'button', textContent: '🗑 Удалить', title: 'Удалить материал (можно, пока из него нет объектов)' });
+    const remove = Object.assign(document.createElement('button'), { type: 'button', textContent: '🗑 Delete', title: 'Delete the material (possible while no objects use it)' });
     remove.disabled = users.length > 0;
     remove.addEventListener('click', () => {
       this.material = null;
@@ -1354,7 +1354,7 @@ export class EnvPanel {
     root.append(buttons);
     const written = document.createElement('details');
     written.className = 'env-written';
-    written.append(Object.assign(document.createElement('summary'), { textContent: tr('Как это записано в карту') }));
+    written.append(Object.assign(document.createElement('summary'), { textContent: tr('How it\'s written into the map') }));
     written.append(Object.assign(document.createElement('pre'), { textContent: JSON.stringify({ [name]: materialCommand(material) }, null, 2) }));
     root.append(written);
   }

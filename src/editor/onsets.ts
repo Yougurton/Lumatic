@@ -17,12 +17,12 @@ export interface Band {
 }
 
 export const BANDS: Band[] = [
-  { id: 'kick', name: 'Бочка', lowHz: 35, highHz: 120, sensitivity: 0.5 },
-  { id: 'snare', name: 'Малый барабан', lowHz: 180, highHz: 3500, sensitivity: 0.35 },
-  { id: 'hats', name: 'Хэты, тарелки', lowHz: 7000, highHz: 16000, sensitivity: 0.5 },
-  { id: 'bass', name: 'Бас', lowHz: 40, highHz: 300, sensitivity: 0.5 },
-  { id: 'mid', name: 'Середина (голос, синты)', lowHz: 300, highHz: 4000, sensitivity: 0.4 },
-  { id: 'all', name: 'Всё вместе', lowHz: 30, highHz: 16000, sensitivity: 0.5 },
+  { id: 'kick', name: 'Kick', lowHz: 35, highHz: 120, sensitivity: 0.5 },
+  { id: 'snare', name: 'Snare', lowHz: 180, highHz: 3500, sensitivity: 0.35 },
+  { id: 'hats', name: 'Hi-hats, cymbals', lowHz: 7000, highHz: 16000, sensitivity: 0.5 },
+  { id: 'bass', name: 'Bass', lowHz: 40, highHz: 300, sensitivity: 0.5 },
+  { id: 'mid', name: 'Middle (voice, synths)', lowHz: 300, highHz: 4000, sensitivity: 0.4 },
+  { id: 'all', name: 'Everything', lowHz: 30, highHz: 16000, sensitivity: 0.5 },
 ];
 
 const FRAME = 2048;

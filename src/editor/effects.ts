@@ -137,15 +137,15 @@ export interface EffectExtras {
 export type EffectItem = { kind: 'group'; id: string } | { kind: 'light'; type: number; id: number };
 
 export const KIND_NAMES: Record<EffectKind, string> = {
-  wave: 'Волна',
-  fill: 'Заполнение',
-  strobe: 'Стробоскоп',
-  gradient: 'Градиент',
-  twinkle: 'Мерцание',
-  fire: 'Огонёк',
-  gls: 'GLS-группа',
-  group: 'Группа событий',
-  sound: 'По звуку',
+  wave: 'Wave',
+  fill: 'Fill',
+  strobe: 'Strobe',
+  gradient: 'Gradient',
+  twinkle: 'Flicker',
+  fire: 'Fire',
+  gls: 'GLS group',
+  group: 'Event group',
+  sound: 'By sound',
 };
 
 export function defaultParams(color: ClipColor): EffectParams {

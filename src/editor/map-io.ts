@@ -115,7 +115,7 @@ export function readBookmarks(text: string): Bookmark[] {
       return {
         id: newId('m'),
         beat: Number(item[v2 ? '_time' : 'b'] ?? 0),
-        name: String(item[v2 ? '_name' : 'n'] ?? `Метка ${String(index + 1)}`),
+        name: String(item[v2 ? '_name' : 'n'] ?? `Bookmark ${String(index + 1)}`),
         color: Array.isArray(color) && color.length >= 3 ? [Number(color[0]), Number(color[1]), Number(color[2])] : [0.35, 0.75, 1],
       };
     });
@@ -288,7 +288,7 @@ export function suggestChroma(infoText: string, difficulty: string): string {
  */
 export function transformDifficultyBeats(text: string, beat: (b: number) => number, length: (d: number) => number): { text: string; dropped: number } {
   const version = difficultyVersion(text);
-  if (version === '4') throw new Error('Формат v4 пока не поддерживается');
+  if (version === '4') throw new Error('The v4 format isn\'t supported yet');
   const data = JSON.parse(text) as Record<string, unknown>;
   let dropped = 0;
   const each = (holder: Record<string, unknown> | undefined, key: string, time: string, extra: { times?: string[]; lengths?: string[] } = {}) => {

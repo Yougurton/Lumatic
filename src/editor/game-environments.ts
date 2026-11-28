@@ -43,15 +43,15 @@ export function gameEnvironmentsSection(editor: Editor): HTMLElement[] {
   const intro = el('div', {
     className: 'nm-dim set-hint',
     textContent:
-      'В редакторе есть данные не всех окружений игры. Недостающие можно сделать из вашей установленной копии Beat Saber: укажите её папку. Сделанное остаётся на этом компьютере, в папке данных Lumatic, и в карты не попадает.',
+      'The editor does not have data for every game environment. Missing environments can be imported from your installed copy of Beat Saber: choose its folder. Imports stay on this computer in Lumatic\'s data folder and are not added to maps.',
   });
-  if (native === undefined) return [intro, el('div', { className: 'set-hint', textContent: 'Доступно только в приложении для компьютера.' })];
+  if (native === undefined) return [intro, el('div', { className: 'set-hint', textContent: 'Available only in the desktop app.' })];
 
   const path = el('input', { type: 'text', className: 'set-text', value: settings().gameFolder, placeholder: '…\\steamapps\\common\\Beat Saber', spellcheck: false });
   path.style.flex = '1';
-  const pick = el('button', { type: 'button', textContent: 'Выбрать…' });
+  const pick = el('button', { type: 'button', textContent: 'Pick…' });
   const line = el('div', { className: 'set-row' });
-  line.append(el('div', { className: 'set-name', textContent: 'Папка игры' }), path, pick);
+  line.append(el('div', { className: 'set-name', textContent: 'Game folder' }), path, pick);
   const status = el('div', { className: 'nm-dim set-hint' });
   const list = el('div', { className: 'game-envs' });
   list.style.cssText = 'display:grid;grid-template-columns:1fr auto auto;gap:4px 12px;align-items:center;margin-top:8px;max-height:46vh;overflow:auto';
@@ -76,25 +76,25 @@ export function gameEnvironmentsSection(editor: Editor): HTMLElement[] {
       const note = el('div', { className: 'nm-dim' });
       const actions = el('span', { className: 'steps-buttons' });
       if (builtIn !== undefined) {
-        note.textContent = 'есть в редакторе';
+        note.textContent = 'built into the editor';
       } else if (made !== undefined) {
         const missing = made.notUnderstood.reduce((sum, [, count]) => sum + count, 0);
-        note.textContent = `сделано из игры ${made.gameVersion}${made.groups > 0 ? ` · групп света: ${String(made.groups)}` : ''}${missing > 0 ? ` · не разобрано: ${String(missing)}` : ''}`;
+        note.textContent = `made from game ${made.gameVersion}${made.groups > 0 ? ` · ${String(made.groups)} light groups` : ''}${missing > 0 ? ` · ${String(missing)} unparsed` : ''}`;
         note.title = made.notUnderstood.map(([what, count]) => `${String(count)} × ${what}`).join('\n');
       } else {
-        note.textContent = 'нет в редакторе';
+        note.textContent = 'not in the editor';
       }
       if (builtIn === undefined) {
-        const make = el('button', { type: 'button', textContent: made === undefined ? 'Сделать' : 'Сделать заново', disabled: busy });
+        const make = el('button', { type: 'button', textContent: made === undefined ? 'Import' : 'Re-import', disabled: busy });
         make.addEventListener('click', () => void run(item.name));
         actions.append(make);
         if (made !== undefined) {
-          const show = el('button', { type: 'button', textContent: 'Показать', title: 'Показать окружение в 3D-окне (карта не меняется)' });
+          const show = el('button', { type: 'button', textContent: 'Show', title: 'Show the environment in the 3D window (the map is unchanged)' });
           show.addEventListener('click', () => {
-            message.textContent = `Показываю ${made.title} в 3D-окне…`;
-            void editor.showEnvironment(made.id).then((ok) => (message.textContent = ok ? `В 3D-окне сейчас ${made.title}. Карта не изменена: откройте сложность заново, чтобы вернуть её окружение.` : `Не удалось показать ${made.title}: подробности в журнале.`));
+            message.textContent = `Showing ${made.title} in the 3D window…`;
+            void editor.showEnvironment(made.id).then((ok) => (message.textContent = ok ? `${made.title} is in the 3D window now. The map was not changed: open its difficulty again to bring the map's own environment back.` : `Failed to show ${made.title}: the log has the details.`));
           });
-          const remove = el('button', { type: 'button', textContent: 'Убрать', disabled: busy });
+          const remove = el('button', { type: 'button', textContent: 'Remove', disabled: busy });
           remove.addEventListener('click', () => void native.remove(made.id).then(draw));
           actions.append(show, remove);
         }
@@ -106,14 +106,14 @@ export function gameEnvironmentsSection(editor: Editor): HTMLElement[] {
   const run = async (name: string) => {
     if (game === null || busy) return;
     busy = true;
-    message.textContent = `Делаю ${name} из файлов игры — это может занять до минуты…`;
+    message.textContent = `Making ${name} from the game's files — this can take up to a minute…`;
     await draw();
     const result = await native.importEnvironment(game.folder, name);
     busy = false;
-    if (result.ok) message.textContent = `Готово: ${result.environment.title}. Нажмите «Показать», чтобы увидеть его в 3D-окне.`;
-    else if (result.reason === 'no-python') message.textContent = 'Не найден Python. Конвертеру нужен Python 3 (python.org), после установки выполните в командной строке:\npy -3 -m pip install UnityPy Pillow';
-    else if (result.reason === 'no-modules') message.textContent = `Python найден, но в нём нет нужных модулей. Выполните в командной строке:\n${result.detail} -m pip install UnityPy Pillow`;
-    else message.textContent = `Не получилось сделать ${name}:\n${result.detail}`;
+    if (result.ok) message.textContent = `Done: ${result.environment.title}. Press "Show" to see it in the 3D window.`;
+    else if (result.reason === 'no-python') message.textContent = 'Python was not found. The converter needs Python 3 (python.org); after installing, run in a terminal:\npy -3 -m pip install UnityPy Pillow';
+    else if (result.reason === 'no-modules') message.textContent = `Python was found but does not have the needed modules. Run in a terminal:\n${result.detail} -m pip install UnityPy Pillow`;
+    else message.textContent = `Failed to make ${name}:\n${result.detail}`;
     await draw();
   };
 
@@ -127,7 +127,7 @@ export function gameEnvironmentsSection(editor: Editor): HTMLElement[] {
       return;
     }
     game = await native.folder(folder);
-    status.textContent = game === null ? 'В этой папке нет Beat Saber (нужна папка, где лежит Beat Saber.exe).' : `Beat Saber ${game.version === '' ? '' : game.version} · окружений в игре: ${String(game.environments.filter((item) => !NOT_MAPS.has(item.name)).length)}`;
+    status.textContent = game === null ? 'This folder does not contain Beat Saber (choose the folder containing Beat Saber.exe).' : `Beat Saber ${game.version === '' ? '' : game.version} · environments in the game: ${String(game.environments.filter((item) => !NOT_MAPS.has(item.name)).length)}`;
     await draw();
   };
 

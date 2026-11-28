@@ -42,7 +42,7 @@ type Drag =
   /** A chain's head or tail dragged along the lanes (the head's arrow turning to the tail). */
   | { kind: 'chainEnd'; id: string; end: 'head' | 'tail'; origin: MapChain; moved: boolean };
 
-const ROW_NAMES = ['низ', 'середина', 'верх'];
+const ROW_NAMES = ['bottom', 'middle', 'top'];
 const DIR_NAMES: Record<number, string> = { 0: '↑', 1: '↓', 2: '←', 3: '→', 4: '↖', 5: '↗', 6: '↙', 7: '↘', 8: '•' };
 
 export class NotesLanes {
@@ -508,7 +508,7 @@ export class NotesLanes {
     const atMark = this.issuesAtMark(hover.x, hover.y);
     if (atMark.length > 0) {
       const beat = atMark[0]!.beat;
-      this.tipBox(ctx, hover, [{ text: `Доля ${(Math.round(beat * 1000) / 1000).toString()}`, colour: '#fff', bold: true }, ...this.issueLines(atMark.slice(0, 8))]);
+      this.tipBox(ctx, hover, [{ text: `Beat ${(Math.round(beat * 1000) / 1000).toString()}`, colour: '#fff', bold: true }, ...this.issueLines(atMark.slice(0, 8))]);
       return;
     }
     const found = this.hit(hover.x, hover.y);
@@ -516,21 +516,21 @@ export class NotesLanes {
     const editor = this.editor;
     const item = found.item;
     const seconds = editor.beatToSeconds(item.b);
-    const time = `${String(Math.floor(seconds / 60))}:${(seconds % 60).toFixed(2).padStart(5, '0')} · доля ${item.b.toFixed(3)}`;
+    const time = `${String(Math.floor(seconds / 60))}:${(seconds % 60).toFixed(2).padStart(5, '0')} · beat ${item.b.toFixed(3)}`;
     let title: string;
-    let where = `колонка ${String(item.x + 1)}, ряд ${ROW_NAMES[Math.round((item as MapNote).y)] ?? String((item as MapNote).y)}`;
+    let where = `column ${String(item.x + 1)}, row ${ROW_NAMES[Math.round((item as MapNote).y)] ?? String((item as MapNote).y)}`;
     if (found.kind === 'notes') {
       const note = item as MapNote;
-      title = `${note.c === 0 ? 'Красная' : 'Синяя'} нота ${DIR_NAMES[note.d] ?? ''}`;
-    } else if (found.kind === 'bombs') title = 'Бомба';
+      title = `${note.c === 0 ? 'Red' : 'Blue'} note ${DIR_NAMES[note.d] ?? ''}`;
+    } else if (found.kind === 'bombs') title = 'Bomb';
     else if (found.kind === 'walls') {
       const wall = item as MapWall;
       title = WALL_NAMES[wallKindOf(wall)];
-      where = `колонки ${String(wall.x + 1)}–${String(wall.x + wall.w)}, длина ${wall.d.toFixed(2)} доли`;
+      where = `columns ${String(wall.x + 1)}–${String(wall.x + wall.w)}, ${wall.d.toFixed(2)} beats long`;
     } else {
       const span = objectSpan(found.kind, item);
-      title = found.kind === 'arcs' ? 'Дуга' : `Цепь (${String((item as MapChain).sc)} звеньев)`;
-      where = `${where} → доля ${span[1].toFixed(3)}`;
+      title = found.kind === 'arcs' ? 'Arc' : `Chain (${String((item as MapChain).sc)} links)`;
+      where = `${where} → beat ${span[1].toFixed(3)}`;
     }
     const issues = editor.activeIssues().filter((issue) => issue.level !== 'info' && issue.ids.includes(item.id));
     this.tipBox(ctx, hover, [{ text: title, colour: '#fff', bold: true }, { text: time, colour: '#9aa0ad' }, { text: where, colour: '#9aa0ad' }, ...this.issueLines(issues.slice(0, 6))], found.kind === 'walls' ? Math.max(item.b, Math.min(item.b + (item as MapWall).d, this.host.xToBeat(hover.x))) : item.b);

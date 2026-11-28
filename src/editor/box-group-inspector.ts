@@ -10,59 +10,59 @@ import { tr } from './i18n';
  */
 
 /** The game's index filter kinds. */
-const FILTER_NAMES: Record<number, string> = { 1: 'секции', 2: 'шаг и смещение', 3: 'куски' };
+const FILTER_NAMES: Record<number, string> = { 1: 'sections', 2: 'step and offset', 3: 'chunks' };
 /** The distribution's shapes: what a box's spread means (1: a wave over the elements, 2: each from the start). */
-const SPREAD_NAMES: Record<number, string> = { 1: 'волной', 2: 'с начала каждого' };
+const SPREAD_NAMES: Record<number, string> = { 1: 'as a wave', 2: 'from the start of each' };
 /** The common easings of the game's events (the rest stay numbers). */
-const EASING_NAMES: Record<number, string> = { 0: 'сразу', 1: 'разгоном', 2: 'торможением', 3: 'разгоном и торможением' };
+const EASING_NAMES: Record<number, string> = { 0: 'instantly', 1: 'easing in', 2: 'easing out', 3: 'easing in and out' };
 const AXIS_LETTERS = ['X', 'Y', 'Z'];
 const MAX_EVENTS_SHOWN = 8;
 
-const easingName = (easing: number) => EASING_NAMES[easing] ?? `${tr('сглаживание')} ${String(easing)}`;
+const easingName = (easing: number) => EASING_NAMES[easing] ?? `${tr('easing')} ${String(easing)}`;
 
-/** A box's filter in words ("секции: каждая 2-я с 1-й, в обратном порядке…"). */
+/** A box's filter in words ("sections: каждая 2-я с 1-й, in reverse order…"). */
 function filterText(box: { indexFilter: { type: number; param0: number; param1: number; reverse: number; chunks: number; random: number; seed: number; limit: number } }): string {
   const filter = box.indexFilter;
   const parts: string[] = [];
-  const name = FILTER_NAMES[filter.type] ?? `тип ${String(filter.type)}`;
-  if (filter.type === 2) parts.push(`${name}: шаг ${String(filter.param0)} со смещения ${String(filter.param1)}`);
+  const name = FILTER_NAMES[filter.type] ?? `type ${String(filter.type)}`;
+  if (filter.type === 2) parts.push(`${name}: step ${String(filter.param0)}, offset by ${String(filter.param1)}`);
   else parts.push(`${name}: ${String(filter.param0)} / ${String(filter.param1)}`);
-  if (filter.reverse === 1) parts.push('в обратном порядке');
-  if (filter.chunks > 0) parts.push(`кусков: ${String(filter.chunks)}`);
-  if (filter.random !== 0) parts.push(`случайный порядок (зерно ${String(filter.seed)})`);
-  if (filter.limit > 0) parts.push(`не больше ${String(Math.round(filter.limit * 100))}% элементов`);
+  if (filter.reverse === 1) parts.push('in reverse order');
+  if (filter.chunks > 0) parts.push(`${String(filter.chunks)} chunks`);
+  if (filter.random !== 0) parts.push(`random order (seed ${String(filter.seed)})`);
+  if (filter.limit > 0) parts.push(`at most ${String(Math.round(filter.limit * 100))}% of items`);
   return parts.join(', ');
 }
 
-/** A box's two spreads ("по времени: волной 4 доли, по значению: с начала каждого"). */
+/** A box's two spreads ("in time: as a wave 4 beats, in value: from the start of each"). */
 function spreadsText(box: { beatDistribution: number; beatDistributionType: number; distribution: number; distributionType: number }): string {
-  const time = box.beatDistributionType === 0 ? 'все сразу' : `${SPREAD_NAMES[box.beatDistributionType] ?? String(box.beatDistributionType)} на ${String(box.beatDistribution)} доли`;
-  const value = box.distributionType === 0 ? `значение ${String(box.distribution)}` : `${SPREAD_NAMES[box.distributionType] ?? String(box.distributionType)} от ${String(box.distribution)}`;
-  return `${tr('по времени')}: ${time}, ${tr('по значению')}: ${value}`;
+  const time = box.beatDistributionType === 0 ? 'all at once' : `${SPREAD_NAMES[box.beatDistributionType] ?? String(box.beatDistributionType)} over ${String(box.beatDistribution)} beats`;
+  const value = box.distributionType === 0 ? `value ${String(box.distribution)}` : `${SPREAD_NAMES[box.beatDistributionType] ?? String(box.beatDistributionType)} from ${String(box.distribution)}`;
+  return `${tr('in time')}: ${time}, ${tr('in value')}: ${value}`;
 }
 
 /** One event of a box in words, by the block's kind. */
 function eventText(block: BoxGroupBlock, event: AnyEvent): string {
   const at = `+${String(Math.round(event.relativeJsonTime * 100) / 100)}`;
-  const previous = 'usePrevious' in event && event.usePrevious === 1 ? tr('как предыдущее') : null;
+  const previous = 'usePrevious' in event && event.usePrevious === 1 ? tr('as the last one') : null;
   if (block.kind === 'color') {
     const color = event as { color: number; brightness: number; easing: number; frequency: number };
-    const lamp = color.color === 0 ? tr('левый') : color.color === 1 ? tr('правый') : String(color.color);
-    const strobe = color.frequency > 0 ? `, ${tr('строб')} ${String(color.frequency)}` : '';
+    const lamp = color.color === 0 ? tr('left') : color.color === 1 ? tr('right') : String(color.color);
+    const strobe = color.frequency > 0 ? `, ${tr('strobe')} ${String(color.frequency)}` : '';
     return `${at} · ${lamp}, ${String(color.brightness)} ${easingName(color.easing)}${strobe}`;
   }
   if (block.kind === 'rotation') {
     const turn = event as { rotation: number; direction: number; loop: number; easing: number };
-    const way = turn.direction === 1 ? tr('по часовой') : turn.direction === 2 ? tr('против часовой') : tr('как выходит');
-    const turns = turn.loop > 0 ? `, ${String(turn.loop)} ${tr('оборотов')}` : '';
+    const way = turn.direction === 1 ? tr('clockwise') : turn.direction === 2 ? tr('counterclockwise') : tr('as it comes');
+    const turns = turn.loop > 0 ? `, ${String(turn.loop)} ${tr('turns')}` : '';
     return `${at} · ${String(turn.rotation)}° ${way}${turns}, ${easingName(turn.easing)}`;
   }
   if (block.kind === 'translation') {
     const move = event as { translation: number; easing: number };
-    return `${at} · сдвиг ${String(move.translation)}, ${easingName(move.easing)}`;
+    return `${at} · shifted by ${String(move.translation)}, ${easingName(move.easing)}`;
   }
   const effect = event as { value: number; easing: number };
-  return `${at} · значение ${String(effect.value)}, ${easingName(effect.easing)}`;
+  return `${at} · value ${String(effect.value)}, ${easingName(effect.easing)}`;
 }
 
 /** The panel itself: its heading, the block's numbers, and a part per box. `count`: the group's
@@ -76,11 +76,11 @@ export function renderBoxBlockPanel(root: HTMLElement, block: BoxGroupBlock, gro
   const facts = document.createElement('div');
   facts.className = 'ins-note';
   facts.textContent = [
-    `${tr('Доля')} ${String(Math.round(block.beat * 100) / 100)}`,
-    `${tr('длина')} ${String(Math.round(block.length * 100) / 100)}`,
-    tr('боксов {0}', String(block.boxes.length)),
-    tr('событий {0}', String(block.events)),
-    count > 0 ? tr('элементов {0}', String(count)) : null,
+    `${tr('Beat')} ${String(Math.round(block.beat * 100) / 100)}`,
+    `${tr('length')} ${String(Math.round(block.length * 100) / 100)}`,
+    tr('{0} boxes', String(block.boxes.length)),
+    tr('{0} events', String(block.events)),
+    count > 0 ? tr('{0} elements', String(count)) : null,
   ]
     .filter((part) => part !== null)
     .join(' · ');
@@ -88,18 +88,18 @@ export function renderBoxBlockPanel(root: HTMLElement, block: BoxGroupBlock, gro
 
   const note = document.createElement('div');
   note.className = 'ins-note';
-  note.textContent = tr('Блок карты — только просмотр: правка блоков карты будет на следующем этапе.');
+  note.textContent = tr('The map\'s own block — read over only: editing the map\'s blocks is the next stage.');
   root.append(note);
 
   block.boxes.forEach((box, index) => {
     const head = document.createElement('div');
     head.className = 'gls-heading';
-    head.textContent = block.boxes.length > 1 ? tr('Бокс {0}', String(index + 1)) : tr('Бокс');
+    head.textContent = block.boxes.length > 1 ? tr('Box {0}', String(index + 1)) : tr('Box');
     root.append(head);
 
     const lines = document.createElement('div');
     lines.className = 'ins-note';
-    const rows = [`${tr('Фильтр')}: ${filterText(box)}`, `${tr('Разброс')}: ${spreadsText(box)}`];
+    const rows = [`${tr('Filter')}: ${filterText(box)}`, `${tr('Spreads')}: ${spreadsText(box)}`];
     for (const line of rows) {
       const row = document.createElement('div');
       row.textContent = line;
@@ -117,7 +117,7 @@ export function renderBoxBlockPanel(root: HTMLElement, block: BoxGroupBlock, gro
       }
       if (box.events.length > MAX_EVENTS_SHOWN) {
         const more = document.createElement('div');
-        more.textContent = tr('+ ещё {0} событий', String(box.events.length - MAX_EVENTS_SHOWN));
+        more.textContent = tr('+ {0} more events', String(box.events.length - MAX_EVENTS_SHOWN));
         list.append(more);
       }
       root.append(list);
@@ -127,7 +127,7 @@ export function renderBoxBlockPanel(root: HTMLElement, block: BoxGroupBlock, gro
   if (block.customData !== undefined) {
     const custom = document.createElement('div');
     custom.className = 'ins-note';
-    custom.textContent = tr('У блока есть custom data — при сохранении останется как было.');
+    custom.textContent = tr('The block has custom data — it goes back as it was when saved.');
     root.append(custom);
   }
 }

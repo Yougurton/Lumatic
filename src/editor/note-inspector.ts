@@ -14,7 +14,7 @@ import { WALL_NAMES, type WallKind, WALL_SHAPES, wallKindOf, type MapArc, type M
  * objects — one of them edited by hand, many mirrored, recoloured or deleted at once.
  */
 
-const ROWS = ['Низ', 'Середина', 'Верх'];
+const ROWS = ['Bottom', 'Middle', 'Top'];
 const DIRS: [number, string][] = [
   [0, '↑'],
   [1, '↓'],
@@ -24,7 +24,7 @@ const DIRS: [number, string][] = [
   [5, '↗'],
   [6, '↙'],
   [7, '↘'],
-  [8, '• точка'],
+  [8, '• dot'],
 ];
 
 export { jumpOf } from './jump';
@@ -72,7 +72,7 @@ export class NoteInspector {
     const root = this.root;
     root.replaceChildren();
     if (editor.project === null) {
-      root.append(Object.assign(document.createElement('div'), { className: 'nm-dim', textContent: 'Откройте карту' }));
+      root.append(Object.assign(document.createElement('div'), { className: 'nm-dim', textContent: 'Open a map' }));
       return;
     }
     const live = issues.filter((issue) => !editor.isIgnored(issue));
@@ -93,14 +93,14 @@ export class NoteInspector {
     const count = document.createElement('span');
     count.className = 'ni-badge';
     if (editor.noteSelection.size > 0) count.append(Object.assign(document.createElement('b'), { className: 'n', textContent: String(editor.noteSelection.size) }));
-    tab('picked', 'Выделено', count);
+    tab('picked', 'Selected', count);
     const badge = document.createElement('span');
     badge.className = 'ni-badge';
     if (errors > 0) badge.append(Object.assign(document.createElement('b'), { className: 'bad', textContent: String(errors) }));
     if (warnings > 0) badge.append(Object.assign(document.createElement('b'), { className: 'warn', textContent: String(warnings) }));
     if (errors + warnings === 0) badge.append(Object.assign(document.createElement('b'), { className: 'ok', textContent: '✓' }));
-    tab('issues', 'Ошибки', badge);
-    tab('stats', 'Статистика');
+    tab('issues', 'Issues', badge);
+    tab('stats', 'Stats');
     root.append(tabs);
     if (this.view === 'issues') root.append(this.checks());
     else if (this.view === 'stats') root.append(this.stats());
@@ -138,18 +138,18 @@ export class NoteInspector {
       item.append(Object.assign(document.createElement('span'), { textContent: label }), Object.assign(document.createElement('b'), { textContent: value }));
       stats.append(item);
     };
-    stat('Ноты', `${String(objects.notes.length)} (${String(red)} кр. / ${String(blue)} син.)`);
-    stat('Бомбы', String(objects.bombs.length));
-    stat('Стены', String(objects.walls.length));
-    stat('Дуги / цепи', `${String(objects.arcs.length)} / ${String(objects.chains.length)}`);
-    stat('Нот в секунду', this.nps().toFixed(2), 'От первой ноты до последней');
+    stat('Notes', `${String(objects.notes.length)} (${String(red)} red / ${String(blue)} blue)`);
+    stat('Bombs', String(objects.bombs.length));
+    stat('Walls', String(objects.walls.length));
+    stat('Arcs / chains', `${String(objects.arcs.length)} / ${String(objects.chains.length)}`);
+    stat('Notes per second', this.nps().toFixed(2), 'From the first note to the last');
     const info = editor.row?.infoDifficulty;
     if (info !== undefined) {
       const njs = info.noteJumpSpeed > 0 ? info.noteJumpSpeed : 16;
       const jump = jumpOf(editor.songBpm, njs, info.noteStartBeatOffset);
-      stat('Скорость нот (NJS)', `${String(njs)}, смещение ${String(info.noteStartBeatOffset)}`, 'Меняется в свойствах карты');
-      stat('Подлёт', `${jump.half.toFixed(2)} доли · ${jump.distance.toFixed(1)} м`, 'Половина времени подлёта (доли) и дальность появления нот (метры)');
-      stat('Время реакции', `${String(Math.round(jump.reaction))} мс`, 'Сколько нота видна до удара');
+      stat('Note jump speed (NJS)', `${String(njs)}, offset ${String(info.noteStartBeatOffset)}`, 'Changed in the map\'s properties');
+      stat('Approach', `${jump.half.toFixed(2)} beats · ${jump.distance.toFixed(1)} m`, 'Half jump duration (beats) and jump distance (metres)');
+      stat('Reaction time', `${String(Math.round(jump.reaction))} ms`, 'How long a note is seen before the hit');
       for (const warning of this.jumpIssues()) stats.append(Object.assign(document.createElement('div'), { className: `jump-${warning.level}`, textContent: `⚠ ${warning.text}` }));
     }
     return stats;
@@ -162,10 +162,10 @@ export class NoteInspector {
     const section = document.createElement('div');
     section.className = 'ins-section';
     if (picked.length === 0) {
-      section.append(Object.assign(document.createElement('div'), { className: 'nm-dim', textContent: 'Ничего не выделено. Клик по ноте на таймлайне или в сетке — выделить; Shift — добавить; протянуть по пустому месту — рамка.' }));
+      section.append(Object.assign(document.createElement('div'), { className: 'nm-dim', textContent: 'Nothing selected. Click a note on the timeline or the grid to select it; Shift adds; drag over an empty place for a box.' }));
       return section;
     }
-    section.append(Object.assign(document.createElement('h3'), { textContent: picked.length === 1 ? 'Выделенный объект' : `Выделено: ${String(picked.length)}` }));
+    section.append(Object.assign(document.createElement('h3'), { textContent: picked.length === 1 ? 'Selected object' : `Selected: ${String(picked.length)}` }));
     const buttons = document.createElement('div');
     buttons.className = 'ni-buttons';
     const button = (label: string, title: string, run: () => void) => {
@@ -173,19 +173,19 @@ export class NoteInspector {
       item.addEventListener('click', run);
       buttons.append(item);
     };
-    button('⇋ Зеркало', 'Отразить слева направо: колонки, стрелки, цвета (M)', () => mirrorObjects(editor));
-    button('◐ Цвет', 'Поменять цвет нот (средняя кнопка мыши по ноте)', () =>
+    button('⇋ Mirror', 'Mirror left to right: columns, arrows, colours (M)', () => mirrorObjects(editor));
+    button('◐ Colour', 'Swap the notes\' colour (middle click on a note)', () =>
       editor.updateObjects(editor.noteSelection, (kind, item) => {
         if ('c' in item) item.c = 1 - item.c;
         void kind;
       }),
     );
-    button('🗑 Удалить', 'Удалить выделенное (Delete)', () => editor.deleteNoteSelection());
+    button('🗑 Delete', 'Delete the selection (Delete)', () => editor.deleteNoteSelection());
     if (picked.length === 2 && picked.every(({ kind }) => kind === 'notes')) {
-      button('〜 Дуга', 'Дуга от первой ноты ко второй: подсказывает плавный замах между ними (V)', () => editor.makeArc());
-      button('⛓ Цепь', 'Цепь: голова — первая нота, звенья тянутся до места второй (C)', () => editor.makeChain());
+      button('〜 Arc', 'Arc from the first note to the second: guides a smooth swing between them (V)', () => editor.makeArc());
+      button('⛓ Chain', 'Chain: the first note is its head, its links reach to the second\'s place (C)', () => editor.makeChain());
     } else if (picked.length === 1 && picked[0]!.kind === 'notes') {
-      button('⛓ Цепь', 'Цепь из этой ноты: хвост — на две клетки по её стрелке; голову и хвост потом можно тянуть мышью (C)', () => editor.makeChain());
+      button('⛓ Chain', 'A chain from this note: the tail two cells along its arrow; drag the head and tail with the mouse afterwards (C)', () => editor.makeChain());
     }
     section.append(buttons);
     if (picked.length === 1) {
@@ -208,35 +208,35 @@ export class NoteInspector {
         input.addEventListener('change', () => editor.updateObjects([item.id], () => set(Number(input.value))));
         return input;
       };
-      field('Доля', number(item.b, beats, (value) => (item.b = Math.max(0, value)), { beats: true, key: 'b', max: Math.max(item.b + 64, editor.endBeat) }));
+      field('Beat', number(item.b, beats, (value) => (item.b = Math.max(0, value)), { beats: true, key: 'b', max: Math.max(item.b + 64, editor.endBeat) }));
       if (kind === 'arcs') {
         const arc = item as MapArc;
-        field('Конец (доля)', number(arc.tb, beats, (value) => (arc.tb = Math.max(arc.b, value)), { beats: true, key: 'tb', max: Math.max(arc.tb + 64, editor.endBeat) }));
-        field('Сила у головы', number(arc.mu, 0.1, (value) => (arc.mu = value), { min: -3, max: 3, key: 'mu' }));
-        field('Сила у хвоста', number(arc.tmu, 0.1, (value) => (arc.tmu = value), { min: -3, max: 3, key: 'tmu' }));
-        field('Середина', select([[0, 'Прямо'], [1, 'По часовой'], [2, 'Против часовой']], arc.m, (value) => (arc.m = value)));
-        field('Направление хвоста', select(DIRS, arc.tc, (value) => (arc.tc = value)));
+        field('End (beat)', number(arc.tb, beats, (value) => (arc.tb = Math.max(arc.b, value)), { beats: true, key: 'tb', max: Math.max(arc.tb + 64, editor.endBeat) }));
+        field('Head strength', number(arc.mu, 0.1, (value) => (arc.mu = value), { min: -3, max: 3, key: 'mu' }));
+        field('Tail strength', number(arc.tmu, 0.1, (value) => (arc.tmu = value), { min: -3, max: 3, key: 'tmu' }));
+        field('Middle', select([[0, 'Straight'], [1, 'Clockwise'], [2, 'Counterclockwise']], arc.m, (value) => (arc.m = value)));
+        field('Tail direction', select(DIRS, arc.tc, (value) => (arc.tc = value)));
       } else if (kind === 'chains') {
         const chain = item as MapChain;
-        field('Конец (доля)', number(chain.tb, beats, (value) => (chain.tb = Math.max(chain.b, value)), { beats: true, key: 'tb', max: Math.max(chain.tb + 64, editor.endBeat) }));
-        field('Звеньев', number(chain.sc, 1, (value) => (chain.sc = Math.max(2, Math.min(32, Math.round(value)))), { min: 2, max: 32, key: 'sc' }));
-        field('Сжатие', number(chain.s, 0.05, (value) => (chain.s = Math.max(0.05, Math.min(1, value))), { min: 0.05, max: 1, key: 's' }));
-        field('Направление', select(DIRS.slice(0, 8), chain.d, (value) => (chain.d = value)));
+        field('End (beat)', number(chain.tb, beats, (value) => (chain.tb = Math.max(chain.b, value)), { beats: true, key: 'tb', max: Math.max(chain.tb + 64, editor.endBeat) }));
+        field('Links', number(chain.sc, 1, (value) => (chain.sc = Math.max(2, Math.min(32, Math.round(value)))), { min: 2, max: 32, key: 'sc' }));
+        field('Squish', number(chain.s, 0.05, (value) => (chain.s = Math.max(0.05, Math.min(1, value))), { min: 0.05, max: 1, key: 's' }));
+        field('Direction', select(DIRS.slice(0, 8), chain.d, (value) => (chain.d = value)));
       } else if (kind === 'walls') {
         const wall = item as MapWall;
-        field('Длина (доли)', number(wall.d, beats, (value) => (wall.d = Math.max(0, value)), { beats: true, key: 'd', max: Math.max(wall.d + 64, 64) }));
-        field('Колонка', select([0, 1, 2, 3].map((x) => [x, String(x + 1)]), wall.x, (value) => (wall.x = Math.min(value, 4 - wall.w))));
-        field('Ширина', select([1, 2, 3, 4].map((w) => [w, String(w)]), wall.w, (value) => (wall.w = Math.min(value, 4 - wall.x))));
+        field('Length (beats)', number(wall.d, beats, (value) => (wall.d = Math.max(0, value)), { beats: true, key: 'd', max: Math.max(wall.d + 64, 64) }));
+        field('Column', select([0, 1, 2, 3].map((x) => [x, String(x + 1)]), wall.x, (value) => (wall.x = Math.min(value, 4 - wall.w))));
+        field('Width', select([1, 2, 3, 4].map((w) => [w, String(w)]), wall.w, (value) => (wall.w = Math.min(value, 4 - wall.x))));
         const kinds: WallKind[] = wallKindOf(wall) === 'deep' ? ['full', 'deep', 'crouch'] : ['full', 'crouch'];
-        field('Вид', select(kinds.map((kind, index) => [index, WALL_NAMES[kind]]), kinds.indexOf(wallKindOf(wall)), (value) => Object.assign(wall, WALL_SHAPES[kinds[value]!])));
+        field('View', select(kinds.map((kind, index) => [index, WALL_NAMES[kind]]), kinds.indexOf(wallKindOf(wall)), (value) => Object.assign(wall, WALL_SHAPES[kinds[value]!])));
       } else {
-        field('Колонка', select([0, 1, 2, 3].map((x) => [x, String(x + 1)]), item.x, (value) => (item.x = value)));
-        field('Ряд', select([0, 1, 2].map((y) => [y, ROWS[y]!]), (item as MapNote).y, (value) => ((item as MapNote).y = value)));
+        field('Column', select([0, 1, 2, 3].map((x) => [x, String(x + 1)]), item.x, (value) => (item.x = value)));
+        field('Row', select([0, 1, 2].map((y) => [y, ROWS[y]!]), (item as MapNote).y, (value) => ((item as MapNote).y = value)));
         if (kind === 'notes') {
           const note = item as MapNote;
-          field('Цвет', select([[0, 'Красная (левая)'], [1, 'Синяя (правая)']], note.c, (value) => (note.c = value)));
-          field('Направление', select(DIRS, note.d, (value) => (note.d = value)));
-          field('Поворот стрелки, °', number(note.a, 15, (value) => (note.a = value), { min: -360, max: 360, key: 'a' }));
+          field('Color', select([[0, 'Red (left)'], [1, 'Blue (right)']], note.c, (value) => (note.c = value)));
+          field('Direction', select(DIRS, note.d, (value) => (note.d = value)));
+          field('Arrow angle, °', number(note.a, 15, (value) => (note.a = value), { min: -360, max: 360, key: 'a' }));
         }
       }
       section.append(form);
@@ -248,7 +248,7 @@ export class NoteInspector {
       if (walls.length === 1) {
         const run = editor.strobeAround(walls[0]!.id);
         if (run.length > 1) {
-          const whole = Object.assign(document.createElement('button'), { type: 'button', className: 'ni-strobe-pick', textContent: `⚡ Выделить весь строб (${String(run.length)})`, title: 'Эта стена — часть строба: выделить его целиком, чтобы поменять' });
+          const whole = Object.assign(document.createElement('button'), { type: 'button', className: 'ni-strobe-pick', textContent: `⚡ Select the whole strobe (${String(run.length)})`, title: 'This wall is part of a strobe: select all of it to change it' });
           whole.addEventListener('click', () => editor.selectNotes(run.map((wall) => wall.id)));
           section.append(whole);
         }
@@ -263,7 +263,7 @@ export class NoteInspector {
     const editor = this.editor;
     const box = document.createElement('div');
     box.className = 'ni-strobe';
-    box.append(Object.assign(document.createElement('h3'), { textContent: walls.length === 1 ? 'Строб из стены' : `Строб из стен (${String(walls.length)})` }));
+    box.append(Object.assign(document.createElement('h3'), { textContent: walls.length === 1 ? 'Strobe from the wall' : `Strobe from ${String(walls.length)} walls` }));
     const form = document.createElement('div');
     form.className = 'ni-form';
     const line = (label: string, input: HTMLElement) => {
@@ -275,10 +275,10 @@ export class NoteInspector {
     const until = Object.assign(document.createElement('input'), { type: 'number', step: 'any', value: String(Math.round((start + 4) * 1000) / 1000) });
     const step = strobeStepSelect(editor.wallStrobe.step);
     const fill = Object.assign(document.createElement('input'), { type: 'number', min: '5', max: '100', step: '5', value: String(Math.round(editor.wallStrobe.fill * 100)) });
-    line('До доли', until);
-    line('Шаг', step);
-    line('Длина стены, % шага', fill);
-    const go = Object.assign(document.createElement('button'), { type: 'button', textContent: '⚡ Сделать строб', title: 'Каждая выделенная стена повторится с этим шагом до указанной доли' });
+    line('Up to beat', until);
+    line('Step', step);
+    line('Wall length, % of the step', fill);
+    const go = Object.assign(document.createElement('button'), { type: 'button', textContent: '⚡ Make a strobe', title: 'Each selected wall repeats with this step up to the given beat' });
     go.addEventListener('click', () => {
       const end = Number(until.value.replace(',', '.'));
       const every = Number(step.value);
@@ -296,7 +296,7 @@ export class NoteInspector {
     const editor = this.editor;
     const box = document.createElement('div');
     box.className = 'ni-strobe';
-    box.append(Object.assign(document.createElement('h3'), { textContent: `Строб: ${String(strobe.walls.length)} стен` }));
+    box.append(Object.assign(document.createElement('h3'), { textContent: `Strobe: ${String(strobe.walls.length)} walls` }));
     const form = document.createElement('div');
     form.className = 'ni-form';
     const line = (label: string, input: HTMLElement) => {
@@ -322,13 +322,13 @@ export class NoteInspector {
     const width = document.createElement('select');
     for (let w = 1; w <= 4; w++) width.append(Object.assign(document.createElement('option'), { value: String(w), textContent: String(w) }));
     width.value = String(strobe.shape.w);
-    line('Начало (доля)', from);
-    line('Конец (доля)', to);
-    line('Шаг', step);
-    line('Длина стены, % шага', fill);
-    line('Вид', kind);
-    line('Колонка', column);
-    line('Ширина', width);
+    line('Start (beat)', from);
+    line('End (beat)', to);
+    line('Step', step);
+    line('Wall length, % of the step', fill);
+    line('View', kind);
+    line('Column', column);
+    line('Width', width);
     const apply = () => {
       const start = Number(from.value.replace(',', '.'));
       const end = Number(to.value.replace(',', '.'));
@@ -341,7 +341,7 @@ export class NoteInspector {
       editor.restrobe({ from: Math.max(0, start), to: end, step: every, fill: Math.min(1, part), shape: { x, w, y: shape.y, h: shape.h } });
     };
     for (const input of [from, to, step, fill, kind, column, width]) input.addEventListener('change', apply);
-    box.append(form, Object.assign(document.createElement('div'), { className: 'nm-dim', textContent: 'Поменяйте любое поле — строб перестроится. Ctrl+Z отменит.' }));
+    box.append(form, Object.assign(document.createElement('div'), { className: 'nm-dim', textContent: 'Change any field — the strobe is rebuilt. Ctrl+Z undoes it.' }));
     return box;
   }
 
@@ -357,16 +357,16 @@ export class NoteInspector {
     const errors = issues.filter((issue) => issue.level === 'error').length;
     const warnings = issues.filter((issue) => issue.level === 'warn').length + jump.length;
     const head = document.createElement('h3');
-    head.textContent = 'Проверка карты';
+    head.textContent = 'Map check';
     const summary = document.createElement('span');
     summary.className = 'ni-check-sum';
-    summary.textContent = errors + warnings === 0 ? '✓ всё в порядке' : `${String(errors)} ош. · ${String(warnings)} пред.`;
+    summary.textContent = errors + warnings === 0 ? '✓ all fine' : `${String(errors)} errors · ${String(warnings)} warnings`;
     summary.classList.toggle('bad', errors > 0);
     summary.classList.toggle('ok', errors + warnings === 0);
     head.append(' ', summary);
     box.append(head);
     for (const warning of jump) box.append(Object.assign(document.createElement('div'), { className: `jump-${warning.level}`, textContent: `⚠ ${warning.text}` }));
-    if (issues.length === 0) box.append(Object.assign(document.createElement('div'), { className: 'nm-dim', textContent: 'Правила BSMG, BeatLeader и ScoreSaber. Отключить отдельные — в настройках, «Проверка карты». ПКМ по строке — игнорировать.' }));
+    if (issues.length === 0) box.append(Object.assign(document.createElement('div'), { className: 'nm-dim', textContent: 'Rules from BSMG, BeatLeader and ScoreSaber. Switch single ones off in Settings, "Map check". Right-click a line to ignore it.' }));
     const names = new Map(CHECK_RULES.map((rule) => [rule.id, rule]));
     const item = (issue: MapIssue) => {
       const line = document.createElement('button');
@@ -374,7 +374,7 @@ export class NoteInspector {
       line.className = `ni-check ni-check-${issue.level}`;
       const rule = names.get(issue.rule);
       // (each part in the language picked: the rule's text has colons of its own)
-      line.title = `${rule === undefined ? '' : `${rule.name} (${rule.source}): ${translate(rule.about)}\n`}${translate(editor.isIgnored(issue) ? 'ПКМ — не игнорировать' : 'ПКМ — игнорировать')}`;
+      line.title = `${rule === undefined ? '' : `${rule.name} (${rule.source}): ${translate(rule.about)}\n`}${translate(editor.isIgnored(issue) ? 'Right click: stop ignoring' : 'Right click: ignore')}`;
       const where = Object.assign(document.createElement('b'), { textContent: (Math.round(issue.beat * 100) / 100).toString() });
       line.append(Object.assign(document.createElement('span'), { className: 'ni-check-icon', textContent: issue.level === 'error' ? '⛔' : issue.level === 'warn' ? '⚠' : 'ℹ' }), where, Object.assign(document.createElement('span'), { textContent: issue.text }));
       line.addEventListener('click', () => {
@@ -389,8 +389,8 @@ export class NoteInspector {
         event.preventDefault();
         const off = editor.isIgnored(issue);
         showMenu(event.clientX, event.clientY, [
-          { label: off ? 'Не игнорировать' : 'Игнорировать', action: () => editor.ignoreIssue(issue, !off) },
-          ...(rule === undefined ? [] : [{ label: `Отключить правило «${rule.name}»`, action: () => setSettings({ disabledChecks: [...new Set([...settings().disabledChecks, rule.id])] }) }]),
+          { label: off ? 'Stop ignoring' : 'Ignore', action: () => editor.ignoreIssue(issue, !off) },
+          ...(rule === undefined ? [] : [{ label: `Turn off the rule "${rule.name}"`, action: () => setSettings({ disabledChecks: [...new Set([...settings().disabledChecks, rule.id])] }) }]),
         ]);
       });
       return line;
@@ -400,7 +400,7 @@ export class NoteInspector {
     const shown = 60;
     list.append(...issues.slice(0, shown).map(item));
     if (issues.length > shown) {
-      const more = Object.assign(document.createElement('button'), { type: 'button', className: 'ni-check-more', textContent: `Показать все (${String(issues.length)})` });
+      const more = Object.assign(document.createElement('button'), { type: 'button', className: 'ni-check-more', textContent: `Show all (${String(issues.length)})` });
       more.addEventListener('click', () => {
         more.remove();
         list.append(...issues.slice(shown).map(item));
@@ -414,7 +414,7 @@ export class NoteInspector {
       fold.className = 'ni-ignored';
       fold.open = this.ignoredOpen;
       fold.addEventListener('toggle', () => (this.ignoredOpen = fold.open));
-      fold.append(Object.assign(document.createElement('summary'), { textContent: `Игнорируемые (${String(ignored.length)})` }));
+    fold.append(Object.assign(document.createElement('summary'), { textContent: `Ignored (${String(ignored.length)})` }));
       const rest = document.createElement('div');
       rest.className = 'ni-check-list';
       rest.append(...ignored.map(item));

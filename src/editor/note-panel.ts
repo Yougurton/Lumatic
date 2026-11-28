@@ -77,8 +77,8 @@ export class NotePanel {
     this.tools.className = 'np-tools';
     this.canvas.className = 'np-grid';
     this.label.className = 'np-label nm-dim';
-    this.canvas.title = 'Сетка 4×3 на доле курсора, как её видит игрок; предыдущая нота каждой руки — бледная.\nКлик — поставить, потянуть из клетки — стрелка в ту сторону, ПКМ — удалить, средняя кнопка — другой цвет.\nКолёсико — шаг сетки по песне. 1/2/3/4 — красная, синяя, бомба, стена; W/A/S/D/F — направление (две сразу — диагональ).';
-    root.append(this.tools, this.label, this.canvas, this.volumeRow('Громкость песни', 'volume'), this.volumeRow('Удары нот', 'noteHitVolume'), this.scaleRow(), this.behindRow());
+    this.canvas.title = 'The 4×3 grid at the cursor\'s beat, as the player sees it; each hand\'s previous note is pale.\nClick — place, drag out of a cell — an arrow that way, right-click — delete, middle button — the other colour.\nThe wheel steps the grid through the song. 1/2/3/4 — red, blue, bomb, wall; W/A/S/D/F — the direction (two at once — diagonal).';
+    root.append(this.tools, this.label, this.canvas, this.volumeRow('Song volume', 'volume'), this.volumeRow('Note hits', 'noteHitVolume'), this.scaleRow(), this.behindRow());
     this.renderTools();
     new ResizeObserver(() => this.resize()).observe(this.canvas);
     editor.onChange(() => {
@@ -173,11 +173,11 @@ export class NotePanel {
   /** The 3D track's scale (metres a beat: longer, the notes farther apart along it) and how far behind
    *  the wall the passed notes still show. */
   private scaleRow() {
-    return this.trackRow('Масштаб дорожки', 'Масштаб 3D-дорожки: насколько далеко друг от друга стоят доли (колёсико над ползунком тоже работает)', 'trackScale', 0.4, 5, 0.1, (value) => `${value.toFixed(1)} м/доля`);
+    return this.trackRow('Track scale', 'The 3D track\'s scale: how far apart the beats stand (the wheel over the slider works too)', 'trackScale', 0.4, 5, 0.1, (value) => `${value.toFixed(1)} m/beat`);
   }
 
   private behindRow() {
-    return this.trackRow('Пройденные ноты', 'Сколько долей за стеной ещё видны проигранные ноты (бледными)', 'trackBehind', 0.25, 4, 0.25, (value) => tr('{0} доли', value));
+    return this.trackRow('Passed notes', 'How many beats behind the wall the passed notes still show (faded)', 'trackBehind', 0.25, 4, 0.25, (value) => tr('{0} beats', value));
   }
 
   /** The tools and the direction pad (drawn again when the tool changes). */
@@ -197,10 +197,10 @@ export class NotePanel {
     const row = document.createElement('div');
     row.className = 'np-tools4';
     for (const item of [
-      { kind: 'red' as const, label: '◀ Левая', title: 'Левая рука — красная нота (1)', key: '1', color: colors.leftNote },
-      { kind: 'blue' as const, label: 'Правая ▶', title: 'Правая рука — синяя нота (2)', key: '2', color: colors.rightNote },
-      { kind: 'bomb' as const, label: 'Бомба', title: 'Бомба (3)', key: '3', color: [0.2, 0.21, 0.24] },
-      { kind: 'wall' as const, label: 'Стена', title: 'Стена (4)', key: '4', color: colors.obstacle },
+      { kind: 'red' as const, label: '◀ Left', title: 'Left hand — red note (1)', key: '1', color: colors.leftNote },
+      { kind: 'blue' as const, label: 'Right ▶', title: 'Right hand — blue note (2)', key: '2', color: colors.rightNote },
+      { kind: 'bomb' as const, label: 'Bomb', title: 'Bomb (3)', key: '3', color: [0.2, 0.21, 0.24] },
+      { kind: 'wall' as const, label: 'Wall', title: 'Wall (4)', key: '4', color: colors.obstacle },
     ]) {
       const button = document.createElement('button');
       button.type = 'button';
@@ -220,14 +220,14 @@ export class NotePanel {
       const button = document.createElement('button');
       button.type = 'button';
       button.textContent = item.label;
-      button.title = `Направление ${item.label} (${item.key})`;
+      button.title = `Direction ${item.label} (${item.key})`;
       button.classList.toggle('active', tool.direction === item.dir);
       button.disabled = tool.kind === 'bomb' || tool.kind === 'wall';
       const ease = comfort?.[item.dir];
       if (ease !== undefined) {
         // (green: follows the last swing well … red: awkward)
         button.style.background = `hsl(${String(Math.round(ease * 120))} 65% ${tool.direction === item.dir ? '42%' : '26%'})`;
-        button.title += ' ' + (ease >= 0.75 ? tr('— удобно после прошлой ноты') : ease >= 0.4 ? tr('— можно') : tr('— неудобно после прошлой ноты'));
+        button.title += ' ' + (ease >= 0.75 ? tr('— comfortable after the last note') : ease >= 0.4 ? tr('— fine') : tr('— awkward after the last note'));
       }
       button.addEventListener('click', () => editor.setNoteDirection(item.dir));
       pad.append(button);
@@ -237,15 +237,15 @@ export class NotePanel {
     // the free grid: a cell in quarters, things put anywhere on it and around it (Noodle Extensions)
     const free = document.createElement('button');
     free.type = 'button';
-    free.textContent = '▦ Свободная сетка';
-    free.title = 'Q — клетка 3D-сетки делится на четверти, сетка выходит за края: ноты, бомбы и стены ставятся куда угодно (Noodle Extensions — карта будет его требовать)';
+    free.textContent = '▦ Free grid';
+    free.title = 'Q: each cell of the 3D grid splits into quarters and the grid reaches past its edges; notes, bombs and walls go anywhere (Noodle Extensions; the map will require it)';
     free.classList.toggle('active', editor.precision);
     free.addEventListener('click', () => editor.togglePrecision());
     side.append(free);
     if (tool.kind === 'wall') {
       for (const [kind, label, title] of [
-        ['full', 'Полная', 'Стена во весь рост: от неё уходят в сторону (на 3D-стене — нижний ряд)'],
-        ['crouch', 'Присед', 'Стена-присед из игры (на 3D-стене — средний и верхний ряды)'],
+        ['full', 'Full', 'A full-height wall: the player steps aside (bottom row of the 3D wall)'],
+        ['crouch', 'Crouch', 'The game\'s crouch wall (on the 3D wall — the middle and top rows)'],
       ] as const) {
         const button = document.createElement('button');
         button.type = 'button';
@@ -263,12 +263,12 @@ export class NotePanel {
       strobe.className = 'np-strobe';
       const on = Object.assign(document.createElement('input'), { type: 'checkbox', checked: editor.wallStrobe.on });
       const toggle = document.createElement('label');
-      toggle.title = 'Протянутая по таймлайну стена станет рядом коротких стен с этим шагом (как строб у света)';
-      toggle.append(on, ' ⚡ Строб');
+      toggle.title = 'A wall drawn along the timeline becomes a row of short walls with this step (like the lights\' strobe)';
+      toggle.append(on, ' ⚡ Strobe');
       const step = strobeStepSelect(editor.wallStrobe.step);
-      step.title = 'Шаг строба (доли)';
+      step.title = 'Strobe step (beats)';
       const fill = Object.assign(document.createElement('input'), { type: 'number', min: '5', max: '100', step: '5', value: String(Math.round(editor.wallStrobe.fill * 100)) });
-      fill.title = 'Длина каждой стены, % шага';
+      fill.title = 'Each wall\'s length, % of the step';
       const apply = () => {
         const part = Number(fill.value) / 100;
         editor.wallStrobe = { on: on.checked, step: Number(step.value) || 0.25, fill: part > 0 ? Math.min(1, part) : editor.wallStrobe.fill };
@@ -279,9 +279,9 @@ export class NotePanel {
       fill.addEventListener('change', apply);
       strobe.append(toggle, step, fill, '%');
       side.append(strobe);
-      side.append(Object.assign(document.createElement('div'), { className: 'nm-dim', textContent: editor.wallStrobe.on ? 'Строб: протяните по дорожкам таймлайна — получится ряд коротких стен. Из выделенной стены — кнопка в панели «Выделено».' : 'На 3D-стене и в сетке: нижний ряд — полная стена, выше — присед; протянуть вбок — шире. На таймлайне концы стены тянутся.' }));
+      side.append(Object.assign(document.createElement('div'), { className: 'nm-dim', textContent: editor.wallStrobe.on ? 'Strobe: drag along the timeline\'s lanes to get a row of short walls. From a selected wall — the button in the "Selected" panel.' : 'On the 3D wall and in the grid: the bottom row makes a full wall, higher rows a crouch wall; drag sideways — wider. On the timeline the wall\'s ends stretch.' }));
     } else {
-      side.append(Object.assign(document.createElement('div'), { className: 'nm-dim', textContent: 'W/A/S/D, F — точка; две сразу — диагональ. У выделенных нот меняется тоже.' }));
+      side.append(Object.assign(document.createElement('div'), { className: 'nm-dim', textContent: 'W/A/S/D, F — a dot; two at once — a diagonal. Selected notes change too.' }));
     }
     this.tools.replaceChildren(row, Object.assign(document.createElement('div'), { className: 'np-row' }), this.generatorRow());
     this.tools.lastElementChild!.previousElementSibling!.append(pad, side);
@@ -300,23 +300,23 @@ export class NotePanel {
     const count = (value: number, color: string, set: (next: number) => void) => {
       const input = Object.assign(document.createElement('input'), { type: 'number', min: '0', max: '4', step: '1', value: String(value) });
       input.style.borderColor = color;
-      input.title = 'Сколько нот этой руки (0–4)';
+      input.title = 'How many notes for this hand (0–4)';
       input.addEventListener('change', () => set(Math.max(0, Math.min(4, Math.round(Number(input.value) || 0)))));
       return input;
     };
     const css = (rgb: readonly number[]) => `rgb(${rgb.slice(0, 3).map((v) => Math.round(Math.max(0, Math.min(1, v)) * 255)).join(',')})`;
     const make = document.createElement('button');
     make.type = 'button';
-    make.textContent = '🎲 Сгенерировать';
-    make.title = 'Ноты на доле курсора по парности и правилам: каждая рука — в другую сторону от своей прошлой ноты, на своей стороне, без перекрёстков и закрытого обзора';
+    make.textContent = '🎲 Generate';
+    make.title = 'Notes at the cursor\'s beat by parity and the rules: each hand swings the other way from its last note, on its own side, no crossovers or blocked view';
     make.addEventListener('click', () => editor.generateNotes(this.generateRed, this.generateBlue, false));
     const other = document.createElement('button');
     other.type = 'button';
-    other.textContent = '↻ Другой';
-    other.title = 'Другой подходящий паттерн на их месте';
+    other.textContent = '↻ Another';
+    other.title = 'Another fitting pattern in their place';
     other.addEventListener('click', () => editor.generateNotes(this.generateRed, this.generateBlue, true));
     box.append(
-      Object.assign(document.createElement('span'), { className: 'nm-dim', textContent: 'Генератор:' }),
+      Object.assign(document.createElement('span'), { className: 'nm-dim', textContent: 'Generator:' }),
       count(this.generateRed, css(editor.preview.colors.leftNote), (next) => (this.generateRed = next)),
       count(this.generateBlue, css(editor.preview.colors.rightNote), (next) => (this.generateBlue = next)),
       make,
@@ -374,7 +374,7 @@ export class NotePanel {
     ctx.fillStyle = '#0f1014';
     ctx.fillRect(0, 0, width, height);
     const beat = editor.snapBeat(editor.playhead());
-    this.label.textContent = `Доля ${beat.toFixed(3)} · шаг ${editor.snap > 0 ? `1/${String(Math.round(1 / editor.snap))}` : 'свободно'}`;
+    this.label.textContent = `Beat ${beat.toFixed(3)} · step ${editor.snap > 0 ? `1/${String(Math.round(1 / editor.snap))}` : 'free'}`;
     // cells
     for (let col = 0; col < 4; col++) {
       for (let row = 0; row < 3; row++) {

@@ -38,12 +38,12 @@ export async function environmentDialog(editor: Editor): Promise<void> {
       else box.classList.remove('env-docked');
     }
     box.innerHTML = `
-      <div class="ce-dialog-title">Окружение карты</div>
-      <div class="env-tabs"><button type="button" data-tab="presets">Окружения</button><button type="button" data-tab="parts">Детали и кольца</button></div>
+      <div class="ce-dialog-title">Map environment</div>
+      <div class="env-tabs"><button type="button" data-tab="presets">Environments</button><button type="button" data-tab="parts">Parts and rings</button></div>
       <div class="env-page" data-page="presets"></div>
       <div class="env-page" data-page="parts"></div>
       <div class="nm-status" data-id="status"></div>
-      <div class="ce-dialog-buttons"><button type="button" data-id="close">Закрыть</button><button type="button" class="primary" data-id="apply">Применить</button></div>`;
+      <div class="ce-dialog-buttons"><button type="button" data-id="close">Close</button><button type="button" class="primary" data-id="apply">Apply</button></div>`;
     shade.append(box);
     document.body.append(shade);
     const el = <T extends HTMLElement>(selector: string) => box.querySelector<T>(selector)!;
@@ -86,15 +86,15 @@ export async function environmentDialog(editor: Editor): Promise<void> {
     const apply = async (next: EnvironmentMods, nextEnvironment?: string) => {
       if (busy) return;
       busy = true;
-      status.textContent = 'Сохраняю карту и открываю её заново…';
+      status.textContent = 'Saving the map and opening it again…';
       try {
         applied = true;
         await editor.setEnvironmentMods(next, nextEnvironment);
-        editor.setStatus('Окружение карты изменено');
+        editor.setStatus('Map environment changed');
         finish();
       } catch (error) {
         console.error(error);
-        status.textContent = `Не получилось: ${error instanceof Error ? error.message : String(error)}`;
+        status.textContent = `Failed: ${error instanceof Error ? error.message : String(error)}`;
         applied = false;
         busy = false;
       }
@@ -104,7 +104,7 @@ export async function environmentDialog(editor: Editor): Promise<void> {
     const presets = el<HTMLElement>('[data-page="presets"]');
     const note = document.createElement('div');
     note.className = 'nm-dim env-note';
-    note.textContent = 'Окружения игры — меняют окружение карты (Info.dat). Готовые — окружение целиком из Chroma (у некоторых — и Noodle Extensions): карта будет их требовать. Окружение карты сменится на то, на котором оно построено. Номера света (light ID) — в описании у каждого.';
+    note.textContent = 'Game environments change the map\'s environment (Info.dat). Ready-made ones are a whole environment from Chroma (some also need Noodle Extensions): the map will require them. The map\'s environment changes to the one it is built on. Light numbers (light IDs) are in each one\'s description.';
     presets.append(note);
     presets.append(
       environmentGallery({
@@ -117,17 +117,17 @@ export async function environmentDialog(editor: Editor): Promise<void> {
           if (preset === undefined && choice.environment !== environment) {
             // another of the game's environments: the parts taken away and the rings changed were this one's
             const current = findPreset(mods.preset);
-            const off = current !== undefined ? ` Окружение «${current.name}» будет убрано.` : (mods.hidden ?? []).length > 0 || Object.keys(mods.rings ?? {}).length > 0 ? ' Убранные детали и настройки колец сбросятся.' : '';
-            if (window.confirm(`Сменить окружение карты на ${choice.environment}?${off} Карта будет сохранена.`)) void apply({ ...mods, preset: undefined, hidden: [], rings: {} }, choice.environment);
+            const off = current !== undefined ? ` The environment "${current.name}" will be removed.` : (mods.hidden ?? []).length > 0 || Object.keys(mods.rings ?? {}).length > 0 ? ' Removed parts and ring settings will be reset.' : '';
+            if (window.confirm(`Change the map's environment to ${choice.environment}?${off} The map will be saved.`)) void apply({ ...mods, preset: undefined, hidden: [], rings: {} }, choice.environment);
             return;
           }
           if (preset === undefined) {
             const current = findPreset(mods.preset);
-            if (window.confirm(`Убрать окружение «${current?.name ?? ''}»? Карта будет сохранена.`)) void apply({ ...mods, preset: undefined });
+            if (window.confirm(`Remove the environment "${current?.name ?? ''}"? The map will be saved.`)) void apply({ ...mods, preset: undefined });
             return;
           }
-          const change = preset.environment !== environment ? ` Окружение карты сменится на ${preset.environment}.` : '';
-          if (window.confirm(`Поставить окружение «${preset.name}» (автор — ${preset.author})?${change} Карта будет сохранена.`)) void apply({ ...mods, preset: preset.id }, preset.environment);
+          const change = preset.environment !== environment ? ` The map's environment will change to ${preset.environment}.` : '';
+          if (window.confirm(`Apply the environment "${preset.name}" (by ${preset.author})?${change} The map will be saved.`)) void apply({ ...mods, preset: preset.id }, preset.environment);
         },
       }),
     );
@@ -145,9 +145,9 @@ export async function environmentDialog(editor: Editor): Promise<void> {
       }
       return { ...mods, hidden: [...hidden], rings: cleaned };
     }
-    if (source === null) parts.append(Object.assign(document.createElement('div'), { className: 'nm-dim', textContent: 'Не удалось загрузить данные окружения.' }));
+    if (source === null) parts.append(Object.assign(document.createElement('div'), { className: 'nm-dim', textContent: 'Couldn\'t load the environment data.' }));
     else {
-      parts.append(Object.assign(document.createElement('div'), { className: 'nm-dim env-note', textContent: `${environment}: отмеченное убирается из окружения (Chroma). Работает у всех игроков с Chroma, не зависит от версии игры.` }));
+      parts.append(Object.assign(document.createElement('div'), { className: 'nm-dim env-note', textContent: `${environment}: the checked parts are removed from the environment (Chroma). It works for every player with Chroma and does not depend on the game's version.` }));
       const list = document.createElement('div');
       list.className = 'env-parts';
       for (const part of environmentParts(source)) {
@@ -160,14 +160,14 @@ export async function environmentDialog(editor: Editor): Promise<void> {
           else hidden.delete(part.name);
           tryOut();
         });
-        label.append(check, ` Убрать ${part.name}${part.count > 1 ? ` ×${String(part.count)}` : ''}${part.lights ? ' 💡' : ''}`);
-        label.title = part.lights ? 'В этой части есть свет — убрав её, вы уберёте и его' : '';
+        label.append(check, ` Remove ${part.name}${part.count > 1 ? ` ×${String(part.count)}` : ''}${part.lights ? ' 💡' : ''}`);
+        label.title = part.lights ? 'This part has lights — removing it removes them too' : '';
         list.append(label);
       }
       parts.append(list);
       const systems = ringSystemParts(source);
       if (systems.length > 0) {
-        parts.append(Object.assign(document.createElement('div'), { className: 'env-subtitle', textContent: 'Кольца' }));
+        parts.append(Object.assign(document.createElement('div'), { className: 'env-subtitle', textContent: 'Rings' }));
         for (const system of systems) {
           const look = (rings[system.ring] ??= {});
           const line = document.createElement('div');
@@ -191,9 +191,9 @@ export async function environmentDialog(editor: Editor): Promise<void> {
             return wrap;
           };
           line.append(
-            field('Размер ×', 'size', 'Во сколько раз больше сами кольца'),
-            field('Свет толще ×', 'thickness', system.lights.length > 0 ? 'Во сколько раз толще светящиеся трубки колец' : 'У этих колец нет светящихся трубок', system.lights.length > 0),
-            field('Свет длиннее ×', 'length', system.lights.length > 0 ? 'Во сколько раз длиннее светящиеся трубки колец' : 'У этих колец нет светящихся трубок', system.lights.length > 0),
+            field('Size ×', 'size', 'How many times bigger the rings themselves are'),
+            field('Thicker light ×', 'thickness', system.lights.length > 0 ? 'How many times thicker the rings\' glowing tubes are' : 'These rings have no glowing tubes', system.lights.length > 0),
+            field('Longer light ×', 'length', system.lights.length > 0 ? 'How many times longer the rings\' glowing tubes are' : 'These rings have no glowing tubes', system.lights.length > 0),
           );
           parts.append(line);
         }
@@ -202,7 +202,7 @@ export async function environmentDialog(editor: Editor): Promise<void> {
 
     el('[data-id="apply"]').addEventListener('click', () => {
       const next = currentMods();
-      if (version === '2' && !fitsV2(modsFragment(next, source))) status.textContent = 'Часть изменений не подходит для карты v2 и не будет записана.';
+      if (version === '2' && !fitsV2(modsFragment(next, source))) status.textContent = 'Some of the changes don\'t fit a v2 map and won\'t be written.';
       void apply(next);
     });
 

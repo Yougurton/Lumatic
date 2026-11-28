@@ -219,7 +219,7 @@ async function coverJpeg(picture: File | null, title: string, artist: string): P
     ctx.fillStyle = '#fff';
     ctx.textAlign = 'center';
     ctx.font = 'bold 44px system-ui, sans-serif';
-    wrapText(ctx, title || 'Без названия', size / 2, size - 120, size - 60, 48);
+    wrapText(ctx, title || 'Untitled', size / 2, size - 120, size - 60, 48);
     ctx.fillStyle = 'rgba(255,255,255,0.75)';
     ctx.font = '28px system-ui, sans-serif';
     ctx.fillText(artist, size / 2, size - 40);
@@ -247,7 +247,7 @@ function wrapText(ctx: CanvasRenderingContext2D, text: string, x: number, bottom
 
 /** File and folder names Windows accepts. */
 export function safeName(text: string) {
-  return text.replace(/[<>:"/\\|?*\u0000-\u001f]/gu, '').replace(/\s+/gu, ' ').trim().slice(0, 80) || 'Новая карта';
+  return text.replace(/[<>:"/\\|?*\u0000-\u001f]/gu, '').replace(/\s+/gu, ' ').trim().slice(0, 80) || 'New map';
 }
 
 /**
@@ -270,75 +270,75 @@ export function newMapDialog(defaultMapper: string): Promise<{ folder: MapFolder
     const box = document.createElement('form');
     box.className = 'ce-dialog nm-dialog nm-new';
     box.innerHTML = `
-      <div class="ce-dialog-title">Новая карта</div>
+      <div class="ce-dialog-title">New map</div>
       <div class="nm-scroll">
         <div class="nm-song">
-          <button type="button" class="nm-cover-big" data-id="cover-pick" title="Обложка: перетащите картинку сюда, выберите по клику, возьмите из тегов песни или нарисуйте из названия">
-            <img data-id="cover-image" alt="" hidden><span data-id="cover-hint">Перетащите<br>обложку</span>
+          <button type="button" class="nm-cover-big" data-id="cover-pick" title="Cover: drag an image here, click to choose one, use the song tags, or generate one from the title">
+            <img data-id="cover-image" alt="" hidden><span data-id="cover-hint">Drag<br>the cover</span>
           </button>
           <div class="nm-song-main">
-            <div class="nm-row"><button type="button" class="primary" data-id="pick">🎵 Выбрать песню…</button><span data-id="song" class="nm-dim">Или перетащите сюда песню и обложку · mp3, ogg, wav, flac, m4a · данные и обложка возьмутся из тегов</span></div>
+            <div class="nm-row"><button type="button" class="primary" data-id="pick">🎵 Pick a song…</button><span data-id="song" class="nm-dim">Or drag a song and cover here · mp3, ogg, wav, flac, m4a · metadata and cover are read from the tags</span></div>
             <div class="nm-grid nm-names">
-              <label>Название<input type="text" data-id="title"></label>
-              <label>Исполнитель<input type="text" data-id="artist"></label>
-              <label>Подзаголовок<input type="text" data-id="sub"></label>
-              <label>Автор карты<input type="text" data-id="mapper"></label>
+              <label>Title<input type="text" data-id="title"></label>
+              <label>Artist<input type="text" data-id="artist"></label>
+              <label>Subtitle<input type="text" data-id="sub"></label>
+              <label>Mapper<input type="text" data-id="mapper"></label>
             </div>
-            <div class="nm-dim">Обложка: <span data-id="cover">нарисую сам</span></div>
-            <div class="nm-row nm-ogg" title="Песня переводится в Ogg Vorbis: выше — лучше звук и больше файл (6 — обычно достаточно)"><span class="nm-dim">Качество песни (ogg)</span><span data-id="ogg"></span></div>
+            <div class="nm-dim">Cover: <span data-id="cover">I'll draw it</span></div>
+            <div class="nm-row nm-ogg" title="The song is made Ogg Vorbis: higher — better sound and a bigger file (6 is usually enough)"><span class="nm-dim">Song quality (ogg)</span><span data-id="ogg"></span></div>
           </div>
         </div>
         <div class="nm-cols">
           <section class="nm-col">
-            <div class="nm-section">Темп и начало</div>
+            <div class="nm-section">Tempo and start</div>
             <div class="nm-grid">
               <label>BPM
-                <span class="nm-row"><input type="number" data-id="bpm" min="10" max="1000" step="0.01" value="120"><button type="button" data-id="detect" disabled>Определить</button></span>
+                <span class="nm-row"><input type="number" data-id="bpm" min="10" max="1000" step="0.01" value="120"><button type="button" data-id="detect" disabled>Detect</button></span>
               </label>
-              <label>Проверка на слух
-                <span class="nm-row"><button type="button" data-id="listen" disabled>▶ С метрономом</button></span>
+              <label>Check by ear
+                <span class="nm-row"><button type="button" data-id="listen" disabled>▶ With a metronome</button></span>
               </label>
               <div class="nm-wide nm-row nm-alts" data-id="alts"></div>
               <div class="nm-wide nm-dim" data-id="bpm-info"></div>
-              <label>Тишина в начале
-                <span class="nm-row"><input type="number" data-id="silence" min="0" step="any" value="0"><select data-id="unit"><option value="bars">тактов</option><option value="beats">долей</option><option value="seconds">секунд</option></select></span>
+              <label>Silence at the start
+                <span class="nm-row"><input type="number" data-id="silence" min="0" step="any" value="0"><select data-id="unit"><option value="bars">bars</option><option value="beats">beats</option><option value="seconds">seconds</option></select></span>
               </label>
-              <label>Долей в такте<input type="number" data-id="bar" min="1" max="16" step="1" value="4"></label>
-              <label class="nm-wide">Подогнать к сетке<select data-id="align">
-                <option value="bar">Сильная доля — на начало такта</option>
-                <option value="beat">Первая доля — на целую долю</option>
-                <option value="none">Без подгонки</option>
+              <label>Beats per bar<input type="number" data-id="bar" min="1" max="16" step="1" value="4"></label>
+              <label class="nm-wide">Fit to the grid<select data-id="align">
+                <option value="bar">Downbeat — at the start of a bar</option>
+                <option value="beat">First beat — on a whole beat</option>
+                <option value="none">No fitting</option>
               </select></label>
               <div class="nm-wide nm-dim" data-id="silence-info"></div>
               <div class="nm-wide" data-id="silence-preview"></div>
             </div>
-            <div class="nm-section">Громкость песни</div>
+            <div class="nm-section">Song volume</div>
             <div data-id="volume"></div>
-            <div class="nm-section">Окружение</div>
+            <div class="nm-section">Environment</div>
             <div class="env-plate" data-id="env"></div>
-            <div class="nm-section">Превью в списке песен</div>
+            <div class="nm-section">Preview in the song list</div>
             <div class="nm-grid">
-              <label>Превью с, сек<input type="number" data-id="preview" step="any" min="0"></label>
-              <label>Превью длится, сек<input type="number" data-id="preview-length" step="any" min="1" value="10"></label>
+              <label>Preview from, s<input type="number" data-id="preview" step="any" min="0"></label>
+              <label>Preview lasts, s<input type="number" data-id="preview-length" step="any" min="1" value="10"></label>
             </div>
-            <div data-id="picker"><div class="nm-dim">Появится, когда выберете песню.</div></div>
+            <div data-id="picker"><div class="nm-dim">Appears once you pick a song.</div></div>
           </section>
           <section class="nm-col">
-            <div class="nm-section">Сложности</div>
+            <div class="nm-section">Difficulties</div>
             <div data-id="diffs"></div>
           </section>
         </div>
       </div>
       <div class="nm-foot">
         <div class="nm-status" data-id="status"></div>
-        <button type="button" data-id="cancel">Отмена</button><button type="submit" class="primary" data-id="create" disabled>Создать карту…</button>
+        <button type="button" data-id="cancel">Cancel</button><button type="submit" class="primary" data-id="create" disabled>Create map…</button>
       </div>`;
     shade.append(box);
     document.body.append(shade);
     const el = <T extends HTMLElement>(id: string) => box.querySelector<T>(`[data-id="${id}"]`)!;
     // the environment: a plate (picture, name, who made it) and the gallery to pick from
     let choice: EnvironmentChoice = { environment: 'DefaultEnvironment' };
-    environmentPlate(el<HTMLElement>('env'), choice, 'Окружение новой карты', (picked) => (choice = picked));
+    environmentPlate(el<HTMLElement>('env'), choice, 'The new map\'s environment', (picked) => (choice = picked));
     // the difficulties (as ChroMapper shows them): Expert+ to start with
     const diffs = difficultyPanel({ bpm: 120, entries: [{ characteristic: 'Standard', difficulty: 'ExpertPlus', enabled: true, njs: DEFAULT_NJS.ExpertPlus ?? 16, offset: 0, label: '' }] });
     el('diffs').append(diffs.element);
@@ -373,7 +373,7 @@ export function newMapDialog(defaultMapper: string): Promise<{ folder: MapFolder
       const image = el<HTMLImageElement>('cover-image');
       image.hidden = cover === null;
       image.src = coverUrl;
-      el('cover-hint').innerHTML = cover === null ? 'Перетащите<br>обложку' : 'Перетащите<br>или нажмите';
+      el('cover-hint').innerHTML = cover === null ? 'Drag<br>the cover' : 'Drag<br>or click';
       el('cover').textContent = label;
     };
     let stopListening: (() => void) | null = null;
@@ -419,13 +419,13 @@ export function newMapDialog(defaultMapper: string): Promise<{ folder: MapFolder
     const findStrong = async () => {
       if (audio === null || detected === null || align.value !== 'bar' || downbeat?.key === downbeatKey()) return;
       const key = downbeatKey();
-      status.textContent = 'Ищу сильную долю…';
+      status.textContent = 'Looking for the downbeat…';
       try {
         const found = await findDownbeat(audio, Number(bpmInput.value), firstBeat(), beatsPerBar());
         downbeat = { key, time: found.downbeat, confidence: found.confidence };
         status.textContent = '';
       } catch (error) {
-        status.textContent = `Не нашлась сильная доля: ${error instanceof Error ? error.message : String(error)}`;
+        status.textContent = `No downbeat found: ${error instanceof Error ? error.message : String(error)}`;
       }
       refresh();
     };
@@ -437,12 +437,12 @@ export function newMapDialog(defaultMapper: string): Promise<{ folder: MapFolder
       el('silence-info').textContent =
         audio === null
           ? ''
-          : `В начало песни будет добавлено ${s.toFixed(3)} с тишины.${
+          : `To the song's start, ${s.toFixed(3)} s of silence will be added.${
               detected === null || align.value === 'none'
                 ? ''
                 : strong
-                  ? ` Сильная доля встанет на долю ${String(lands)} — начало ${String(lands / beatsPerBar() + 1)}-го такта${downbeat!.confidence < 0.15 ? ' (найдена неуверенно — проверьте на слух)' : ''}.`
-                  : ' Первая доля попадёт ровно на долю сетки.'
+                  ? ` The strong beat will land on beat ${String(lands)} — the start of bar ${String(lands / beatsPerBar() + 1)}${downbeat!.confidence < 0.15 ? ' (found with low confidence — check by ear)' : ''}.`
+                  : ' The first beat will land exactly on a grid beat.'
             }`;
       picker?.setLead(s);
       if (audio !== null) startView.update({ spectrogram, lead: s, bpm: Number(bpmInput.value) || 120, beatsPerBar: beatsPerBar(), firstBeat: detected?.firstBeat ?? null, downbeat: strong ? downbeat!.time : null });
@@ -458,22 +458,22 @@ export function newMapDialog(defaultMapper: string): Promise<{ folder: MapFolder
       if (audio === null) return;
       busy = true;
       refresh();
-      status.textContent = 'Определяю BPM…';
+      status.textContent = 'Detecting BPM…';
       try {
         detected = await findBpm(audio);
         bpmInput.value = String(detected.bpm);
         downbeat = null;
-        const sure = detected.confidence > 0.6 ? 'уверенно' : detected.confidence > 0.35 ? 'довольно уверенно' : 'неуверенно — проверьте на слух';
-        el('bpm-info').textContent = `Найдено ${String(detected.bpm)} BPM (${sure}), первая доля на ${detected.firstBeat.toFixed(3)} с.`;
+        const sure = detected.confidence > 0.6 ? 'confidently' : detected.confidence > 0.35 ? 'fairly confidently' : 'with low confidence — check by ear';
+        el('bpm-info').textContent = `Found ${String(detected.bpm)} BPM (${sure}), the first beat at ${detected.firstBeat.toFixed(3)} s.`;
         const alts = el('alts');
         const others = detected.alternatives.slice(0, 3);
         alts.replaceChildren(
-          ...(others.length > 0 ? [Object.assign(document.createElement('span'), { className: 'nm-dim', textContent: 'Или, может быть:' })] : []),
+          ...(others.length > 0 ? [Object.assign(document.createElement('span'), { className: 'nm-dim', textContent: 'Or maybe:' })] : []),
           ...others.map((value) => {
             const button = document.createElement('button');
             button.type = 'button';
             button.textContent = String(value);
-            button.title = 'Взять этот темп';
+            button.title = 'Take this tempo';
             button.addEventListener('click', () => {
               bpmInput.value = String(value);
               refresh();
@@ -483,7 +483,7 @@ export function newMapDialog(defaultMapper: string): Promise<{ folder: MapFolder
         );
         status.textContent = '';
       } catch (error) {
-        status.textContent = `Не получилось определить BPM: ${error instanceof Error ? error.message : String(error)}`;
+        status.textContent = `Couldn't detect the BPM: ${error instanceof Error ? error.message : String(error)}`;
       }
       busy = false;
       refresh();
@@ -492,19 +492,19 @@ export function newMapDialog(defaultMapper: string): Promise<{ folder: MapFolder
 
     const acceptSong = async (file: File) => {
       if (busy) {
-        status.textContent = 'Дождитесь окончания чтения текущей песни.';
+        status.textContent = 'Wait for the current song to finish loading.';
         return;
       }
       busy = true;
       refresh();
-      status.textContent = `Читаю ${file.name}…`;
+      status.textContent = `Reading ${file.name}…`;
       try {
         const data = await file.arrayBuffer();
         audio = await decodeAudio(data);
         original = { data, name: file.name };
         volume.setSong(audio);
         const minutes = Math.floor(audio.duration / 60);
-        el('song').textContent = `${file.name} · ${String(minutes)}:${String(Math.floor(audio.duration % 60)).padStart(2, '0')} · Перетащите файл для замены`;
+        el('song').textContent = `${file.name} · ${String(minutes)}:${String(Math.floor(audio.duration % 60)).padStart(2, '0')} · drag a file here to replace it`;
         // the title, the artist and the cover from the file's tags; else from its name: "Artist - Title"
         const tags = readTags(data);
         const base = file.name.replace(/\.[^.]+$/u, '');
@@ -517,7 +517,7 @@ export function newMapDialog(defaultMapper: string): Promise<{ folder: MapFolder
         if (tags.picture !== undefined && (cover === null || coverFromSong)) {
           cover = new File([new Uint8Array(tags.picture.data)], 'cover', { type: tags.picture.type });
           coverFromSong = true;
-          showCover('из тегов песни');
+          showCover('from the song\'s tags');
         }
         status.textContent = '';
         busy = false;
@@ -539,7 +539,7 @@ export function newMapDialog(defaultMapper: string): Promise<{ folder: MapFolder
       } catch (error) {
         audio = null;
         original = null;
-        status.textContent = `Не удалось прочитать звук: ${error instanceof Error ? error.message : String(error)}`;
+        status.textContent = `Couldn't read the audio: ${error instanceof Error ? error.message : String(error)}`;
       }
       busy = false;
       refresh();
@@ -560,7 +560,7 @@ export function newMapDialog(defaultMapper: string): Promise<{ folder: MapFolder
       if (stopListening !== null) {
         stopListening();
         stopListening = null;
-        el('listen').textContent = '▶ С метрономом';
+        el('listen').textContent = '▶ With metronome';
         return;
       }
       if (audio === null) return;
@@ -569,7 +569,7 @@ export function newMapDialog(defaultMapper: string): Promise<{ folder: MapFolder
       const listening = playWithClicks(audio, Number(bpmInput.value), firstBeat(), from, strong);
       stopListening = listening;
       startView.listen(listening);
-      el('listen').textContent = '■ Стоп';
+      el('listen').textContent = '■ Stop';
     });
     const acceptCover = (file: File) => {
       cover = file;
@@ -614,14 +614,14 @@ export function newMapDialog(defaultMapper: string): Promise<{ folder: MapFolder
     dropZone(el('cover-pick'), (files) => {
       const picture = files.find(isImage);
       if (picture !== undefined) acceptCover(picture);
-      else status.textContent = 'Перетащите на обложку файл изображения.';
+      else status.textContent = 'Drop an image file onto the cover.';
     });
     dropZone(box.querySelector<HTMLElement>('.nm-song')!, (files) => {
       const song = files.find(isAudio);
       const picture = files.find(isImage);
       if (picture !== undefined) acceptCover(picture);
       if (song !== undefined) void acceptSong(song);
-      else if (picture === undefined) status.textContent = 'Здесь не найдено аудио или изображения. Перетащите песню и/или обложку.';
+      else if (picture === undefined) status.textContent = 'No audio or image found here. Drop a song and/or cover.';
     });
     const finish = (result: { folder: MapFolder; preset?: string } | null) => {
       document.querySelector('.dp-menu')?.remove();
@@ -661,11 +661,11 @@ export function newMapDialog(defaultMapper: string): Promise<{ folder: MapFolder
             refresh();
             return;
           }
-          status.textContent = 'Перевожу песню в ogg… 0%';
+          status.textContent = 'Converting the song to ogg… 0%';
           const gain = volume.value();
-          const ogg = await encodeOgg(withGain(song, gain), settings.silence, (done) => (status.textContent = `Перевожу песню в ogg… ${String(Math.round(done * 100))}%`));
-          status.textContent = 'Записываю карту…';
-          if (settings.difficulties.length === 0) throw new Error('Отметьте хотя бы одну сложность');
+          const ogg = await encodeOgg(withGain(song, gain), settings.silence, (done) => (status.textContent = `Converting the song to ogg… ${String(Math.round(done * 100))}%`));
+          status.textContent = 'Writing the map…';
+          if (settings.difficulties.length === 0) throw new Error('Tick at least one difficulty');
           await folder.writeBinary('song.ogg', ogg.buffer.slice(ogg.byteOffset, ogg.byteOffset + ogg.byteLength) as ArrayBuffer);
           if (original !== null) await writeSongSource(folder, original.data, original.name, settings.silence, gain);
           await folder.writeBinary('cover.jpg', await coverJpeg(cover, settings.title, settings.artist));
@@ -679,7 +679,7 @@ export function newMapDialog(defaultMapper: string): Promise<{ folder: MapFolder
           }
           finish({ folder, ...(choice.preset === undefined ? {} : { preset: choice.preset }) });
         } catch (error) {
-          status.textContent = `Не получилось: ${error instanceof Error ? error.message : String(error)}`;
+          status.textContent = `Failed: ${error instanceof Error ? error.message : String(error)}`;
           busy = false;
           refresh();
         }
@@ -705,7 +705,7 @@ export function environmentPlate(plate: HTMLElement, initial: EnvironmentChoice,
     text.append(Object.assign(document.createElement('div'), { className: 'env-card-name', textContent: label.name }), Object.assign(document.createElement('div'), { className: 'nm-dim', textContent: label.detail }));
     const change = document.createElement('button');
     change.type = 'button';
-    change.textContent = 'Выбрать…';
+    change.textContent = 'Pick…';
     change.addEventListener('click', () => {
       const shade = document.createElement('div');
       shade.className = 'ce-shade';
@@ -731,7 +731,7 @@ export function environmentPlate(plate: HTMLElement, initial: EnvironmentChoice,
       buttons.className = 'ce-dialog-buttons';
       const cancel = document.createElement('button');
       cancel.type = 'button';
-      cancel.textContent = 'Отмена';
+      cancel.textContent = 'Cancel';
       cancel.addEventListener('click', close);
       buttons.append(cancel);
       picker.append(buttons);

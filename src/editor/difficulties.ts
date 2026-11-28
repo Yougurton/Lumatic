@@ -74,13 +74,13 @@ export function takenDifficulties(infoText: string, characteristic: string): str
  *  Returns its file's name. */
 export async function addDifficulty(editor: Editor, spec: NewDifficulty): Promise<string> {
   const map = editor.map;
-  if (map === null) throw new Error('Карта не открыта');
+  if (map === null) throw new Error('No map is open');
   const infoName = map.folder.files.find((name) => name.toLowerCase() === 'info.dat');
-  if (infoName === undefined) throw new Error('В карте нет Info.dat');
+  if (infoName === undefined) throw new Error('The map has no Info.dat');
   let infoText = await map.folder.readText(infoName);
   const info = JSON.parse(infoText) as Json;
-  if (Array.isArray(info.difficultyBeatmaps)) throw new Error('В картах формата v4 сложности здесь пока не создаются — сделайте копию карты в v3');
-  if (takenDifficulties(infoText, spec.characteristic).includes(spec.difficulty)) throw new Error('Такая сложность уже есть');
+  if (Array.isArray(info.difficultyBeatmaps)) throw new Error('Difficulties can\'t be made here in v4 maps yet — make a v3 copy of the map');
+  if (takenDifficulties(infoText, spec.characteristic).includes(spec.difficulty)) throw new Error('That difficulty exists already');
   // its file
   let file = `${spec.difficulty}${spec.characteristic}.dat`;
   for (let n = 2; map.folder.files.includes(file); n++) file = `${spec.difficulty}${spec.characteristic}${String(n)}.dat`;
@@ -146,7 +146,7 @@ export async function copyDifficulty(editor: Editor, from: string, to: string, w
     const source = JSON.parse(sourceText) as Json;
     const target = folder.files.includes(to) ? (JSON.parse(await folder.readText(to)) as Json) : (JSON.parse(emptyDifficulty(difficultyVersion(sourceText) === '2' ? '2' : '3')) as Json);
     const version = difficultyVersion(sourceText) === '2' ? 'v2' : 'v3';
-    if ((difficultyVersion(JSON.stringify(target)) === '2' ? 'v2' : 'v3') !== version) throw new Error('У сложностей разные форматы (v2 и v3) — копировать можно только целиком');
+    if ((difficultyVersion(JSON.stringify(target)) === '2' ? 'v2' : 'v3') !== version) throw new Error('The difficulties have different formats (v2 and v3) — they can only be copied whole');
     for (const key of (what === 'notes' ? NOTE_KEYS : LIGHT_KEYS)[version]) target[key] = structuredClone(source[key] ?? []);
     if (what === 'lights') {
       const customKey = version === 'v2' ? '_customData' : 'customData';
@@ -188,11 +188,11 @@ export async function applyDifficulties(editor: Editor, entries: DifficultyEntry
   if (infoName === undefined) return null;
   let made: string | null = null;
   for (const entry of entries.filter((item) => item.deleted === true && item.file !== undefined)) {
-    say(`Удаляю ${entry.file!}…`);
+    say(`Deleting ${entry.file!}…`);
     await removeDifficulty(editor, infoName, entry.file!);
   }
   for (const entry of entries.filter((item) => item.enabled && item.file === undefined)) {
-    say(`Создаю ${entry.difficulty}…`);
+    say(`Creating ${entry.difficulty}…`);
     const file = await addDifficulty(editor, { difficulty: entry.difficulty, characteristic: entry.characteristic, label: entry.label, njs: entry.njs, offset: entry.offset, from: 'empty' });
     if (entry.copy !== undefined) await copyDifficulty(editor, entry.copy.from, file, entry.copy.what);
     made ??= file;
@@ -200,7 +200,7 @@ export async function applyDifficulties(editor: Editor, entries: DifficultyEntry
   let info = await map.folder.readText(infoName);
   for (const entry of entries.filter((item) => item.enabled && item.file !== undefined)) {
     if (entry.copy !== undefined) {
-      say(`Копирую в ${entry.file!}…`);
+    say(`Copying into ${entry.file!}…`);
       await copyDifficulty(editor, entry.copy.from, entry.file!, entry.copy.what);
     }
     info = setDifficultyInfo(info, entry.file!, { njs: entry.njs, offset: entry.offset, label: entry.label });

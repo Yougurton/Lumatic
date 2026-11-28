@@ -1174,7 +1174,7 @@ export class NoteTrack {
         editor.updateObjects([far.id], (_kind, item) => {
           (item as { b: number }).b = beat;
         });
-        editor.setStatus(tr('Нота перенесена на долю {0}', Math.round(beat * 1000) / 1000));
+        editor.setStatus(tr('Note moved to beat {0}', Math.round(beat * 1000) / 1000));
         return;
       }
       // (Shift / Ctrl: what's under the mouse, even behind the wall — as in ChroMapper)
@@ -1279,7 +1279,7 @@ export class NoteTrack {
         }
         const inside = this.inVolume(drag);
         editor.selectNotes(inside, drag.adding ? 'add' : 'replace');
-        editor.setStatus(tr('Выделено объектов: {0}', editor.noteSelection.size));
+        editor.setStatus(tr('Objects selected: {0}', editor.noteSelection.size));
         return;
       }
       if (drag.kind === 'pick') {

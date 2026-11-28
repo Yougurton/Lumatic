@@ -15,38 +15,38 @@ export async function convertMapFolder(editor: Editor, status: (text: string) =>
   const to = from === '4' ? '3' : '4';
   const note =
     to === '4'
-      ? 'В v4 у Chroma и Noodle поддержка неполная, а Lumatic пока сохраняет только v2/v3: карту v4 можно смотреть, но править свет лучше в v3.'
-      : 'Свет и ноты переносятся полностью; кривые переходов цвета групп света (easing) в v3 станут линейными.';
-  if (!window.confirm(`Перевести карту в формат v${to}? Будет сделана копия в новой папке, эта карта останется как есть.\n\n${note}`)) return false;
+      ? 'Chroma and Noodle support for v4 is incomplete, and Lumatic only saves v2/v3 for now: a v4 map can be viewed, but lights are better edited in v3.'
+      : 'Lights and notes carry over completely; light group color transition curves (easing) become linear in v3.';
+  if (!window.confirm(`Convert the map to format v${to}? A copy will be made in a new folder and this map will stay as it is.\n\n${note}`)) return false;
   if (editor.dirty) {
-    if (!window.confirm('Сначала сохранить изменения? Без этого в копию попадёт карта, как она сохранена сейчас.')) return false;
+    if (!window.confirm('Save the changes first? Otherwise the copy gets the map as it is saved now.')) return false;
     await editor.save();
   }
-  status('Читаю карту…');
+  status('Reading the map…');
   const texts: Record<string, string> = {};
   for (const name of map.folder.files) if (/\.(dat|json)$/iu.test(name)) texts[name] = await map.folder.readText(name);
   const result = convertMap({ infoName, texts, song: editor.songSamples() }, to);
   const info = JSON.parse(texts[infoName]!) as { _songName?: string; song?: { title?: string } };
-  const folder = await createMapFolder(safeName(`${info._songName ?? info.song?.title ?? 'Карта'} (v${to})`));
+  const folder = await createMapFolder(safeName(`${info._songName ?? info.song?.title ?? 'Map'} (v${to})`));
   if (folder === null) return false;
   const skip = new Set(result.dropped);
   let done = 0;
   for (const name of map.folder.files) {
     if (skip.has(name) || result.files[name] !== undefined) continue;
-    status(`Копирую ${name}…`);
+    status(`Copying ${name}…`);
     if (texts[name] !== undefined) await folder.writeText(name, texts[name]);
     else await folder.writeBinary(name, await map.folder.readBinary(name));
     done++;
   }
   for (const [name, text] of Object.entries(result.files)) {
-    status(`Пишу ${name}…`);
+    status(`Writing ${name}…`);
     await folder.writeText(name, text);
     done++;
   }
   await folder.refresh();
-  status('Открываю копию…');
+  status('Opening the copy…');
   await editor.open(folder);
-  editor.setStatus(`Карта переведена в v${to}: ${String(done)} файлов в ${folder.name}`);
-  if (result.warnings.length > 0) window.alert(`Карта переведена в v${to}. Что не перенеслось:\n\n• ${result.warnings.slice(0, 20).join('\n• ')}${result.warnings.length > 20 ? `\n…и ещё ${String(result.warnings.length - 20)}` : ''}`);
+  editor.setStatus(`Map converted to v${to}: ${String(done)} files in ${folder.name}`);
+  if (result.warnings.length > 0) window.alert(`Map converted to v${to}. What was not carried over:\n\n• ${result.warnings.slice(0, 20).join('\n• ')}${result.warnings.length > 20 ? `\n…and ${String(result.warnings.length - 20)} more` : ''}`);
   return true;
 }

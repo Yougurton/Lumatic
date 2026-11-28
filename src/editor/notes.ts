@@ -108,7 +108,7 @@ export interface MapChain {
 export type WallKind = 'full' | 'deep' | 'crouch';
 export const WALL_SHAPES: Record<WallKind, { y: number; h: number }> = { full: { y: 0, h: 5 }, deep: { y: 1, h: 4 }, crouch: { y: 2, h: 3 } };
 export const ROW_WALL: WallKind[] = ['full', 'crouch', 'crouch'];
-export const WALL_NAMES: Record<WallKind, string> = { full: 'Полная стена', deep: 'Низкая стена', crouch: 'Присед' };
+export const WALL_NAMES: Record<WallKind, string> = { full: 'Full wall', deep: 'Low wall', crouch: 'Crouch' };
 
 /** What a wall is (from its row and height). */
 export function wallKindOf(wall: { y: number; h: number }): WallKind {
@@ -239,7 +239,7 @@ const withData = (node: Json, item: { customData?: Json }, key: string) => {
 
 /** What can't be kept in a file of this version (a v2 file has no chains). */
 export function unsupported(objects: MapObjects, version: '2' | '3' | '4'): string[] {
-  if (version === '2' && objects.chains.length > 0) return [`цепи (${String(objects.chains.length)}): в формате v2 их нет`];
+  if (version === '2' && objects.chains.length > 0) return [`chains (${String(objects.chains.length)}): v2 has no place for them`];
   return [];
 }
 

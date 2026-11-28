@@ -50,13 +50,13 @@ export function volumeControl(initial: number, listenFrom: () => number): Volume
   const element = document.createElement('div');
   element.className = 'nm-grid song-volume';
   element.innerHTML = `
-    <label class="nm-wide">Громкость песни
+    <label class="nm-wide">Song volume
       <span class="nm-row"><input type="range" data-id="gain" min="-12" max="12" step="0.5"><span data-id="gain-value" class="song-volume-value"></span></span>
     </label>
     <div class="nm-wide nm-row">
-      <button type="button" data-id="gain-peak" title="Так громко, как можно без искажений: самый громкий момент — чуть ниже 0 дБ">Выровнять по пику</button>
-      <button type="button" data-id="gain-reset" title="Как в исходном файле">0 дБ</button>
-      <button type="button" data-id="gain-listen">▶ Послушать</button>
+      <button type="button" data-id="gain-peak" title="As loud as it can be without distortion: the loudest moment just under 0 dB">Level by the peak</button>
+      <button type="button" data-id="gain-reset" title="As in the original file">0 dB</button>
+      <button type="button" data-id="gain-listen">▶ Listen</button>
     </div>
     <div class="nm-wide nm-dim" data-id="gain-info"></div>`;
   const el = <T extends HTMLElement>(id: string) => element.querySelector<T>(`[data-id="${id}"]`)!;
@@ -68,14 +68,14 @@ export function volumeControl(initial: number, listenFrom: () => number): Volume
   const value = () => Number(slider.value) || 0;
   const show = () => {
     const db = value();
-    el('gain-value').textContent = `${db > 0 ? '+' : ''}${db.toFixed(1)} ${tr('дБ')}`;
+    el('gain-value').textContent = `${db > 0 ? '+' : ''}${db.toFixed(1)} ${tr('dB')}`;
     const info = el('gain-info');
     if (song === null || !Number.isFinite(peak)) {
-      info.textContent = db === 0 ? tr('Как в исходном файле') : tr('Песня станет громче или тише в самом файле');
+      info.textContent = db === 0 ? tr('As in the original file') : tr('The song gets louder or quieter in the file itself');
       return;
     }
     const after = peak + db;
-    info.textContent = after > 0.05 ? tr('⚠ Пик {0} дБ — громкие места будут искажаться (клиппинг)', `+${after.toFixed(1)}`) : tr('Пик {0} дБ — без искажений', after.toFixed(1));
+    info.textContent = after > 0.05 ? tr('⚠ Peak {0} dB: loud parts will distort (clipping)', `+${after.toFixed(1)}`) : tr('Peak {0} dB, no distortion', after.toFixed(1));
     info.classList.toggle('song-volume-warn', after > 0.05);
     if (playing !== null) playing.gain.gain.value = 10 ** (db / 20);
   };
@@ -83,7 +83,7 @@ export function volumeControl(initial: number, listenFrom: () => number): Volume
     if (playing === null) return;
     void playing.context.close();
     playing = null;
-    el('gain-listen').textContent = tr('▶ Послушать');
+    el('gain-listen').textContent = tr('▶ Listen');
   };
   slider.addEventListener('input', show);
   el('gain-reset').addEventListener('click', () => {
@@ -112,7 +112,7 @@ export function volumeControl(initial: number, listenFrom: () => number): Volume
       if (playing?.context === context) stop();
     });
     playing = { context, gain };
-    el('gain-listen').textContent = tr('■ Стоп');
+    el('gain-listen').textContent = tr('■ Stop');
   });
   show();
   return {

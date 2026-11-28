@@ -78,12 +78,12 @@ export function customHue(name: string) {
 }
 
 const SORTS: [SortKey, string][] = [
-  ['id', 'по light ID'],
-  ['x', 'слева направо'],
-  ['y', 'снизу вверх'],
-  ['z', 'от ближних к дальним'],
-  ['angle', 'по кругу (от верха по часовой)'],
-  ['reverse', 'обратный порядок'],
+  ['id', 'by light ID'],
+  ['x', 'left to right'],
+  ['y', 'bottom to top'],
+  ['z', 'near to far'],
+  ['angle', 'in a circle (clockwise from the top)'],
+  ['reverse', 'reverse order'],
 ];
 const LAYER_FACTOR = [1, 0.8, 0.64, 0.52, 0.44];
 
@@ -131,7 +131,7 @@ function loadLook(): SpectrogramLook {
 
 /** Hz as people write it. */
 function hzLabel(hz: number) {
-  return hz >= 1000 ? `${(hz / 1000).toFixed(hz >= 10000 ? 0 : 1).replace(/\.0$/u, '')} кГц` : `${String(Math.round(hz))} Гц`;
+  return hz >= 1000 ? `${(hz / 1000).toFixed(hz >= 10000 ? 0 : 1).replace(/\.0$/u, '')} kHz` : `${String(Math.round(hz))} Hz`;
 }
 
 /** The rows of ring events (the turns, the zoom, the lasers' speeds): Lumatic's events on them too. */
@@ -214,8 +214,8 @@ export class Timeline {
   private boxToggle() {
     const button = document.createElement('button');
     button.className = 'th-tool';
-    button.textContent = this.boxView ? '◂ Строки' : 'Группы GLS';
-    button.title = this.boxView ? 'Вернуться к строкам' : 'Группы света игры (GLS): блоки карты по группам окружения. Только просмотр';
+    button.textContent = this.boxView ? '◂ Rows' : 'GLS groups';
+    button.title = this.boxView ? 'Back to rows' : 'Game light groups (GLS): map blocks grouped by environment. Read-only';
     button.addEventListener('click', () => {
       this.boxView = !this.boxView;
       this.scrollY = 0;
@@ -262,7 +262,7 @@ export class Timeline {
     const shared = { group: row.group, count: row.count, missing: row.missing, blocks };
     const out: Row[] = [{ kind: 'box', key: id, label, expanded, element: null, depth, ...shared }];
     this.boxStacks.set(id, stackBlocks(blocks));
-    if (expanded) for (let element = 0; element < row.count; element++) out.push({ kind: 'box', key: `${id}:${String(element)}`, label: `Элемент ${String(element + 1)}`, expanded: false, element, depth: depth + 1, ...shared });
+    if (expanded) for (let element = 0; element < row.count; element++) out.push({ kind: 'box', key: `${id}:${String(element)}`, label: `Element ${String(element + 1)}`, expanded: false, element, depth: depth + 1, ...shared });
     return out;
   }
 
@@ -280,7 +280,7 @@ export class Timeline {
     const block = this.boxData.blocks().find((item) => item.id === id);
     if (block === undefined) return;
     const row = this.boxData.rows().find((item) => item.group === block.group);
-    const label = row === undefined ? `Группа ${String(block.group)}` : Timeline.prettyGroupName(row.name !== '' ? row.name : `Группа ${String(block.group)}`);
+    const label = row === undefined ? `Group ${String(block.group)}` : Timeline.prettyGroupName(row.name !== '' ? row.name : `Group ${String(block.group)}`);
     editor.glsInspect = { box: true, render: (root) => renderBoxBlockPanel(root, block, label, row?.count ?? 0) };
     editor.emit('selection');
   }
@@ -318,8 +318,8 @@ export class Timeline {
         if (placed.has(item)) continue;
         const siblings = item.parts === null ? undefined : categories.get(item.parts.base);
         if (item.parts === null || siblings === undefined || siblings.length < 2) {
-          const name = item.row.name !== '' ? Timeline.prettyGroupName(item.row.name) : `Группа ${String(item.row.group)}`;
-          rows.push(...this.boxGroupRow(item.row, item.blocks, `${name}${item.row.missing ? ' (нет в окружении)' : ''}`, 0));
+          const name = item.row.name !== '' ? Timeline.prettyGroupName(item.row.name) : `Group ${String(item.row.group)}`;
+          rows.push(...this.boxGroupRow(item.row, item.blocks, `${name}${item.row.missing ? ' (not in the environment)' : ''}`, 0));
           placed.add(item);
           continue;
         }
@@ -327,7 +327,7 @@ export class Timeline {
         rows.push({ kind: 'box', key: `boxcat:${item.parts.base}`, group: -1, label: item.parts.base, count: siblings.length, missing: false, blocks: [], expanded: open, element: null, depth: 0, category: true });
         // (every group of the category stands under it, open or folded — not a category of its own)
         for (const sibling of siblings) placed.add(sibling);
-        if (open) for (const sibling of siblings) rows.push(...this.boxGroupRow(sibling.row, sibling.blocks, `${sibling.parts!.sub}${sibling.row.missing ? ' (нет в окружении)' : ''}`, 1));
+        if (open) for (const sibling of siblings) rows.push(...this.boxGroupRow(sibling.row, sibling.blocks, `${sibling.parts!.sub}${sibling.row.missing ? ' (not in the environment)' : ''}`, 1));
       }
       this.boxCache = { key, rows };
     }
@@ -425,7 +425,7 @@ export class Timeline {
     ctx.strokeRect(x + 0.5, y + 0.5, Math.max(1, w - 1), h - 1);
     if (row.element === null && w > 40 && h >= 12) {
       const type = block.boxes[0]?.beatDistributionType;
-      const label = `≋ ${type === 1 ? 'Волна' : type === 2 ? 'Ступени' : 'Блок'}${block.boxes.length > 1 ? ` ×${String(block.boxes.length)}` : ''}`;
+      const label = `≋ ${type === 1 ? 'Wave' : type === 2 ? 'Steps' : 'Block'}${block.boxes.length > 1 ? ` ×${String(block.boxes.length)}` : ''}`;
       ctx.save();
       ctx.beginPath();
       ctx.rect(x, y, w - 4, h);
@@ -550,7 +550,7 @@ export class Timeline {
       const all = ids.length > 0 && ids.every((id) => editor.selection.has(id));
       editor.select(ids, all ? 'remove' : 'add');
       editor.selectLights(lights, 'add', parent);
-      editor.setStatus(all ? `Снято с выделения: ${String(ids.length)}` : `Выделено событий в куске: ${String(editor.selection.size)}`);
+      editor.setStatus(all ? `Deselected: ${String(ids.length)}` : `Selected events in the segment: ${String(editor.selection.size)}`);
       return;
     }
     const from = range === null ? -Infinity : Math.min(range.start, range.end);
@@ -560,12 +560,12 @@ export class Timeline {
     if (again) {
       editor.select([]);
       editor.selectLights([]);
-      editor.setStatus('Выделение снято');
+      editor.setStatus('Selection cleared');
       return;
     }
     editor.selectLights(lights, 'replace', parent);
     editor.select(ids);
-    editor.setStatus(`Выделено событий в куске: ${String(ids.length)}`);
+    editor.setStatus(`Selected events in the segment: ${String(ids.length)}`);
   }
 
   /** The mouse's last move while dragging (dragged up to an edge, the timeline scrolls on its own). */
@@ -960,7 +960,7 @@ export class Timeline {
     if (editor.project === null) {
       ctx.fillStyle = '#7a7f8c';
       ctx.font = '14px system-ui, sans-serif';
-      ctx.fillText('Откройте папку карты (Ctrl+O)', 20, 60);
+      ctx.fillText('Open a map folder (Ctrl+O)', 20, 60);
       return;
     }
     const beatsVisible = this.trackWidth / this.pxPerBeat;
@@ -1713,7 +1713,7 @@ export class Timeline {
     }
     if (w > 60 && h >= 12) {
       ctx.font = '600 10px system-ui, sans-serif';
-      const label = isLasers(block) ? `✳ ${block.name}` : `${isZoom(block) ? '⇹' : '◎'} ${block.name}${!isZoom(block) && block.mode === 'tracks' ? ' · по кольцам' : ''}`;
+      const label = isLasers(block) ? `✳ ${block.name}` : `${isZoom(block) ? '⇹' : '◎'} ${block.name}${!isZoom(block) && block.mode === 'tracks' ? ' · by rings' : ''}`;
       const tw = ctx.measureText(label).width;
       const lx = Math.max(x + 3, x + w - tw - 9);
       ctx.fillStyle = 'rgba(10,11,15,0.8)';
@@ -1963,7 +1963,7 @@ export class Timeline {
         const label = isZoom(block) ? String(round3(pose.step)) : relative ? `${pose.angle >= 0 ? '+' : '−'}${String(Math.abs(round3(pose.angle)))}°` : `${String(round3(pose.angle))}°`;
         // (a spiral's step too, where there's room: it's what tells such poses apart)
         const step = pose.relativeStep === true ? `${pose.step >= 0 ? '+' : '−'}${String(Math.abs(round3(pose.step)))}` : String(round3(pose.step));
-        const full = !isZoom(block) && pose.shape === 'spiral' && (pose.step !== 0 || pose.relativeStep !== true) ? `${label} · ${tr('шаг')} ${step}` : label;
+        const full = !isZoom(block) && pose.shape === 'spiral' && (pose.step !== 0 || pose.relativeStep !== true) ? `${label} · ${tr('step')} ${step}` : label;
         return { block, pose, beat, label, full };
       }),
     );
@@ -2041,7 +2041,7 @@ export class Timeline {
   private speedHint(drag: Extract<Drag, { kind: 'barEnd' }>) {
     const seconds = (drag.to - drag.origin) * (60 / this.editor.bpmAt(drag.origin));
     const hover = this.hover ?? { x: this.beatToX(drag.to), y: 0 };
-    return { x: hover.x + 12, y: hover.y - 10, text: seconds <= 1e-6 ? tr('скорость: сразу (50)') : tr('скорость {0}', Math.round(ringSpeedFor(seconds) * 1000) / 1000) };
+    return { x: hover.x + 12, y: hover.y - 10, text: seconds <= 1e-6 ? tr('speed: at once (50)') : tr('speed {0}', Math.round(ringSpeedFor(seconds) * 1000) / 1000) };
   }
 
   /** A bar's end let go: the pose's move (or the spin's, the lasers' block) that long — or a Chroma
@@ -2121,7 +2121,7 @@ export class Timeline {
     fitRingBlock(block);
     if (before !== undefined && before.block !== block) fitRingBlock(before.block);
     editor.changed();
-    editor.setStatus(tr('Поза на доле {0}: переход {1} дол.', round3(to), pose.duration));
+    editor.setStatus(tr('Pose at beat {0}: move {1} beats', round3(to), pose.duration));
   }
 
   /** Each boost event: on or off, and whether it changes nothing (the boost already so before it). */
@@ -2210,7 +2210,7 @@ export class Timeline {
     } else {
       ctx.fillStyle = '#4b4f5c';
       ctx.font = '12px system-ui, sans-serif';
-      ctx.fillText(this.editor.clock === null ? '' : 'Спектрограмма считается…', 12, top + Math.min(height / 2 + 4, height - 3));
+      ctx.fillText(this.editor.clock === null ? '' : 'Computing the spectrogram…', 12, top + Math.min(height / 2 + 4, height - 3));
     }
     ctx.fillStyle = this.drag?.kind === 'spectro' ? '#6f7588' : '#2a2c34';
     ctx.fillRect(0, top, this.width, this.drag?.kind === 'spectro' ? 2 : 1);
@@ -2248,7 +2248,7 @@ export class Timeline {
   async addBookmarkHere() {
     const editor = this.editor;
     if (editor.project === null) return;
-    const name = await ask('Название метки', `Метка ${String(editor.bookmarks.length + 1)}`);
+    const name = await ask('Bookmark name', `Bookmark ${String(editor.bookmarks.length + 1)}`);
     if (name !== null) editor.addBookmark(editor.snapBeat(editor.playhead()), name);
   }
 
@@ -2257,19 +2257,19 @@ export class Timeline {
     const bookmark = editor.bookmarks.find((item) => item.id === id);
     if (bookmark === undefined) return;
     const colors: [string, [number, number, number]][] = [
-      ['Голубая', [0.35, 0.75, 1]],
-      ['Оранжевая', [1, 0.55, 0.3]],
-      ['Зелёная', [0.5, 1, 0.5]],
-      ['Розовая', [1, 0.4, 0.75]],
-      ['Жёлтая', [1, 0.9, 0.35]],
-      ['Сиреневая', [0.7, 0.55, 1]],
+      ['Light blue', [0.35, 0.75, 1]],
+      ['Orange', [1, 0.55, 0.3]],
+      ['Green', [0.5, 1, 0.5]],
+      ['Pink', [1, 0.4, 0.75]],
+      ['Yellow', [1, 0.9, 0.35]],
+      ['Lilac', [0.7, 0.55, 1]],
     ];
     showMenu(x, y, [
       { label: bookmark.name, heading: true },
-      { label: 'Переименовать…', hint: 'двойной клик', action: () => void ask('Название метки', bookmark.name).then((name) => name !== null && editor.updateBookmark(id, (item) => (item.name = name))) },
-      { label: 'Удалить метку', action: () => editor.deleteBookmark(id) },
+      { label: 'Rename…', hint: 'double click', action: () => void ask('Bookmark name', bookmark.name).then((name) => name !== null && editor.updateBookmark(id, (item) => (item.name = name))) },
+      { label: 'Delete bookmark', action: () => editor.deleteBookmark(id) },
       null,
-      { label: 'Цвет', heading: true },
+      { label: 'Color', heading: true },
       ...colors.map(([label, color]) => ({ label, action: () => editor.updateBookmark(id, (item) => (item.color = [...color])) })),
     ]);
   }
@@ -2282,46 +2282,46 @@ export class Timeline {
     const clips = editor.selectedClips().length;
     const lanes = editor.selectionLanes();
     const sides = clips + editor.selectedRaw().length === 0;
-    const mirrored = (mode: 'both' | 'side' | 'color') => () => editor.setStatus(`Отзеркалено: ${String(editor.mirrorSides(mode))}`);
+    const mirrored = (mode: 'both' | 'side' | 'color') => () => editor.setStatus(`Mirrored: ${String(editor.mirrorSides(mode))}`);
     const own = clicked !== null && editor.clipById(clicked.id) !== undefined ? clicked : null;
     showMenu(x, y, [
-      { label: `Выделено: ${String(count)}`, heading: true },
-      { label: 'Копировать цвет', disabled: clicked === null, action: () => clicked !== null && editor.copyColor(clicked) },
-      { label: 'Вставить цвет', hint: clips > 0 ? `в ${String(clips)}` : '', disabled: editor.copiedColor === null || clips === 0, action: () => editor.pasteColor() },
+      { label: `Selected: ${String(count)}`, heading: true },
+      { label: 'Copy colour', disabled: clicked === null, action: () => clicked !== null && editor.copyColor(clicked) },
+      { label: 'Paste colour', hint: clips > 0 ? `into ${String(clips)}` : '', disabled: editor.copiedColor === null || clips === 0, action: () => editor.pasteColor() },
       null,
-      { label: 'На другую сторону и другим цветом', hint: 'лево ↔ право', disabled: sides, action: mirrored('both') },
-      { label: 'Только на другую сторону', hint: 'цвет тот же', disabled: sides, action: mirrored('side') },
-      { label: 'Только другим цветом', hint: 'левый ↔ правый', disabled: clips === 0, action: mirrored('color') },
-      { label: 'Зеркально по строкам', hint: 'первая строка ↔ последняя', disabled: lanes < 2, action: () => {
+      { label: 'To the other side, in the other colour', hint: 'left ↔ right', disabled: sides, action: mirrored('both') },
+      { label: 'Only to the other side', hint: 'same colour', disabled: sides, action: mirrored('side') },
+      { label: 'Only the other colour', hint: 'left ↔ right', disabled: clips === 0, action: mirrored('color') },
+      { label: 'Mirror across rows', hint: 'first row ↔ last', disabled: lanes < 2, action: () => {
         const moved = editor.mirrorAcrossRows();
-        editor.setStatus(`Отзеркалено по строкам: ${String(moved)} событий`);
+        editor.setStatus(`Mirrored across rows: ${String(moved)} events`);
       } },
-      { label: 'Зеркально во времени', hint: 'начало ↔ конец', disabled: clips + editor.selectedRaw().length === 0, action: () => editor.mirrorInTime() },
+      { label: 'Mirror in time', hint: 'start ↔ end', disabled: clips + editor.selectedRaw().length === 0, action: () => editor.mirrorInTime() },
       null,
-      { label: 'Выделить всю строку', hint: 'события этой строки', disabled: own === null, action: () => own !== null && editor.selectRowOf(own) },
-      { label: 'Выделить такого же цвета', disabled: own === null, action: () => own !== null && editor.selectSameColor(own) },
-      { label: 'Выделить по условиям…', action: () => selectByDialog(editor) },
-      { label: 'Изменить свет…', hint: 'яркость, оттенок, градиент', disabled: clips === 0, action: () => adjustDialog(editor) },
+      { label: 'Select the whole row', hint: 'this row\'s events', disabled: own === null, action: () => own !== null && editor.selectRowOf(own) },
+      { label: 'Select the same colour', disabled: own === null, action: () => own !== null && editor.selectSameColor(own) },
+      { label: 'Select by criteria…', action: () => selectByDialog(editor) },
+      { label: 'Adjust lights…', hint: 'brightness, hue, gradient', disabled: clips === 0, action: () => adjustDialog(editor) },
       null,
-      { label: 'Собрать в группу…', hint: 'один блок, как эффект', disabled: clips + editor.selectedRaw().length === 0, action: () => {
-        void ask('Название группы', 'Группа').then((name) => {
-          if (name !== null && editor.groupSelection(name) !== null) editor.setStatus(`Группа «${name}»`);
+      { label: 'Gather into a group…', hint: 'one block, like an effect', disabled: clips + editor.selectedRaw().length === 0, action: () => {
+        void ask('Group name', 'Group').then((name) => {
+          if (name !== null && editor.groupSelection(name) !== null) editor.setStatus(`Group «${name}»`);
         });
       } },
-      { label: 'Сохранить в пресеты…', hint: 'и собрать в группу', action: () => window.dispatchEvent(new Event('lumatic-save-preset')) },
+      { label: 'Save to presets…', hint: 'and gather into a group', action: () => window.dispatchEvent(new Event('lumatic-save-preset')) },
       ...editor
         .selectedEffects()
         .filter((effect) => effect.kind === 'group' && effect.preset !== undefined)
         .slice(0, 1)
         .map((effect) => ({
-          label: effect.presetSync === true ? 'Отвязать от пресета' : 'Снова как пресет',
-          hint: effect.presetSync === true ? 'меняется отдельно' : 'меняется со всеми копиями',
+          label: effect.presetSync === true ? 'Untie from the preset' : 'Like the preset again',
+          hint: effect.presetSync === true ? 'changes on its own' : 'changes with all its copies',
           action: () => setGroupSync(editor, effect, effect.presetSync !== true),
         })),
       null,
-      { label: 'Копировать', hint: 'Ctrl+C', action: () => editor.copy() },
-      { label: 'Дублировать', hint: 'Ctrl+D', action: () => editor.duplicateSelection() },
-      { label: `Удалить (${String(count)})`, hint: 'Delete', action: () => editor.deleteSelection() },
+      { label: 'Copy', hint: 'Ctrl+C', action: () => editor.copy() },
+      { label: 'Duplicate', hint: 'Ctrl+D', action: () => editor.duplicateSelection() },
+      { label: `Delete (${String(count)})`, hint: 'Delete', action: () => editor.deleteSelection() },
     ]);
   }
 
@@ -2336,14 +2336,14 @@ export class Timeline {
     const target = row !== null && (isLightRow(row) || row.kind === 'raw') ? row : null;
     const at3 = String(Math.round(at * 1000) / 1000);
     showMenu(clientX, clientY, [
-      { label: `Вставить (${String(info.count)}) на долю ${at3}`, heading: true },
+      { label: `Insert (${String(info.count)}) at beat ${at3}`, heading: true },
       {
-        label: target === null ? 'В эту строку' : `В строку «${target.label}»`,
-        hint: info.rows > 1 ? `${String(info.rows)} строки — с неё вниз` : 'сюда',
+        label: target === null ? 'Into this row' : `Into the row "${target.label}"`,
+        hint: info.rows > 1 ? `${String(info.rows)} rows — from this one down` : 'here',
         disabled: target === null,
         action: () => target !== null && editor.paste(at, target.key),
       },
-      { label: 'Как было — в свои строки', hint: settings().paste === 'own' ? 'Ctrl+V — у курсора песни' : '', action: () => editor.paste(at) },
+      { label: 'As it was — into their own rows', hint: settings().paste === 'own' ? 'Ctrl+V — at the song cursor' : '', action: () => editor.paste(at) },
     ]);
   }
 
@@ -2356,19 +2356,19 @@ export class Timeline {
     const end = Math.max(range.start, range.end);
     const seconds = editor.beatToSeconds(end) - editor.beatToSeconds(start);
     showMenu(x, y, [
-      { label: `Выделено: ${seconds.toFixed(2)} с`, heading: true },
-      { label: 'Сделать превью песни', hint: 'Info.dat — сразу', action: () => void editor.previewFromRange() },
-      { label: 'Проиграть по кругу', hint: 'L, Esc — стоп', action: () => editor.toggleLoop() },
-      { label: 'Снять выделение', hint: 'Esc', action: () => editor.setSongRange(null) },
+      { label: `Selected: ${seconds.toFixed(2)} from`, heading: true },
+      { label: 'Make it the song preview', hint: 'Info.dat — right away', action: () => void editor.previewFromRange() },
+      { label: 'Play in a loop', hint: 'L, Esc to stop', action: () => editor.toggleLoop() },
+      { label: 'Deselect', hint: 'Esc', action: () => editor.setSongRange(null) },
       ...(this.notesMode
-        ? [{ label: 'Выделить объекты в нём…', hint: 'по виду, цвету, направлению, клеткам', action: () => noteSelectDialog(editor) }]
+        ? [{ label: 'Select objects in it…', hint: 'by kind, colour, direction, cells', action: () => noteSelectDialog(editor) }]
         : [
-            { label: 'Выделить события в нём…', hint: 'по строкам, цвету', action: () => selectByDialog(editor) },
-            { label: 'Свет по звуку…', hint: 'удары бочки, малого, хэтов', action: () => soundDialog(editor) },
-            { label: 'Глитч колец здесь…', hint: 'скретчи, глюки', disabled: editor.ringInfo.length === 0, action: () => ringGlitchDialog(editor, null) },
+            { label: 'Select events in it…', hint: 'by rows, color', action: () => selectByDialog(editor) },
+            { label: 'Lights from sound…', hint: 'kick, snare, hi-hat hits', action: () => soundDialog(editor) },
+            { label: 'Ring glitch here…', hint: 'scratches, glitches', disabled: editor.ringInfo.length === 0, action: () => ringGlitchDialog(editor, null) },
           ]),
       null,
-      { label: 'Настройки спектрограммы…', action: () => this.openSpectroPanel(x, y - 200) },
+      { label: 'Spectrogram settings…', action: () => this.openSpectroPanel(x, y - 200) },
     ]);
   }
 
@@ -2380,7 +2380,7 @@ export class Timeline {
     editor.snap = nextGrid(editor.snap, finer);
     this.redraw();
     this.syncPlayControls();
-    editor.setStatus(`Сетка: ${GRIDS.find(([value]) => Math.abs(value - editor.snap) < 1e-9)?.[1] ?? ''}`);
+    editor.setStatus(`Grid: ${GRIDS.find(([value]) => Math.abs(value - editor.snap) < 1e-9)?.[1] ?? ''}`);
   }
 
   /** Where the grid and speed stand now (under the spectrogram's name or in the overview line). */
@@ -2393,7 +2393,7 @@ export class Timeline {
     box.className = `th-play${compact ? ' compact' : ''}`;
     const grid = document.createElement('select');
     grid.className = 'th-grid';
-    grid.title = 'Сетка: к каким долям прилипают события';
+    grid.title = 'Grid: which beats events snap to';
     for (const [value, label] of GRIDS) grid.append(Object.assign(document.createElement('option'), { value: String(value), textContent: label }));
     grid.addEventListener('change', () => {
       editor.snap = Number(grid.value);
@@ -2406,7 +2406,7 @@ export class Timeline {
     speed.min = String(MIN_RATE);
     speed.max = String(MAX_RATE);
     speed.step = '0.05';
-    speed.title = 'Скорость воспроизведения (высота звука меняется вместе с ней). Двойной клик — обычная';
+    speed.title = 'Playback speed (the pitch changes along with it). Double click — normal';
     const value = document.createElement('span');
     value.className = 'th-speed-value';
     speed.addEventListener('input', () => editor.setRate(Number(speed.value)));
@@ -2416,7 +2416,7 @@ export class Timeline {
       wrap.append(Object.assign(document.createElement('span'), { className: 'th-play-name', textContent: text }), ...items);
       return wrap;
     };
-    box.append(label('Сетка', grid), label(compact ? '' : 'Скорость', speed, value));
+    box.append(label('Grid', grid), label(compact ? '' : 'Speed', speed, value));
     queueMicrotask(() => this.syncPlayControls());
     return box;
   }
@@ -2442,10 +2442,10 @@ export class Timeline {
     const title = document.createElement('div');
     title.className = 'ce-menu-heading';
     title.style.padding = '0';
-    title.textContent = 'Спектрограмма';
+    title.textContent = 'Spectrogram';
     const presets = document.createElement('div');
     presets.className = 'ce-panel-buttons';
-    for (const [label, height] of [['Скрыть', 0], ['Низкая', 50], ['Средняя', 110], ['Высокая', 200], ['Очень высокая', 320]] as const) {
+    for (const [label, height] of [['Hide', 0], ['Low', 50], ['Medium', 110], ['High', 200], ['Very high', 320]] as const) {
       const button = document.createElement('button');
       button.textContent = label;
       button.addEventListener('click', () => {
@@ -2483,16 +2483,16 @@ export class Timeline {
     body.append(
       title,
       presets,
-      slider('Высота', 0, 400, 2, () => look().height, () => `${String(Math.round(look().height))} px`, (value) => this.setLook({ height: value }), 'Высоту можно менять и мышью: тяните верхний край спектрограммы'),
-      slider('Частоты от', 0, 1000, 1, () => fromHz(look().lowHz), () => hzLabel(look().lowHz), (value) => this.setLook({ lowHz: Math.min(toHz(value), look().highHz / 1.5) }), 'Нижняя граница показанных частот'),
-      slider('до', 0, 1000, 1, () => fromHz(look().highHz), () => hzLabel(look().highHz), (value) => this.setLook({ highHz: Math.max(toHz(value), look().lowHz * 1.5) }), 'Верхняя граница показанных частот'),
-      slider('Порог', 0, 0.85, 0.01, () => look().floor, () => `${String(Math.round(look().floor * 100))} %`, (value) => this.setLook({ floor: value }), 'Тихое ниже порога остаётся тёмным: удары и вокал виднее'),
-      slider('Контраст', 0.4, 3, 0.05, () => look().contrast, () => look().contrast.toFixed(2), (value) => this.setLook({ contrast: value }), 'Больше — темнее фон и ярче громкие места'),
+      slider('Height', 0, 400, 2, () => look().height, () => `${String(Math.round(look().height))} px`, (value) => this.setLook({ height: value }), 'The height can also be changed with the mouse: drag the spectrogram\'s top edge'),
+      slider('Frequencies from', 0, 1000, 1, () => fromHz(look().lowHz), () => hzLabel(look().lowHz), (value) => this.setLook({ lowHz: Math.min(toHz(value), look().highHz / 1.5) }), 'The lower edge of the shown frequencies'),
+      slider('to', 0, 1000, 1, () => fromHz(look().highHz), () => hzLabel(look().highHz), (value) => this.setLook({ highHz: Math.max(toHz(value), look().lowHz * 1.5) }), 'The upper edge of the shown frequencies'),
+      slider('Threshold', 0, 0.85, 0.01, () => look().floor, () => `${String(Math.round(look().floor * 100))} %`, (value) => this.setLook({ floor: value }), 'Quiet sound below the threshold stays dark: hits and vocals stand out'),
+      slider('Contrast', 0.4, 3, 0.05, () => look().contrast, () => look().contrast.toFixed(2), (value) => this.setLook({ contrast: value }), 'More — darker background and brighter loud parts'),
     );
     const reset = document.createElement('div');
     reset.className = 'ce-panel-buttons';
     const resetButton = document.createElement('button');
-    resetButton.textContent = 'Как было';
+    resetButton.textContent = 'As it was';
     resetButton.addEventListener('click', () => {
       this.setLook({ ...DEFAULT_LOOK });
       sync();
@@ -2528,14 +2528,14 @@ export class Timeline {
       tools.className = 'th-ruler';
       tools.style.height = `${String(RULER_H)}px`;
       tools.style.lineHeight = `${String(RULER_H)}px`;
-      tools.textContent = 'Колонки сетки (слева направо)';
+      tools.textContent = 'Grid columns (left to right)';
       box.append(tools);
       list.classList.add('th-lanes');
       for (let lane = 0; lane < 4; lane++) {
         const item = document.createElement('div');
         item.className = 'th-lane';
-        item.innerHTML = `<b>${String(lane + 1)}</b><span>${lane < 2 ? 'левая половина' : 'правая половина'}</span>`;
-        item.title = 'Точки справа от ноты — её ряд: нижняя — низ, средняя — середина, верхняя — верх';
+        item.innerHTML = `<b>${String(lane + 1)}</b><span>${lane < 2 ? 'left half' : 'right half'}</span>`;
+        item.title = 'The dots right of a note show its row: lower — bottom, middle — middle, upper — top';
         list.append(item);
       }
     } else if (this.boxMode) {
@@ -2549,7 +2549,7 @@ export class Timeline {
       const hint = document.createElement('div');
       hint.className = 'nm-dim';
       hint.style.cssText = 'padding:8px 10px;font-size:11px;line-height:1.5;white-space:normal';
-      hint.textContent = this.animMode ? 'Блоки вращения, перемещения и эффектов групп света игры. Только просмотр: клик по блоку — перейти к нему. Shift + колесо — листать группы.' : 'Блоки цвета групп света игры. Только просмотр: клик по блоку — перейти к нему. Shift + колесо — листать группы.';
+      hint.textContent = this.animMode ? 'Game rotation, translation and light-effect blocks. Read-only: click a block to jump to it. Shift + wheel scrolls groups.' : 'Game light-colour blocks. Read-only: click a block to jump to it. Shift + wheel scrolls groups.';
       list.append(hint);
     } else if (this.animMode) {
       // (the scene side: the animation's lines are named on the timeline itself)
@@ -2557,13 +2557,13 @@ export class Timeline {
       tools.className = 'th-ruler';
       tools.style.height = `${String(RULER_H)}px`;
       tools.style.lineHeight = `${String(RULER_H)}px`;
-      tools.textContent = 'Анимация сцены';
+      tools.textContent = 'Scene animation';
       tools.append(this.boxToggle());
       box.append(tools);
       const hint = document.createElement('div');
       hint.className = 'nm-dim';
       hint.style.cssText = 'padding:8px 10px;font-size:11px;line-height:1.5;white-space:normal';
-      hint.textContent = 'Ромбы — ключи: клик — выбрать и перейти, тянуть — сдвинуть, двойной клик по строке — новый ключ, ПКМ — плавность и повтор, Delete — удалить. ▸ слева от строки — кривые: точки тянутся вверх-вниз (Shift — только значение), нижний край строки — высота. Строка «движения»: двойной клик или ПКМ — добавить, блоки тянутся и растягиваются. Shift + колесо — листать строки.';
+      hint.textContent = 'Diamonds are keys: click — select and go to it, drag — move, double-click a line — a new key, right-click — easing and repeat, Delete — remove. ▸ left of a line — curves: drag points up and down (Shift — value only), the line\'s lower edge — its height. The “motions” line: double-click or right-click — add; blocks are dragged and stretched. Shift + wheel — scroll the lines.';
       list.append(hint);
     } else box.append(this.headerTools());
     if (this.alt === null) {
@@ -2585,21 +2585,21 @@ export class Timeline {
     if (spectroHeight >= 22) {
       const settings = document.createElement('button');
       settings.textContent = '⚙';
-      settings.title = 'Настройки спектрограммы: высота, частоты, яркость';
+      settings.title = 'Spectrogram settings: height, frequencies, brightness';
       settings.addEventListener('click', (event) => {
         const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
         this.openSpectroPanel(rect.right + 4, rect.top);
       });
       const head = document.createElement('div');
       head.className = 'th-spectro-head';
-      head.append(Object.assign(document.createElement('span'), { textContent: 'Спектрограмма' }), settings);
+      head.append(Object.assign(document.createElement('span'), { textContent: 'Spectrogram' }), settings);
       spectro.append(head);
     }
     // the grid and the playback speed: under the rows' names (in the overview line when there is no room)
     const roomy = spectroHeight >= PLAY_ROOM;
     this.playPlacedRoomy = roomy;
     if (roomy) spectro.append(this.playControls(false));
-    spectro.title = 'Верхний край спектрограммы тянется мышью; ПКМ — настройки';
+    spectro.title = 'Drag the spectrogram\'s top edge with the mouse; right click — settings';
     spectro.addEventListener('contextmenu', (event) => {
       event.preventDefault();
       this.openSpectroPanel(event.clientX, event.clientY);
@@ -2607,14 +2607,14 @@ export class Timeline {
     const nav = document.createElement('div');
     nav.className = 'th-nav';
     nav.style.height = `${String(NAV_H)}px`;
-    if (roomy) nav.textContent = 'Вся песня';
+    if (roomy) nav.textContent = 'Whole song';
     else nav.append(this.playControls(true));
     if (spectroHeight <= 0) {
       // (the spectrogram hidden: brought back from here)
       const show = document.createElement('button');
       show.className = 'th-tool';
-      show.textContent = '▴ спектр.';
-      show.title = 'Показать спектрограмму (её настройки — ПКМ здесь)';
+      show.textContent = '▴ spectr.';
+      show.title = 'Show the spectrogram (its settings — right click here)';
       show.style.cssText = 'float:right;margin-top:-3px;padding:0 6px;font-size:11px';
       show.addEventListener('click', () => this.setLook({ height: DEFAULT_LOOK.height }));
       nav.append(show);
@@ -2623,7 +2623,7 @@ export class Timeline {
       event.preventDefault();
       this.openSpectroPanel(event.clientX, event.clientY - 220);
     });
-    nav.title = 'Обзор песни: тяните рамку, чтобы листать, её края — чтобы менять масштаб; клик — перейти туда. Красная черта — курсор';
+    nav.title = 'Song overview: drag the frame to scroll, its edges to zoom; click — go there. The red line is the cursor';
     box.append(list, spectro, nav);
     this.needsDraw = true;
   }
@@ -2644,7 +2644,7 @@ export class Timeline {
       return item;
     };
     if (editor.focus !== null) {
-      tools.append(button('◂', 'Выйти из группы (Esc)', () => editor.enterGroup(null)));
+      tools.append(button('◂', 'Leave the group (Esc)', () => editor.enterGroup(null)));
       const path = editor.focusPath();
       path.forEach((group, index) => {
         const crumb = document.createElement('button');
@@ -2659,10 +2659,10 @@ export class Timeline {
     }
     const count = editor.lightSelection.size;
     tools.append(
-      button(count > 0 ? `＋ Группа (${String(count)})` : '＋ Группа', 'Сгруппировать выбранные light ID (Ctrl+G). Выбирайте их в строках ламп или на мини-карте', () => void this.groupSelected(), count === 0 || editor.project === null),
+      button(count > 0 ? `＋ Group (${String(count)})` : '＋ Group', 'Group the picked light IDs (Ctrl+G). Pick them in the light rows or on the mini map', () => void this.groupSelected(), count === 0 || editor.project === null),
     );
     tools.append(
-      button('Шаблоны ▾', 'Готовые группы: кольца, лазеры парами, лампы по порядку', (event) => {
+      button('Templates ▾', 'Ready-made groups: rings, lasers in pairs, lights in order', (event) => {
         const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
         showMenu(rect.left, rect.bottom + 2, this.templateMenu());
       }, editor.project === null),
@@ -2676,37 +2676,37 @@ export class Timeline {
     const items: MenuItem[] = [];
     const types = [...editor.lightsByType.keys()].sort((a, b) => a - b);
     for (const type of editor.ringTypes()) {
-      items.push({ label: `Кольца — ${lightGroupName(type)}`, heading: true });
-      items.push({ label: 'По кольцам', hint: 'одно событие — одно кольцо', action: () => editor.ringPreset(type, 'rings') });
-      items.push({ label: 'По линиям', hint: 'одно событие — одна линия', action: () => editor.ringPreset(type, 'lines') });
+      items.push({ label: `Rings — ${lightGroupName(type)}`, heading: true });
+      items.push({ label: 'By rings', hint: 'one event — one ring', action: () => editor.ringPreset(type, 'rings') });
+      items.push({ label: 'By lines', hint: 'one event — one line', action: () => editor.ringPreset(type, 'lines') });
     }
     const moving = editor.movingLasers();
     if (moving.left.length + moving.right.length > 0) {
-      items.push({ label: `Подвижные лазеры (${String(moving.left.length + moving.right.length)})`, heading: true });
-      items.push({ label: 'По сторонам', hint: 'только вращающиеся: левые, правые', action: () => editor.movingLasersPreset('sides') });
-      items.push({ label: 'Парами', hint: 'ближний левый с ближним правым…', action: () => editor.movingLasersPreset('pairs') });
+      items.push({ label: `Moving lasers (${String(moving.left.length + moving.right.length)})`, heading: true });
+      items.push({ label: 'By sides', hint: 'rotating ones only: left, right', action: () => editor.movingLasersPreset('sides') });
+      items.push({ label: 'In pairs', hint: 'near left with near right…', action: () => editor.movingLasersPreset('pairs') });
     }
     if (types.includes(2) && types.includes(3)) {
-      items.push({ label: 'Левые + правые лазеры', heading: true });
-      items.push({ label: 'Парами', hint: 'ближний левый с ближним правым…', action: () => editor.laserPreset('pairs', 2, 3) });
-      items.push({ label: 'По сторонам', hint: 'левые, потом правые', action: () => editor.laserPreset('sides', 2, 3) });
+      items.push({ label: 'Left + right lasers', heading: true });
+      items.push({ label: 'In pairs', hint: 'near left with near right…', action: () => editor.laserPreset('pairs', 2, 3) });
+      items.push({ label: 'By sides', hint: 'left, then right', action: () => editor.laserPreset('sides', 2, 3) });
     }
     if (types.includes(0)) {
       items.push({ label: lightGroupName(0), heading: true });
-      items.push({ label: 'Зеркальными парами', hint: 'левая и правая половины', action: () => editor.laserPreset('pairs', 0, null) });
-      items.push({ label: 'По сторонам', action: () => editor.laserPreset('sides', 0, null) });
+      items.push({ label: 'Mirrored pairs', hint: 'left and right halves', action: () => editor.laserPreset('pairs', 0, null) });
+      items.push({ label: 'By sides', action: () => editor.laserPreset('sides', 0, null) });
     }
     const replaced = editor.replacedTypes();
     const removed = editor.removedTypes();
     if (replaced.size > 0 || removed.length > 0) {
-      items.push({ label: 'Скрытые строки', heading: true });
-      for (const [type, id] of replaced) items.push({ label: `Вернуть «${lightGroupName(type)}»`, hint: `вместо неё — «${findGroup(editor.groups, id)?.group.name ?? ''}»`, action: () => editor.restoreType(type) });
-      for (const type of removed) items.push({ label: `Вернуть «${lightGroupName(type)}»`, hint: 'удалена', action: () => editor.bringBackType(type) });
+      items.push({ label: 'Hidden rows', heading: true });
+      for (const [type, id] of replaced) items.push({ label: `Redo "${lightGroupName(type)}"`, hint: `in its place — "${findGroup(editor.groups, id)?.group.name ?? ''}"`, action: () => editor.restoreType(type) });
+      for (const type of removed) items.push({ label: `Redo «${lightGroupName(type)}»`, hint: 'deleted', action: () => editor.bringBackType(type) });
     }
-    items.push({ label: 'Лампы одной группы по порядку', heading: true });
+    items.push({ label: 'A group\'s lights in order', heading: true });
     for (const type of types) {
-      items.push({ label: `${lightGroupName(type)}: слева направо`, action: () => editor.orderedPreset(type, 'x') });
-      items.push({ label: `${lightGroupName(type)}: от ближних к дальним`, action: () => editor.orderedPreset(type, 'z') });
+      items.push({ label: `${lightGroupName(type)}: left to right`, action: () => editor.orderedPreset(type, 'x') });
+      items.push({ label: `${lightGroupName(type)}: near to far`, action: () => editor.orderedPreset(type, 'z') });
     }
     return items;
   }
@@ -2714,7 +2714,7 @@ export class Timeline {
   async groupSelected() {
     const editor = this.editor;
     if (editor.lightSelection.size === 0) return;
-    const name = await ask('Название группы', `Группа ${String(editor.groups.length + 1)}`);
+    const name = await ask('Group name', `Group ${String(editor.groups.length + 1)}`);
     if (name !== null) editor.groupSelectedLights(name);
   }
 
@@ -2753,29 +2753,29 @@ export class Timeline {
     };
     if (row.kind === 'group') {
       item.append(
-        toggle(row.expanded, row.lights.length > 0, row.expanded ? 'Свернуть' : `Раскрыть (${String(row.lights.length)} light ID)`, () => editor.toggleExpanded(row.type)),
+        toggle(row.expanded, row.lights.length > 0, row.expanded ? 'Collapse' : `Expand (${String(row.lights.length)} light ID)`, () => editor.toggleExpanded(row.type)),
         swatch(groupHue(row.type)),
         text(row.label, 'th-name'),
         text(row.lights.length > 0 ? String(row.lights.length) : '', 'th-count'),
       );
-      item.title = `${tr('Группа света (тип событий {0}; в других окружениях — «{1}»).', row.type, classicGroupName(row.type))} ${tr('Клик — выбрать его лампы; если выделен кусок песни — ещё и выделить его события в куске (ещё клик — снять). ПКМ — действия')}`;
+      item.title = `${tr('Light group (event type {0}; in other environments — “{1}”).', row.type, classicGroupName(row.type))} ${tr('Click — pick its lights; with a stretch of the song picked — also select its events in it (click again — clear). Right click — actions')}`;
       item.addEventListener('click', (event) => {
         if (!this.headerDragged) this.pickRow(row, editor.rowLights(row).map((light) => lightKey(light.type, light.id)), null, event.ctrlKey || event.metaKey || event.shiftKey);
       });
       item.addEventListener('contextmenu', (event) => {
         event.preventDefault();
         showMenu(event.clientX, event.clientY, [
-          { label: row.expanded ? 'Свернуть' : 'Раскрыть light ID', action: () => editor.toggleExpanded(row.type), disabled: row.lights.length === 0 },
-          { label: 'Выбрать все лампы', action: () => editor.selectLights(row.lights.map((id) => lightKey(row.type, id))) },
-          { label: 'Группа из всех его ламп', action: () => void ask('Название группы', row.label).then((name) => name !== null && editor.addGroup(name, row.lights.map((id) => ({ kind: 'light', type: row.type, id })))) },
+          { label: row.expanded ? 'Collapse' : 'Expand light IDs', action: () => editor.toggleExpanded(row.type), disabled: row.lights.length === 0 },
+          { label: 'Pick all lights', action: () => editor.selectLights(row.lights.map((id) => lightKey(row.type, id))) },
+          { label: 'Group of all its lights', action: () => void ask('Group name', row.label).then((name) => name !== null && editor.addGroup(name, row.lights.map((id) => ({ kind: 'light', type: row.type, id })))) },
           ...(editor.ringTypes().includes(row.type)
-            ? [null, { label: 'Группа по кольцам', hint: 'одно событие — одно кольцо', action: () => editor.ringPreset(row.type, 'rings') }, { label: 'Группа по линиям', hint: 'одно событие — одна линия', action: () => editor.ringPreset(row.type, 'lines') }]
+            ? [null, { label: 'Group by rings', hint: 'one event — one ring', action: () => editor.ringPreset(row.type, 'rings') }, { label: 'Group by lines', hint: 'one event — one line', action: () => editor.ringPreset(row.type, 'lines') }]
             : []),
           null,
-          { label: 'Свет по звуку…', hint: 'удары бочки, малого, хэтов', action: () => soundDialog(editor, row) },
+          { label: 'Lights from sound…', hint: 'kick, snare, hi-hat hits', action: () => soundDialog(editor, row) },
           null,
-          { label: 'Удалить строку', hint: 'вернуть — в «Шаблонах»', action: () => {
-            if (window.confirm(`Убрать строку «${row.label}» с таймлайна? Её события останутся в карте (видны в группах с её лампами); вернуть строку можно в меню «Шаблоны» → «Скрытые строки».`)) editor.removeType(row.type);
+          { label: 'Delete row', hint: 'bring it back — in “Templates”', action: () => {
+            if (window.confirm(`Remove the row "${row.label}" from the timeline? Its events stay in the map (visible in the groups with its lamps); the row can be restored in "Templates" → "Hidden rows".`)) editor.removeType(row.type);
           } },
         ]);
       });
@@ -2785,20 +2785,20 @@ export class Timeline {
       const enter = document.createElement('button');
       enter.className = 'th-enter';
       enter.textContent = '⤵';
-      enter.title = 'Войти в группу (двойной клик)';
+      enter.title = 'Enter the group (double click)';
       enter.addEventListener('mousedown', (event) => event.stopPropagation());
       enter.addEventListener('click', (event) => {
         event.stopPropagation();
         editor.enterGroup(group.id);
       });
       item.append(
-        toggle(row.expanded, group.items.length > 0, row.expanded ? 'Свернуть' : 'Раскрыть', () => editor.toggleGroupExpanded(group.id)),
+        toggle(row.expanded, group.items.length > 0, row.expanded ? 'Collapse' : 'Expand', () => editor.toggleGroupExpanded(group.id)),
         swatch(customHue(group.name)),
         text(row.label, 'th-name'),
         text(String(lights.length), 'th-count'),
       );
       if (editor.focus !== group.id) item.append(enter);
-      item.title = tr('{0}: ламп — {1}. Клик — выбрать её лампы; если выделен кусок песни — ещё и выделить её события в куске (ещё клик — снять); двойной — войти, ПКМ — действия', group.name, lights.length);
+      item.title = tr('{0}: {1} lights. Click to pick its lights; with a stretch of the song picked, also select its events in it (click again to let go); double-click to go in, right-click for actions', group.name, lights.length);
       item.addEventListener('click', (event) => {
         if (!this.headerDragged) this.pickRow(row, lights.map((light) => lightKey(light.type, light.id)), row.parent, event.ctrlKey || event.metaKey || event.shiftKey);
       });
@@ -2812,7 +2812,7 @@ export class Timeline {
       const key = lightKey(row.type, row.id);
       if (editor.lightSelection.has(key)) item.classList.add('selected');
       if (editor.pickedLight?.type === row.type && editor.pickedLight.id === row.id) item.classList.add('picked');
-      item.title = 'Клик — выбрать лампу (Ctrl — добавить, Shift — диапазон), ПКМ — действия';
+      item.title = 'Click — pick a light (Ctrl — add, Shift — range), right click — actions';
       item.addEventListener('click', (event) => {
         if (this.headerDragged) return;
         if (event.shiftKey && this.lastLightRow !== null) {
@@ -2843,9 +2843,9 @@ export class Timeline {
         };
         walk(groups, 0);
         showMenu(event.clientX, event.clientY, [
-          { label: `Сгруппировать выбранные (${String(picked.length)})`, hint: 'Ctrl+G', action: () => void this.groupSelected() },
-          ...(row.parent !== null ? [{ label: 'Убрать из группы', action: () => editor.removeLightsFromGroup(row.parent!, picked) }] : []),
-          ...(addTo.length > 0 ? [null, { label: 'Добавить в группу', heading: true }, ...addTo] : []),
+          { label: `Group the selection (${String(picked.length)})`, hint: 'Ctrl+G', action: () => void this.groupSelected() },
+          ...(row.parent !== null ? [{ label: 'Remove from the group', action: () => editor.removeLightsFromGroup(row.parent!, picked) }] : []),
+          ...(addTo.length > 0 ? [null, { label: 'Add to the group', heading: true }, ...addTo] : []),
         ]);
       });
     } else if (row.kind === 'box') {
@@ -2856,7 +2856,7 @@ export class Timeline {
       if (row.category === true) {
         const base = row.key.slice('boxcat:'.length);
         item.append(
-          toggle(row.expanded, true, row.expanded ? 'Свернуть' : `Раскрыть (групп: ${String(row.count)})`, () => {
+          toggle(row.expanded, true, row.expanded ? 'Collapse' : `Expand (groups: ${String(row.count)})`, () => {
             if (this.boxCats.has(base)) this.boxCats.delete(base);
             else this.boxCats.add(base);
             this.renderHeaders(true);
@@ -2865,10 +2865,10 @@ export class Timeline {
           text(row.label, 'th-name'),
           text(String(row.count), 'th-count'),
         );
-        item.title = 'Группы света одной части окружения (Left/Right, Local/Global). ▸ раскрывает их строки';
+        item.title = 'The light groups of one part of the environment (Left/Right, Local/Global). ▸ opens their rows';
       } else if (row.element === null) {
         item.append(
-          toggle(row.expanded, row.count > 0, row.expanded ? 'Свернуть' : `Раскрыть (элементов: ${String(row.count)})`, () => {
+          toggle(row.expanded, row.count > 0, row.expanded ? 'Collapse' : `Expand (items: ${String(row.count)})`, () => {
             if (this.boxOpen.has(row.group)) this.boxOpen.delete(row.group);
             else this.boxOpen.add(row.group);
             this.renderHeaders(true);
@@ -2877,24 +2877,24 @@ export class Timeline {
           text(row.label, 'th-name'),
           text(row.count > 0 ? String(row.count) : '', 'th-count'),
         );
-        item.title = row.missing ? 'В окружении нет такой группы света: блоки карты на ней ничего не зажигают' : 'Группа света игры (GLS). Клик — вспышка всех её источников в 3D; ▸ раскрывает группу по элементам';
+        item.title = row.missing ? 'This light group is missing from the environment: its map blocks light nothing' : 'Game light group (GLS). Click — flash all its lights in 3D; ▸ expands the group by element';
         item.addEventListener('click', () => {
           if (row.missing) return;
           editor.flashLights(Array.from({ length: row.count }, (_, id) => ({ kind: 'light', type: row.group, id })));
         });
       } else {
         item.textContent = row.label;
-        item.title = 'Клик — вспышка этого элемента GLS в 3D';
+        item.title = 'Click — flash this GLS element in 3D';
         item.addEventListener('click', () => {
           if (!row.missing) editor.flashLights([{ kind: 'light', type: row.group, id: row.element! }]);
         });
       }
     } else if (row.kind === 'poses') {
       item.textContent = `${row.ring === 'zoom' ? '⇹' : row.ring === 'lasers' ? '✳' : '◎'} ${row.label}`;
-      item.title = row.ring === 'lasers' ? 'Вращающиеся лазеры: протяните по строке, чтобы сделать блок; двойной клик по блоку — его настройки (крутятся рядом, повороты по шагам). Длина блока — сколько крутятся / сколько шагов' : row.ring === 'zoom' ? 'Зум колец: протяните по строке, чтобы сделать блок; двойной клик по блоку — редактор расстояний между кольцами' : 'Точные позы колец: протяните по строке, чтобы сделать блок; двойной клик по блоку — редактор поз';
+      item.title = row.ring === 'lasers' ? 'Rotating lasers: drag along the row to make a block; double click a block — its settings (spin in a row, turns in steps). The block\'s length — how long they spin / how many steps' : row.ring === 'zoom' ? 'Ring zoom: drag along the row to make a block; double click a block — the ring distance editor' : 'Exact ring poses: drag along the row to make a block; double click a block — the pose editor';
     } else {
       item.textContent = row.label;
-      if (row.kind === 'raw' && isRingRow(row.type)) item.title = tr('Клик — событие самой игры (ромб). Протянуть — событие Lumatic такой длины (поза, зум, лазеры). Конец полосы тянется — длина перехода; у событий Chroma со своей скоростью — скорость.');
+      if (row.kind === 'raw' && isRingRow(row.type)) item.title = tr('Click: the game\'s own event (a diamond). Drag along: a Lumatic event that long (a pose, the zoom, the lasers). Drag a bar\'s end: the move\'s length; for Chroma events with a speed of their own, the speed.');
     }
     // the lights and subgroups of a user's group, and the top rows of lights: dragged into another order
     const top = editor.focus === null && row.depth === 0 && (row.kind === 'group' || row.kind === 'custom');
@@ -2986,26 +2986,26 @@ export class Timeline {
     const picked = editor.selectedLights();
     const lamps = editor.sceneLampKeys(groupLights(group));
     showMenu(x, y, [
-      { label: 'Войти в группу', action: () => editor.enterGroup(group.id), disabled: editor.focus === group.id },
-      ...(lamps.length > 0 ? [{ label: '🏛 Показать в окружении', hint: 'лампы сцены', action: () => editor.showInScene(lamps) }] : []),
-      { label: 'Переименовать…', action: () => void ask('Новое название', group.name).then((name) => name !== null && editor.renameGroup(group.id, name)) },
-      { label: 'Выбрать её лампы', action: () => editor.selectLights(groupLights(group).map((light) => lightKey(light.type, light.id)), 'replace', group.id) },
+      { label: 'Enter the group', action: () => editor.enterGroup(group.id), disabled: editor.focus === group.id },
+      ...(lamps.length > 0 ? [{ label: '🏛 Show in the environment', hint: 'scene lights', action: () => editor.showInScene(lamps) }] : []),
+      { label: 'Rename…', action: () => void ask('New name', group.name).then((name) => name !== null && editor.renameGroup(group.id, name)) },
+      { label: 'Pick its lights', action: () => editor.selectLights(groupLights(group).map((light) => lightKey(light.type, light.id)), 'replace', group.id) },
       group.takesLights === true
-        ? { label: 'Вернуть лампы в строки окружения', hint: 'они снова и там', action: () => editor.setTakesLights(group.id, false) }
-        : { label: 'Забрать лампы из строк окружения', hint: 'там останутся остальные', action: () => editor.setTakesLights(group.id, true) },
-      { label: 'Свет по звуку…', hint: 'удары бочки, малого, хэтов', action: () => soundDialog(editor, row) },
+        ? { label: 'Give the lights back to the environment rows', hint: 'they\'re there again too', action: () => editor.setTakesLights(group.id, false) }
+        : { label: 'Take the lights from the environment rows', hint: 'the rest stay there', action: () => editor.setTakesLights(group.id, true) },
+      { label: 'Lights from sound…', hint: 'kick, snare, hi-hat hits', action: () => soundDialog(editor, row) },
       null,
-      { label: 'Сортировать', heading: true },
+      { label: 'Sort', heading: true },
       ...SORTS.map(([key, label]) => ({ label, action: () => editor.sortGroup(group.id, key) })),
       null,
-      { label: `Добавить выбранные лампы (${String(picked.length)})`, action: () => editor.addLightsToGroup(group.id, picked), disabled: picked.length === 0 },
-      { label: `Убрать выбранные лампы`, action: () => editor.removeLightsFromGroup(group.id, picked), disabled: picked.length === 0 },
-      { label: 'Подгруппа из выбранных', hint: 'Ctrl+G', action: () => void this.groupSelected(), disabled: picked.length === 0 },
+      { label: `Add the selected lights (${String(picked.length)})`, action: () => editor.addLightsToGroup(group.id, picked), disabled: picked.length === 0 },
+      { label: `Remove the picked lights`, action: () => editor.removeLightsFromGroup(group.id, picked), disabled: picked.length === 0 },
+      { label: 'Subgroup from the picked ones', hint: 'Ctrl+G', action: () => void this.groupSelected(), disabled: picked.length === 0 },
       null,
-      ...[...editor.replacedTypes()].filter(([, id]) => id === group.id).map(([type]) => ({ label: `Вернуть строку «${lightGroupName(type)}»`, hint: 'группа стоит вместо неё', action: () => editor.restoreType(type) })),
-      ...(row.parent !== null ? [{ label: 'Разгруппировать', hint: 'лампы — в группу выше', action: () => editor.deleteGroup(group.id, true) }] : []),
-      { label: 'Удалить группу', hint: 'события останутся на лампах', action: () => {
-        if (window.confirm(`Удалить группу «${group.name}»? Её события останутся на тех же лампах.`)) editor.deleteGroup(group.id, false);
+      ...[...editor.replacedTypes()].filter(([, id]) => id === group.id).map(([type]) => ({ label: `Redo the row "${lightGroupName(type)}"`, hint: 'the group stands in its place', action: () => editor.restoreType(type) })),
+      ...(row.parent !== null ? [{ label: 'Ungroup', hint: 'lights — into the group above', action: () => editor.deleteGroup(group.id, true) }] : []),
+      { label: 'Delete group', hint: 'events stay on the lights', action: () => {
+        if (window.confirm(`Delete the group "${group.name}"? Its events stay on the same lights.`)) editor.deleteGroup(group.id, false);
       } },
     ]);
   }
@@ -3267,7 +3267,7 @@ export class Timeline {
       const { x, y } = local(event);
       const flag = y < RULER_H ? this.bookmarkAt(x, y) : null;
       if (flag !== null) {
-        void ask('Название метки', flag.name).then((name) => name !== null && this.editor.updateBookmark(flag.id, (item) => (item.name = name)));
+        void ask('Bookmark name', flag.name).then((name) => name !== null && this.editor.updateBookmark(flag.id, (item) => (item.name = name)));
         return;
       }
       const hit = this.hit(x, y);
@@ -3531,8 +3531,8 @@ export class Timeline {
         if (range !== null && Math.abs(range.end - range.start) * this.pxPerBeat < 3) {
           this.editor.setSongRange(null);
           if (this.notesMode) this.editor.selectNotes([]);
-        } else if (range !== null && this.notesMode) this.editor.setStatus(tr('Выделено: доли {0}–{1}, объектов: {2}. L — по кругу', round3(Math.min(range.start, range.end)), round3(Math.max(range.start, range.end)), this.editor.noteSelection.size));
-        else if (range !== null) this.editor.setStatus(`Выделено: доли ${String(round3(Math.min(range.start, range.end)))}–${String(round3(Math.max(range.start, range.end)))}. ПКМ по выделению — превью песни, проиграть по кругу`);
+        } else if (range !== null && this.notesMode) this.editor.setStatus(tr('Selected: beats {0}–{1}, objects: {2}. L to loop', round3(Math.min(range.start, range.end)), round3(Math.max(range.start, range.end)), this.editor.noteSelection.size));
+        else if (range !== null) this.editor.setStatus(`Selected: beats ${String(round3(Math.min(range.start, range.end)))}–${String(round3(Math.max(range.start, range.end)))}. Right-click the selection for the song preview, play it in a loop`);
       }
       const brush = this.editor.tool;
       if (drag.kind === 'create' && brush.kind === 'ring') {
@@ -3540,7 +3540,7 @@ export class Timeline {
         // along: that long
         const type = drag.row.kind === 'raw' ? drag.row.type : null;
         if (type === null || !brush.types.includes(type)) {
-          this.editor.setStatus(tr('Кисть «{0}» ставится на строку «{1}»', tr(brush.name), brush.types.map((item) => otherEventName(item)).join(' / ')));
+          this.editor.setStatus(tr('The "{0}" brush goes on the "{1}" row', tr(brush.name), brush.types.map((item) => otherEventName(item)).join(' / ')));
           this.needsDraw = true;
           return;
         }
@@ -3618,7 +3618,7 @@ export class Timeline {
       } else if (drag.kind === 'move') {
         if (drag.idShift !== 0) {
           this.editor.changed(true);
-          this.editor.setStatus(`Сдвиг по light ID: ${drag.idShift > 0 ? '+' : ''}${String(drag.idShift)}`);
+          this.editor.setStatus(`Light-ID shift: ${drag.idShift > 0 ? '+' : ''}${String(drag.idShift)}`);
         }
         // (effects by sound: made anew from the song where they are now)
         this.editor.remakeSoundEffects([...drag.effectOrigin.keys()]);

@@ -29,40 +29,40 @@ export function laserDialog(editor: Editor, blockId: string | null = null, brush
   const box = document.createElement('div');
   box.className = 'ce-dialog adjust-dialog steps-dialog';
   box.innerHTML = `
-    <div class="ce-dialog-title">Лазеры</div>
-    <div class="steps-line"><span class="adjust-head">Какие</span><span class="steps-buttons" data-id="sides"></span></div>
-    <div class="steps-line"><span class="adjust-head">Что делают</span><span class="steps-buttons" data-id="mode"></span></div>
-    <div class="steps-line"><span class="adjust-head">Сторона</span><span class="steps-buttons" data-id="direction"></span></div>
+    <div class="ce-dialog-title">Lasers</div>
+    <div class="steps-line"><span class="adjust-head">Which</span><span class="steps-buttons" data-id="sides"></span></div>
+    <div class="steps-line"><span class="adjust-head">What they do</span><span class="steps-buttons" data-id="mode"></span></div>
+    <div class="steps-line"><span class="adjust-head">Side</span><span class="steps-buttons" data-id="direction"></span></div>
     <div data-id="spin" class="laser-part">
       <div class="adjust-pair">
-        <label>Скорость <input type="number" data-id="speed" min="0.05" step="0.25"></label>
-        <label>Длится, долей <input type="number" data-id="length" min="0.0625" step="1"></label>
+        <label>Speed <input type="number" data-id="speed" min="0.05" step="0.25"></label>
+        <label>Lasts, beats <input type="number" data-id="length" min="0.0625" step="1"></label>
       </div>
-      <div class="steps-line"><span class="adjust-head">Откуда</span><span class="steps-buttons" data-id="from"></span></div>
-      <div class="steps-line"><span class="adjust-head">В конце</span><span class="steps-buttons" data-id="end"></span></div>
+      <div class="steps-line"><span class="adjust-head">From</span><span class="steps-buttons" data-id="from"></span></div>
+      <div class="steps-line"><span class="adjust-head">At the end</span><span class="steps-buttons" data-id="end"></span></div>
     </div>
     <div data-id="steps" class="laser-part">
       <div class="adjust-pair">
-        <label>Угол за шаг, ° <input type="number" data-id="angle" step="5"></label>
-        <label>Шагов <input type="number" data-id="count" min="1" max="64" step="1"></label>
+        <label>Angle per step, ° <input type="number" data-id="angle" step="5"></label>
+        <label>Steps <input type="number" data-id="count" min="1" max="64" step="1"></label>
       </div>
-      <div class="steps-line"><span class="adjust-head">Шаг каждые, долей</span><span class="steps-buttons" data-id="every"></span></div>
-      <div class="steps-line"><span class="adjust-head">Поворот</span><span class="steps-buttons" data-id="turn"></span></div>
-      <label class="adjust-check"><input type="checkbox" data-id="fromRow"> Сначала выстроить в ряд (исходное положение окружения)</label>
-      <div class="steps-line"><span class="adjust-head">В конце</span><span class="steps-buttons" data-id="stepsEnd"></span></div>
+      <div class="steps-line"><span class="adjust-head">A step every, beats</span><span class="steps-buttons" data-id="every"></span></div>
+      <div class="steps-line"><span class="adjust-head">Turn</span><span class="steps-buttons" data-id="turn"></span></div>
+      <label class="adjust-check"><input type="checkbox" data-id="fromRow"> First line up in a row (the environment's starting position)</label>
+      <div class="steps-line"><span class="adjust-head">At the end</span><span class="steps-buttons" data-id="stepsEnd"></span></div>
     </div>
     <div data-id="sway" class="laser-part">
       <div class="adjust-pair">
-        <label>Качаются на, ° в каждую сторону <input type="number" data-id="swayAngle" min="1" step="5"></label>
-        <label>Длится, долей <input type="number" data-id="swayLength" min="0.25" step="1"></label>
+        <label>Sway by, ° each way <input type="number" data-id="swayAngle" min="1" step="5"></label>
+        <label>Lasts, beats <input type="number" data-id="swayLength" min="0.25" step="1"></label>
       </div>
-      <div class="steps-line"><span class="adjust-head">Туда и обратно за, долей</span><span class="steps-buttons" data-id="swayEvery"></span></div>
-      <label class="adjust-check"><input type="checkbox" data-id="swayRow"> Сначала выстроить в ряд (исходное положение окружения)</label>
-      <div class="steps-line"><span class="adjust-head">В конце</span><span class="steps-buttons" data-id="swayEnd"></span></div>
+      <div class="steps-line"><span class="adjust-head">There and back in, beats</span><span class="steps-buttons" data-id="swayEvery"></span></div>
+      <label class="adjust-check"><input type="checkbox" data-id="swayRow"> First line up in a row (the environment's starting position)</label>
+      <div class="steps-line"><span class="adjust-head">At the end</span><span class="steps-buttons" data-id="swayEnd"></span></div>
     </div>
     <canvas class="steps-picture" data-id="picture" width="400" height="64"></canvas>
     <div class="nm-dim" data-id="summary"></div>
-    <div class="ce-dialog-buttons"><span class="nm-dim">Нужен Chroma</span><span class="adjust-gap"></span><button type="button" data-id="cancel">Отмена</button><button type="button" class="primary" data-id="apply">${old === undefined ? (brush !== undefined ? 'Ставить мышью' : 'Поставить') : 'Готово'}</button></div>`;
+    <div class="ce-dialog-buttons"><span class="nm-dim">Needs Chroma</span><span class="adjust-gap"></span><button type="button" data-id="cancel">Cancel</button><button type="button" class="primary" data-id="apply">${old === undefined ? (brush !== undefined ? 'Place with the mouse' : 'Apply') : 'Done'}</button></div>`;
   shade.append(box);
   document.body.append(shade);
   const el = <T extends HTMLElement>(name: string) => box.querySelector<T>(`[data-id="${name}"]`)!;
@@ -88,28 +88,28 @@ export function laserDialog(editor: Editor, blockId: string | null = null, brush
     draw();
     return draw;
   };
-  buttons<LaserMove['sides']>('sides', [['Левые', 'left'], ['Правые', 'right'], ['Обе', 'both']], () => move.sides, (value) => (move.sides = value));
+  buttons<LaserMove['sides']>('sides', [['Left', 'left'], ['Right', 'right'], ['Both', 'both']], () => move.sides, (value) => (move.sides = value));
   buttons<LaserMove['mode']>(
     'mode',
     [
-      ['Повороты по шагам', 'steps', 'На угол за шаг: лазеры поворачиваются и замирают'],
-      ['Крутятся', 'spin', 'Непрерывно, с выбранной скоростью'],
-      ['Качаются', 'sway', 'Вибрато: ровно качаются туда и обратно на заданный угол'],
+      ['Turns in steps', 'steps', 'By an angle per step: the lasers turn and freeze'],
+      ['Spin', 'spin', 'Continuously, at the chosen speed'],
+      ['Sway', 'sway', 'Vibrato: they sway evenly there and back by the angle set'],
     ],
     () => move.mode,
     (value) => (move.mode = value),
   );
-  buttons<LaserMove['end']>('swayEnd', [['Замирают', 'freeze'], ['В исходное', 'reset']], () => (move.end === 'reset' ? 'reset' : 'freeze'), (value) => (move.end = value));
+  buttons<LaserMove['end']>('swayEnd', [['Freeze', 'freeze'], ['Back to start', 'reset']], () => (move.end === 'reset' ? 'reset' : 'freeze'), (value) => (move.end = value));
   el('swayEvery').replaceChildren(
     gridSelect(move.every, (value) => {
       move.every = value;
       update();
     }, [2, 4, 8], null, 'sway'),
   );
-  buttons<LaserMove['direction']>('direction', [['0', 0, 'Левые в одну сторону, правые — в другую (зеркально)'], ['1', 1, 'Наоборот'], ['Случайно', 'random', 'Как в игре']], () => move.direction, (value) => (move.direction = value));
-  buttons<LaserMove['from']>('from', [['Из ряда', 'row', 'Сначала в исходное положение окружения, затем все вместе — ровным рядом'], ['С места', 'place', 'Оттуда, где стоят'], ['Случайно', 'random', 'Как в игре: случайный угол у каждого']], () => move.from, (value) => (move.from = value));
-  buttons<LaserMove['end']>('end', [['Крутятся дальше', 'keep'], ['Замирают', 'freeze'], ['В исходное', 'reset']], () => move.end, (value) => (move.end = value));
-  buttons<LaserMove['end']>('stepsEnd', [['Замирают', 'freeze'], ['В исходное', 'reset']], () => (move.end === 'reset' ? 'reset' : 'freeze'), (value) => (move.end = value));
+  buttons<LaserMove['direction']>('direction', [['0', 0, 'Left ones one way, right ones the other (mirrored)'], ['1', 1, 'The opposite'], ['Random', 'random', 'As in the game']], () => move.direction, (value) => (move.direction = value));
+  buttons<LaserMove['from']>('from', [['From a row', 'row', 'First to the environment\'s starting position, then all together — in an even row'], ['From where they are', 'place', 'From where they stand'], ['Random', 'random', 'As in the game: a random angle for each']], () => move.from, (value) => (move.from = value));
+  buttons<LaserMove['end']>('end', [['Keep spinning', 'keep'], ['Freeze', 'freeze'], ['Back to start', 'reset']], () => move.end, (value) => (move.end = value));
+  buttons<LaserMove['end']>('stepsEnd', [['Freeze', 'freeze'], ['Back to start', 'reset']], () => (move.end === 'reset' ? 'reset' : 'freeze'), (value) => (move.end = value));
   el('every').replaceChildren(
     gridSelect(move.every, (value) => {
       const share = move.every > 0 ? move.turn / move.every : 0.25;
@@ -119,7 +119,7 @@ export function laserDialog(editor: Editor, blockId: string | null = null, brush
     }, [2, 4, 8]),
   );
   const turnShare = () => (move.every > 0 ? move.turn / move.every : 0.25);
-  const SHARES: [string, number][] = [['Рывком', 0.1], ['Быстро', 0.3], ['Плавно', 0.7], ['Весь шаг', 1]];
+  const SHARES: [string, number][] = [['Snap', 0.1], ['Fast', 0.3], ['Smooth', 0.7], ['The whole step', 1]];
   buttons<number>('turn', SHARES.map(([label, value]) => [label, value]), () => SHARES.reduce((best, [, value]) => (Math.abs(value - turnShare()) < Math.abs(best - turnShare()) ? value : best), 0.3), (value) => (move.turn = Math.round(move.every * value * 1000) / 1000));
 
   const numbers: [string, keyof LaserMove][] = [['speed', 'speed'], ['length', 'length'], ['angle', 'angle'], ['count', 'steps'], ['swayAngle', 'angle'], ['swayLength', 'length']];
@@ -183,7 +183,7 @@ export function laserDialog(editor: Editor, blockId: string | null = null, brush
       }
       ctx.fillStyle = '#9aa0b4';
       ctx.font = '10px sans-serif';
-      ctx.fillText(move.mode !== 'spin' ? `${String(Math.round(angle))}°` : index === 0 ? 'ряд' : '…', x0 + 3, 11);
+      ctx.fillText(move.mode !== 'spin' ? `${String(Math.round(angle))}°` : index === 0 ? 'row' : '…', x0 + 3, 11);
       ctx.restore();
     });
   };
@@ -202,7 +202,7 @@ export function laserDialog(editor: Editor, blockId: string | null = null, brush
     const made = newLaserBlock(start, move);
     block = { ...made, id: old?.id ?? block.id, name: made.name };
     const count = laserEvents(laserBlockMove(block), start, (beat) => editor.beatToSeconds(beat)).length;
-    el('summary').textContent = `${String(count)} событий скорости лазеров · доли ${String(Math.round(start * 1000) / 1000)}–${String(Math.round(block.end * 1000) / 1000)} · длину блока можно менять мышью`;
+    el('summary').textContent = `${String(count)} laser speed events · beats ${String(Math.round(start * 1000) / 1000)}–${String(Math.round(block.end * 1000) / 1000)} · the block's length can be dragged with the mouse`;
     window.clearTimeout(timer);
     timer = window.setTimeout(() => editor.tryRingBlock(block), 80);
   };
@@ -214,7 +214,7 @@ export function laserDialog(editor: Editor, blockId: string | null = null, brush
     if (keep) {
       editor.tryRingBlock(block);
       remembered = { ...move };
-      editor.setStatus('Лазеры: блок на строке «Лазеры» — двойной клик, чтобы изменить');
+      editor.setStatus('Lasers: a block on the “Lasers” row — double click to change it');
     }
     editor.finishTrying(keep && !asBrush);
     shade.remove();

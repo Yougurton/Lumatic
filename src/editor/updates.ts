@@ -31,7 +31,7 @@ function notesElement(markdown: string): HTMLElement {
     const heading = /^#{1,6}\s+(.*)$/u.exec(line);
     box.append(Object.assign(document.createElement(heading !== null ? 'h4' : 'p'), { textContent: plain(heading !== null ? heading[1]! : line) }));
   }
-  if (box.childElementCount === 0) box.append(Object.assign(document.createElement('p'), { className: 'nm-dim', textContent: tr('Описания изменений нет') }));
+  if (box.childElementCount === 0) box.append(Object.assign(document.createElement('p'), { className: 'nm-dim', textContent: tr('No description of the changes') }));
   return box;
 }
 
@@ -69,13 +69,13 @@ function offer(editor: Editor, info: UpdateInfo) {
   const native = window.chroeditorNative?.updates;
   const status = Object.assign(document.createElement('div'), { className: 'nm-dim update-status' });
   const bar = Object.assign(document.createElement('progress'), { max: 1, value: 0, hidden: true, className: 'update-progress' });
-  const intro = Object.assign(document.createElement('p'), { textContent: tr('Вышла новая версия Lumatic {0} (у вас {1}). Что в ней нового:', info.latest ?? '', info.current) });
-  const page = Object.assign(document.createElement('a'), { href: info.page, target: '_blank', rel: 'noreferrer', textContent: tr('Страница релиза') });
-  const now = button(tr('Обновить сейчас'), true);
-  const later = button(tr('Позже'));
-  const skip = button(tr('Пропустить эту версию'));
+  const intro = Object.assign(document.createElement('p'), { textContent: tr('A new version of Lumatic is out: {0} (you have {1}). What\'s new in it:', info.latest ?? '', info.current) });
+  const page = Object.assign(document.createElement('a'), { href: info.page, target: '_blank', rel: 'noreferrer', textContent: tr('Release page') });
+  const now = button(tr('Update now'), true);
+  const later = button(tr('Later'));
+  const skip = button(tr('Skip this version'));
   const gap = Object.assign(document.createElement('span'), { className: 'adjust-gap' });
-  const close = dialog(tr('Обновление Lumatic'), [intro, notesElement(info.notes), page, bar, status], [skip, gap, later, now]);
+  const close = dialog(tr('Lumatic update'), [intro, notesElement(info.notes), page, bar, status], [skip, gap, later, now]);
   later.addEventListener('click', close);
   skip.addEventListener('click', () => {
     setSettings({ skippedVersion: info.latest ?? '' });
@@ -84,12 +84,12 @@ function offer(editor: Editor, info: UpdateInfo) {
   void (async () => {
     const can = native !== undefined && info.asset !== null && (await native.canInstall());
     if (!can) {
-      now.textContent = tr('Открыть страницу релиза');
+      now.textContent = tr('Open the release page');
       now.addEventListener('click', () => {
         window.open(info.page, '_blank');
         close();
       });
-      if (info.asset === null) status.textContent = tr('В релизе нет архива для Windows — скачайте новую версию со страницы релиза.');
+      if (info.asset === null) status.textContent = tr('The release has no Windows archive; download the new version from the release page.');
       return;
     }
     now.addEventListener('click', () => {
@@ -97,13 +97,13 @@ function offer(editor: Editor, info: UpdateInfo) {
         for (const item of [now, later, skip]) item.disabled = true;
         try {
           bar.hidden = false;
-          status.textContent = tr('Скачиваю…');
+          status.textContent = tr('Downloading…');
           await native.download(info.asset!.url, info.asset!.size, (done) => {
             bar.value = done;
-            status.textContent = tr('Скачиваю… {0}%', Math.round(done * 100));
+            status.textContent = tr('Downloading… {0}%', Math.round(done * 100));
           });
           if (editor.dirty) {
-            status.textContent = tr('Сохраняю карту…');
+            status.textContent = tr('Saving the map…');
             await editor.save();
           }
           // (what's new: shown once the new version starts)
@@ -112,10 +112,10 @@ function offer(editor: Editor, info: UpdateInfo) {
           } catch {
             // (only a convenience)
           }
-          status.textContent = tr('Перезапускаю в новой версии…');
+          status.textContent = tr('Restarting in the new version…');
           await native.install();
         } catch (error) {
-          status.textContent = tr('Не получилось обновить: {0}', error instanceof Error ? error.message : String(error));
+          status.textContent = tr('The update failed: {0}', error instanceof Error ? error.message : String(error));
           for (const item of [now, later, skip]) item.disabled = false;
         }
       })();
@@ -130,16 +130,16 @@ function offer(editor: Editor, info: UpdateInfo) {
 export async function checkUpdates(editor: Editor, byHand = false): Promise<void> {
   const native = window.chroeditorNative?.updates;
   if (native === undefined) {
-    if (byHand) window.alert(tr('Обновления проверяет приложение для компьютера'));
+    if (byHand) window.alert(tr('Updates are checked by the desktop app'));
     return;
   }
   try {
     const info = await native.check();
     if (info.newer && (byHand || settings().skippedVersion !== info.latest)) offer(editor, info);
-    else if (byHand) window.alert(info.latest === null ? tr('Релизов пока нет') : tr('У вас последняя версия ({0})', info.current));
+    else if (byHand) window.alert(info.latest === null ? tr('No releases yet') : tr('You have the latest version ({0})', info.current));
   } catch (error) {
     console.warn('[lumatic] update check failed', error);
-    if (byHand) window.alert(tr('Не удалось проверить обновления: {0}', error instanceof Error ? error.message : String(error)));
+    if (byHand) window.alert(tr('Couldn\'t check for updates: {0}', error instanceof Error ? error.message : String(error)));
   }
 }
 
@@ -151,8 +151,8 @@ export function startUpdates(editor: Editor) {
       localStorage.removeItem(NOTES_KEY);
       const { version, notes } = JSON.parse(saved) as { version: string; notes: string };
       if (version === __APP_VERSION__) {
-        const ok = button(tr('Готово'), true);
-        const close = dialog(tr('Lumatic обновлён до {0}', version), [Object.assign(document.createElement('p'), { textContent: tr('Что нового:') }), notesElement(notes)], [ok]);
+        const ok = button(tr('Done'), true);
+        const close = dialog(tr('Lumatic updated to {0}', version), [Object.assign(document.createElement('p'), { textContent: tr('What\'s new:') }), notesElement(notes)], [ok]);
         ok.addEventListener('click', close);
       }
     }

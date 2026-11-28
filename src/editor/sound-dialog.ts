@@ -50,34 +50,34 @@ export function soundDialog(editor: Editor, row: LightRow | null = null) {
   box.className = 'ce-dialog adjust-dialog sound-dialog';
   const options = (list: [string, string][]) => list.map(([value, label]) => `<option value="${value}">${label}</option>`).join('');
   box.innerHTML = `
-    <div class="ce-dialog-title">Свет по звуку</div>
+    <div class="ce-dialog-title">Lights from sound</div>
     <div class="sound-bands" data-id="bands">${BANDS.map((band) => `<button type="button" data-band="${band.id}">${band.name}</button>`).join('')}</div>
     <div class="adjust-pair">
-      <label>От, Гц <input type="number" data-id="lowHz" min="20" max="20000" step="10"></label>
-      <label>До, Гц <input type="number" data-id="highHz" min="20" max="20000" step="10"></label>
+      <label>From, Hz <input type="number" data-id="lowHz" min="20" max="20000" step="10"></label>
+      <label>To, Hz <input type="number" data-id="highHz" min="20" max="20000" step="10"></label>
     </div>
-    <label>Чувствительность <input type="range" data-id="sensitivity" min="0" max="1" step="0.05"><span data-id="sensitivity-value"></span></label>
+    <label>Sensitivity <input type="range" data-id="sensitivity" min="0" max="1" step="0.05"><span data-id="sensitivity-value"></span></label>
     <div class="adjust-pair">
-      <label>Не чаще, чем раз в <select data-id="gap">${options([['0.0625', '1/16 доли'], ['0.125', '1/8 доли'], ['0.25', '1/4 доли'], ['0.5', '1/2 доли'], ['1', '1 долю']])}</select></label>
-      <label>К сетке <select data-id="grid">${options([['0', 'как в песне'], ['0.0625', '1/16'], ['0.125', '1/8'], ['0.25', '1/4'], ['0.5', '1/2']])}</select></label>
-    </div>
-    <div class="adjust-pair">
-      <label>С доли <input type="number" data-id="from" min="0" step="1"></label>
-      <label>По долю <input type="number" data-id="to" min="0" step="1"></label>
+      <label>Not more often than every <select data-id="gap">${options([['0.0625', '1/16 beats'], ['0.125', '1/8 beats'], ['0.25', '1/4 beats'], ['0.5', '1/2 beats'], ['1', '1 beat']])}</select></label>
+      <label>To the grid <select data-id="grid">${options([['0', 'as in the song'], ['0.0625', '1/16'], ['0.125', '1/8'], ['0.25', '1/4'], ['0.5', '1/2']])}</select></label>
     </div>
     <div class="adjust-pair">
-      <label>Событие <select data-id="look">${options([['fade', 'Вспышка и гаснет (Fade)'], ['flash', 'Вспышка (Flash)'], ['on-fade', 'Вкл. и плавно гаснет'], ['until-next', 'Горит до следующего удара']])}</select></label>
-      <label data-id="length-label">Длина, доли <input type="number" data-id="length" min="0.0625" step="0.125"></label>
+      <label>From beat <input type="number" data-id="from" min="0" step="1"></label>
+      <label>To beat <input type="number" data-id="to" min="0" step="1"></label>
     </div>
     <div class="adjust-pair">
-      <label>Цвет <select data-id="colors">${options([['alternate', 'левый / правый по очереди'], ['left', 'левый'], ['right', 'правый'], ['white', 'белый'], ['brush', 'как у кисти']])}</select></label>
-      <label>По строкам <select data-id="spread">${options([['all', 'на всех сразу'], ['turns', 'по очереди'], ['random', 'вразброс']])}</select></label>
+      <label>Event <select data-id="look">${options([['fade', 'Flash and fade (Fade)'], ['flash', 'Flash (Flash)'], ['on-fade', 'On and fading out smoothly'], ['until-next', 'On until the next hit']])}</select></label>
+      <label data-id="length-label">Length, beats <input type="number" data-id="length" min="0.0625" step="0.125"></label>
     </div>
-    <label class="adjust-check"><input type="checkbox" data-id="strength"> Сильнее удар — ярче свет</label>
-    <div class="adjust-head">Строки</div>
+    <div class="adjust-pair">
+      <label>Color <select data-id="colors">${options([['alternate', 'left / right in turn'], ['left', 'left'], ['right', 'right'], ['white', 'white'], ['brush', 'like the brush']])}</select></label>
+      <label>Over rows <select data-id="spread">${options([['all', 'on all at once'], ['turns', 'in turn'], ['random', 'scattered']])}</select></label>
+    </div>
+    <label class="adjust-check"><input type="checkbox" data-id="strength"> Stronger hit — brighter light</label>
+    <div class="adjust-head">Rows</div>
     <div class="adjust-rows" data-id="rows"></div>
     <div class="nm-dim" data-id="status"></div>
-    <div class="ce-dialog-buttons"><button type="button" data-id="cancel">Отмена</button><button type="button" class="primary" data-id="apply">Применить</button></div>`;
+    <div class="ce-dialog-buttons"><button type="button" data-id="cancel">Cancel</button><button type="button" class="primary" data-id="apply">Apply</button></div>`;
   shade.append(box);
   document.body.append(shade);
   const el = <T extends HTMLElement>(id: string) => box.querySelector<T>(`[data-id="${id}"]`)!;
@@ -194,15 +194,15 @@ export function soundDialog(editor: Editor, row: LightRow | null = null) {
   const run = async () => {
     const flux = editor.songFlux(Math.round(settings.lowHz), Math.round(settings.highHz));
     if (flux === null) {
-      status.textContent = editor.map?.parsed.audioData == null ? 'У карты нет песни.' : 'Песня ещё загружается…';
+      status.textContent = editor.map?.parsed.audioData == null ? 'The map has no song.' : 'The song is still loading…';
       // (asked again when it may have come)
       if (shade.isConnected) timer = window.setTimeout(() => void run(), 1000);
       return;
     }
     const ask = ++asked;
-    status.textContent = 'Слушаю песню…';
+    status.textContent = 'Listening to the song…';
     const found = await flux.catch((error: unknown) => {
-      status.textContent = `Не получилось: ${error instanceof Error ? error.message : String(error)}`;
+      status.textContent = `Failed: ${error instanceof Error ? error.message : String(error)}`;
       return null;
     });
     if (found === null || ask !== asked || !shade.isConnected) return;
@@ -211,14 +211,14 @@ export function soundDialog(editor: Editor, row: LightRow | null = null) {
     const onsets = pickOnsets(found.flux, found.fps, found.offset, settings.sensitivity, editor.beatToSeconds(settings.from + settings.gap) - editor.beatToSeconds(settings.from) - 0.005, from, to);
     made = clipsFor(onsets);
     editor.tryClips(made);
-    status.textContent = `Ударов: ${String(onsets.length)}, событий: ${String(made.length)}`;
+    status.textContent = `${String(onsets.length)} hits, ${String(made.length)} events`;
   };
 
   const close = (keep: boolean) => {
     window.clearTimeout(timer);
     asked++;
     editor.finishTrying(keep);
-    if (keep) editor.setStatus(`Свет по звуку: ${String(made.length)} событий`);
+    if (keep) editor.setStatus(`Lights from sound: ${String(made.length)} events`);
     shade.remove();
     window.removeEventListener('keydown', keys, true);
   };

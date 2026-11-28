@@ -159,77 +159,77 @@ export async function mapSettingsDialog(editor: Editor): Promise<void> {
     const box = document.createElement('form');
     box.className = 'ce-dialog nm-dialog nm-new';
     box.innerHTML = `
-      <div class="ce-dialog-title">Свойства карты</div>
+      <div class="ce-dialog-title">Map properties</div>
       <div class="nm-scroll">
         <div class="nm-song">
-          <button type="button" class="nm-cover-big" data-id="cover-pick" title="Обложка карты: клик — выбрать другую картинку">
-            <img data-id="cover-image" alt="" hidden><span>Обложка</span>
+          <button type="button" class="nm-cover-big" data-id="cover-pick" title="The map's cover: click to pick another picture">
+            <img data-id="cover-image" alt="" hidden><span>Cover</span>
           </button>
           <div class="nm-song-main">
             <div class="nm-row"><span data-id="song" class="nm-dim"></span></div>
             <div class="nm-grid nm-names">
-              <label>Название<input type="text" data-id="title"></label>
-              <label>Исполнитель<input type="text" data-id="artist"></label>
-              <label>Подзаголовок<input type="text" data-id="sub"></label>
-              <label>Автор карты<input type="text" data-id="mapper"></label>
+              <label>Title<input type="text" data-id="title"></label>
+              <label>Artist<input type="text" data-id="artist"></label>
+              <label>Subtitle<input type="text" data-id="sub"></label>
+              <label>Mapper<input type="text" data-id="mapper"></label>
             </div>
-            <div class="nm-dim">Обложка: <span data-id="cover">как есть</span></div>
+            <div class="nm-dim">Cover: <span data-id="cover">as it is</span></div>
           </div>
         </div>
         <div class="nm-cols">
           <section class="nm-col">
-            <div class="nm-section">Темп и начало</div>
+            <div class="nm-section">Tempo and start</div>
             <div class="nm-grid">
               <label>BPM
-                <span class="nm-row"><input type="number" data-id="bpm" min="10" max="1000" step="any"><button type="button" data-id="detect">Определить</button></span>
+                <span class="nm-row"><input type="number" data-id="bpm" min="10" max="1000" step="any"><button type="button" data-id="detect">Detect</button></span>
               </label>
-              <label>Проверка на слух
-                <span class="nm-row"><button type="button" data-id="listen">▶ С метрономом</button><span data-id="alts" class="nm-alts"></span></span>
+              <label>Check by ear
+                <span class="nm-row"><button type="button" data-id="listen">▶ With a metronome</button><span data-id="alts" class="nm-alts"></span></span>
               </label>
               <div class="nm-wide nm-dim" data-id="bpm-info"></div>
-              <label class="nm-wide nm-radio">При смене BPM события
+              <label class="nm-wide nm-radio">When the BPM changes, events
                 <span class="nm-row">
-                  <label><input type="radio" name="keep" value="beats" checked> остаются на своих долях</label>
-                  <label><input type="radio" name="keep" value="time"> остаются на своём месте в песне</label>
+                  <label><input type="radio" name="keep" value="beats" checked> stay on their beats</label>
+                  <label><input type="radio" name="keep" value="time"> stay at their place in the song</label>
                 </span>
               </label>
-              <label>Тишина в начало
-                <span class="nm-row"><input type="number" data-id="silence" step="any" value="0"><select data-id="unit"><option value="bars">тактов</option><option value="beats">долей</option><option value="seconds">секунд</option></select></span>
+              <label>Silence at the start
+                <span class="nm-row"><input type="number" data-id="silence" step="any" value="0"><select data-id="unit"><option value="bars">bars</option><option value="beats">beats</option><option value="seconds">seconds</option></select></span>
               </label>
-              <label>Долей в такте<input type="number" data-id="bar" min="1" max="16" step="1" value="4"></label>
-              <label class="nm-wide">Подогнать к сетке<select data-id="align">
-                <option value="none">Без подгонки</option>
-                <option value="bar">Сильная доля — на начало такта</option>
-                <option value="beat">Первая доля — на целую долю</option>
+              <label>Beats per bar<input type="number" data-id="bar" min="1" max="16" step="1" value="4"></label>
+              <label class="nm-wide">Fit to the grid<select data-id="align">
+                <option value="none">No fitting</option>
+                <option value="bar">Downbeat — at the start of a bar</option>
+                <option value="beat">First beat — on a whole beat</option>
               </select></label>
               <div class="nm-wide nm-dim" data-id="shift-info"></div>
               <div class="nm-wide" data-id="silence-preview"></div>
             </div>
-            <div class="nm-section">Громкость песни</div>
+            <div class="nm-section">Song volume</div>
             <div data-id="volume"></div>
-            <div class="nm-section">Окружение</div>
+            <div class="nm-section">Environment</div>
             <div class="env-plate" data-id="env"></div>
             <div class="nm-dim" data-id="env-info"></div>
-            <div class="nm-section">Превью в списке песен</div>
+            <div class="nm-section">Preview in the song list</div>
             <div class="nm-grid">
-              <label>Превью с, сек<input type="number" data-id="preview" step="any" min="0"></label>
-              <label>Превью длится, сек
-                <span class="nm-row"><input type="number" data-id="preview-length" step="any" min="1"><button type="button" data-id="from-range" title="Начало и длина превью — по участку, выделенному на таймлайне (Shift + протянуть по линейке или спектрограмме)">Из выделения</button></span>
+              <label>Preview from, s<input type="number" data-id="preview" step="any" min="0"></label>
+              <label>Preview lasts, s
+                <span class="nm-row"><input type="number" data-id="preview-length" step="any" min="1"><button type="button" data-id="from-range" title="Preview start and length — from the range picked on the timeline (Shift + drag on the ruler or the spectrogram)">From the selection</button></span>
               </label>
             </div>
             <div data-id="picker"></div>
-            <div class="nm-section">Формат карты</div>
+            <div class="nm-section">Map format</div>
             <div class="nm-row"><span data-id="format" class="nm-dim"></span><button type="button" data-id="convert"></button></div>
           </section>
           <section class="nm-col">
-            <div class="nm-section">Сложности</div>
+            <div class="nm-section">Difficulties</div>
             <div data-id="diffs"></div>
           </section>
         </div>
       </div>
       <div class="nm-foot">
         <div class="nm-status" data-id="status"></div>
-        <button type="button" data-id="cancel">Отмена</button><button type="submit" class="primary" data-id="apply">Применить</button>
+        <button type="button" data-id="cancel">Cancel</button><button type="submit" class="primary" data-id="apply">Apply</button>
       </div>`;
     shade.append(box);
     document.body.append(shade);
@@ -242,7 +242,7 @@ export async function mapSettingsDialog(editor: Editor): Promise<void> {
     el<HTMLInputElement>('preview').value = String(fields.preview);
     el<HTMLInputElement>('preview-length').value = String(fields.previewDuration);
     // the song, the cover
-    el('song').textContent = `Песня: ${fields.song}`;
+    el('song').textContent = `Song: ${fields.song}`;
     const coverName = (JSON.parse(infoText) as Record<string, unknown>)._coverImageFilename as string | undefined;
     let newCover: File | null = null;
     let coverUrl = '';
@@ -254,7 +254,7 @@ export async function mapSettingsDialog(editor: Editor): Promise<void> {
       el<HTMLImageElement>('cover-image').src = coverUrl;
     };
     showCover(coverBlob);
-    el('cover').textContent = coverName ?? 'нет';
+    el('cover').textContent = coverName ?? 'none';
     el('cover-pick').addEventListener('click', () => {
       const input = document.createElement('input');
       input.type = 'file';
@@ -263,7 +263,7 @@ export async function mapSettingsDialog(editor: Editor): Promise<void> {
         newCover = input.files?.[0] ?? null;
         if (newCover === null) return;
         showCover(newCover);
-        el('cover').textContent = `${newCover.name} (заменит прежнюю)`;
+        el('cover').textContent = `${newCover.name} (will replace the old one)`;
       });
       input.click();
     });
@@ -273,11 +273,11 @@ export async function mapSettingsDialog(editor: Editor): Promise<void> {
       el('env-info').textContent =
         choice.environment === fields.environment && choice.preset === undefined
           ? fields.version === '4'
-            ? 'Окружение этой сложности.'
-            : `Окружение ${place.allDirections ? 'сложностей 360° и 90°' : 'всех обычных сложностей'} карты (в Info.dat v2 оно общее).`
-          : 'Свет останется на тех же группах и light ID — у другого окружения их может быть другое число: проверьте строки ламп.';
+            ? 'This difficulty\'s environment.'
+        : `The map's environment for ${place.allDirections ? 'the 360° and 90° difficulties' : 'all ordinary difficulties'} (shared in a v2 Info.dat).`
+          : 'Lights stay on the same groups and light IDs — another environment may have a different number of them: check the light rows.';
     };
-    environmentPlate(el<HTMLElement>('env'), choice, 'Окружение карты', (picked) => {
+    environmentPlate(el<HTMLElement>('env'), choice, 'Map environment', (picked) => {
       choice = picked;
       envInfo();
     });
@@ -348,7 +348,7 @@ export async function mapSettingsDialog(editor: Editor): Promise<void> {
     const song = async () => {
       if (audio !== null) return audio;
       const data = map.parsed.audioData;
-      if (data === null) throw new Error('В карте нет песни');
+      if (data === null) throw new Error('The map has no song');
       audio = await decodeAudio(data);
       return audio;
     };
@@ -389,11 +389,11 @@ export async function mapSettingsDialog(editor: Editor): Promise<void> {
     const showShift = () => {
       const total = totalShift();
       const parts = [
-        Math.abs(total) < 1e-6 ? 'Начало песни не меняется.' : total > 0 ? `В начало песни добавится ${total.toFixed(3)} с тишины.` : `От начала песни отрежется ${(-total).toFixed(3)} с.`,
+        Math.abs(total) < 1e-6 ? 'The song\'s start does not change.' : total > 0 ? `${total.toFixed(3)} s of silence will be added to the song\'s start.` : `${(-total).toFixed(3)} s will be cut off the song\'s start.`,
         align.note,
-        Math.abs(total) > 1e-6 ? 'Ноты, стены и свет всех сложностей сдвинутся вместе с песней.' : '',
+        Math.abs(total) > 1e-6 ? 'Notes, walls and lights of all difficulties move along with the song.' : '',
       ];
-      el('shift-info').textContent = fields.version === '4' ? 'Для карт формата v4 темп и начало песни здесь пока не меняются.' : parts.filter((part) => part !== '').join(' ');
+      el('shift-info').textContent = fields.version === '4' ? 'For v4 maps the tempo and song start can\'t be changed here yet.' : parts.filter((part) => part !== '').join(' ');
       startView.update({ spectrogram: editor.spectrogram, lead: total, bpm: bpmNow(), beatsPerBar: beatsPerBar(), firstBeat: detected?.firstBeat ?? null, downbeat: align.kind === 'bar' ? foundDownbeat : null });
     };
     /** Works the nudge out again (the tempo, the silence or the bar changed). */
@@ -409,9 +409,9 @@ export async function mapSettingsDialog(editor: Editor): Promise<void> {
           const period = 60 / bpmNow();
           const at = (((firstBeat() + lead) % period) + period) % period;
           const seconds = at > period / 2 ? period - at : -at;
-          align = { kind: 'beat', seconds, note: 'Доли песни лягут на целые доли сетки.' };
+          align = { kind: 'beat', seconds, note: 'The song\'s beats will fall on whole grid beats.' };
         } else {
-          status.textContent = 'Ищу сильную долю…';
+          status.textContent = 'Looking for the downbeat…';
           busy = true;
           const bar = beatsPerBar();
           const found = await findDownbeat(await song(), bpmNow(), firstBeat(), bar);
@@ -427,7 +427,7 @@ export async function mapSettingsDialog(editor: Editor): Promise<void> {
           align = {
             kind: 'bar',
             seconds,
-            note: `Сильная доля (в песне на ${found.downbeat.toFixed(2)} с${found.confidence < 0.15 ? ', найдена неуверенно — проверьте на слух' : ''}) встанет на долю ${String(lands)} — начало ${String(lands / bar + 1)}-го такта.`,
+        note: `The strong beat (at ${found.downbeat.toFixed(2)} s of the song${found.confidence < 0.15 ? ', found with low confidence — check by ear' : ''}) will land on beat ${String(lands)} — the start of bar ${String(lands / bar + 1)}.`,
           };
         }
       }
@@ -435,13 +435,13 @@ export async function mapSettingsDialog(editor: Editor): Promise<void> {
     };
     const detect = async () => {
       busy = true;
-      status.textContent = 'Определяю BPM…';
+      status.textContent = 'Detecting BPM…';
       try {
         detected = await findBpm(await song());
         const period = 60 / detected.bpm;
         const offset = ((detected.firstBeat % period) + period) % period;
         const off = offset > period / 2 ? offset - period : offset;
-        el('bpm-info').textContent = `В песне ${String(detected.bpm)} BPM (в карте ${String(fields.bpm)}). Первая доля ${Math.abs(off) < 0.012 ? 'уже на сетке' : `${off > 0 ? 'позже' : 'раньше'} сетки на ${Math.abs(off * 1000).toFixed(0)} мс`}.`;
+        el('bpm-info').textContent = `The song is ${String(detected.bpm)} BPM (the map says ${String(fields.bpm)}). Its first beat is ${Math.abs(off) < 0.012 ? 'already on the grid' : `${Math.abs(off * 1000).toFixed(0)} ms ${off > 0 ? 'later' : 'earlier'} than the grid`}.`;
         el('alts').replaceChildren(
           ...[detected.bpm, ...detected.alternatives.slice(0, 2)].map((value) => {
             const pick = document.createElement('button');
@@ -453,7 +453,7 @@ export async function mapSettingsDialog(editor: Editor): Promise<void> {
         );
         status.textContent = '';
       } catch (error) {
-        status.textContent = `Не получилось: ${error instanceof Error ? error.message : String(error)}`;
+        status.textContent = `Failed: ${error instanceof Error ? error.message : String(error)}`;
       }
       busy = false;
     };
@@ -463,7 +463,7 @@ export async function mapSettingsDialog(editor: Editor): Promise<void> {
       align = { ...align, kind };
       void realign().catch((error: unknown) => {
         busy = false;
-        status.textContent = `Не получилось: ${error instanceof Error ? error.message : String(error)}`;
+        status.textContent = `Failed: ${error instanceof Error ? error.message : String(error)}`;
       });
     };
     el('align').addEventListener('change', () => alignTo(el<HTMLSelectElement>('align').value as typeof align.kind));
@@ -473,7 +473,7 @@ export async function mapSettingsDialog(editor: Editor): Promise<void> {
       if (stopListening !== null) {
         stopListening();
         stopListening = null;
-        el('listen').textContent = '▶ С метрономом';
+        el('listen').textContent = '▶ With metronome';
         return;
       }
       void song().then((buffer) => {
@@ -481,7 +481,7 @@ export async function mapSettingsDialog(editor: Editor): Promise<void> {
         const listening = playWithClicks(buffer, Number(el<HTMLInputElement>('bpm').value), 0, Math.max(0, buffer.duration * 0.3));
         stopListening = listening;
         startView.listen(listening);
-        el('listen').textContent = '■ Стоп';
+        el('listen').textContent = '■ Stop';
       });
     });
     const finish = () => {
@@ -498,8 +498,8 @@ export async function mapSettingsDialog(editor: Editor): Promise<void> {
     });
     // the format: the map as a copy in the other one
     const version = mapVersion(infoText);
-    el('format').textContent = version === '4' ? 'v4 (Info 4, свет в отдельных файлах)' : 'v3 (Info 2.1)';
-    el('convert').textContent = version === '4' ? 'Сделать копию в v3…' : 'Сделать копию в v4…';
+    el('format').textContent = version === '4' ? 'v4 (Info 4, lights in separate files)' : 'v3 (Info 2.1)';
+    el('convert').textContent = version === '4' ? 'Make a copy in v3…' : 'Make a copy in v4…';
     el('convert').addEventListener('click', () => {
       if (busy) return;
       busy = true;
@@ -511,7 +511,7 @@ export async function mapSettingsDialog(editor: Editor): Promise<void> {
         })
         .catch((error: unknown) => {
           console.error(error);
-          status.textContent = `Не получилось: ${error instanceof Error ? error.message : String(error)}`;
+          status.textContent = `Failed: ${error instanceof Error ? error.message : String(error)}`;
           busy = false;
         });
     });
@@ -522,7 +522,7 @@ export async function mapSettingsDialog(editor: Editor): Promise<void> {
         busy = true;
         try {
           if (editor.dirty) {
-            status.textContent = 'Сохраняю изменения…';
+            status.textContent = 'Saving changes…';
             await editor.save();
           }
           const next: InfoFields = {
@@ -547,7 +547,7 @@ export async function mapSettingsDialog(editor: Editor): Promise<void> {
           if (Math.abs(shift) > 1e-6 || scale !== 1) {
             for (const row of editor.difficulties()) {
               const file = difficultyFile(row);
-              status.textContent = `Сдвигаю ${file}…`;
+              status.textContent = `Shifting ${file}…`;
               const result = transformDifficultyBeats(await map.folder.readText(file), beat, length);
               dropped += result.dropped;
               await map.folder.writeText(file, result.text);
@@ -558,7 +558,7 @@ export async function mapSettingsDialog(editor: Editor): Promise<void> {
           const gain = volume.value();
           const regain = Math.abs(gain - appliedGain) > 1e-6;
           if (Math.abs(shift) > 1e-6 || regain) {
-            status.textContent = 'Перевожу песню…';
+            status.textContent = 'Converting the song…';
             // (made from the song as it was first put in — compressed once, however often this is
             // changed; a map without one keeps its song as it is now as the source first)
             let kept = await readSongSource(map.folder);
@@ -566,7 +566,7 @@ export async function mapSettingsDialog(editor: Editor): Promise<void> {
             const lead = (kept?.source.lead ?? 0) + shift;
             const prepared = kept === null ? withStart(await song(), shift) : withStart(await decodeAudio(kept.data), lead);
             // (louder or quieter: against the source — or the song as it was, when none is kept)
-            const ogg = await encodeOgg(withGain(prepared.buffer, kept === null ? gain - appliedGain : gain), prepared.silence, (done) => (status.textContent = tr('Перевожу песню… {0}%', Math.round(done * 100))));
+            const ogg = await encodeOgg(withGain(prepared.buffer, kept === null ? gain - appliedGain : gain), prepared.silence, (done) => (status.textContent = tr('Converting the song… {0}%', Math.round(done * 100))));
             await map.folder.writeBinary(fields.song, ogg.buffer.slice(ogg.byteOffset, ogg.byteOffset + ogg.byteLength) as ArrayBuffer);
             if (kept !== null) await setSongSourceLead(map.folder, kept.source, lead, gain);
             next.preview = Math.max(0, next.preview + shift);
@@ -586,17 +586,17 @@ export async function mapSettingsDialog(editor: Editor): Promise<void> {
           const made = await applyDifficulties(editor, diffs.entries(), (text) => (status.textContent = text));
           await map.folder.refresh();
           const key = editor.row?.key;
-          status.textContent = 'Открываю карту заново…';
+          status.textContent = 'Opening the map again…';
           await editor.open(map.folder);
           const row = (made !== null ? editor.difficulties().find((item) => difficultyFile(item) === made) : editor.difficulties().find((item) => item.key === key)) ?? editor.difficulties()[0];
           if (row !== undefined && row !== editor.row) await editor.openDifficulty(row);
           // (a ready-made environment picked: put on as the Environment window does)
           if (choice.preset !== undefined) await editor.setEnvironmentMods({ preset: choice.preset });
-          editor.setStatus(made !== null ? `Сложность создана: ${made}` : `Свойства карты изменены${dropped > 0 ? ` (отрезано событий до начала песни: ${String(dropped)})` : ''}`);
+          editor.setStatus(made !== null ? `Difficulty created: ${made}` : `The map's properties were changed${dropped > 0 ? ` (${String(dropped)} events cut off the song's start)` : ''}`);
           finish();
         } catch (error) {
           console.error(error);
-          status.textContent = `Не получилось: ${error instanceof Error ? error.message : String(error)}`;
+          status.textContent = `Failed: ${error instanceof Error ? error.message : String(error)}`;
           busy = false;
         }
       })();

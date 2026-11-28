@@ -12,7 +12,7 @@ export const GRIDS: [number, string][] = [
   [1 / 12, '1/12'],
   [1 / 24, '1/24'],
   [1 / 48, '1/48'],
-  [0, 'без сетки'],
+  [0, 'no grid'],
 ];
 
 /** The next grid finer or coarser — among the halves, or among the triplets when it is one. */
@@ -241,7 +241,7 @@ export function drum(spec: DrumSpec): HTMLElement {
   root.tabIndex = 0;
   root.dataset.wheelKey = key;
   root.setAttribute('role', 'slider');
-  root.title = spec.typed === undefined ? 'Тяните или крутите колесом (кликните — и колесо 5 с крутит барабан); ← → — на шаг' : 'Тяните или крутите колесом (кликните — и колесо 5 с крутит барабан); ← → — на шаг; двойной клик или цифры — вписать число';
+  root.title = spec.typed === undefined ? 'Drag or turn with the wheel (click it, and for 5 s the wheel turns the drum); ← → — one step' : 'Drag or turn with the wheel (click it, and for 5 s the wheel turns the drum); ← → — one step; double click or digits — type a number';
   const rim = document.createElement('div');
   rim.className = 'drum-rim';
   const window_ = document.createElement('div');
@@ -426,14 +426,14 @@ export function drum(spec: DrumSpec): HTMLElement {
 
 /** Ogg Vorbis qualities offered: the setting and about how many kbit/s it is for a stereo song. */
 export const OGG_QUALITIES: [number, string][] = [
-  [3, '3 · ~112 кбит/с'],
-  [4, '4 · ~128 кбит/с'],
-  [5, '5 · ~160 кбит/с'],
-  [6, '6 · ~192 кбит/с'],
-  [7, '7 · ~224 кбит/с'],
-  [8, '8 · ~256 кбит/с'],
-  [9, '9 · ~320 кбит/с'],
-  [10, '10 · ~500 кбит/с'],
+  [3, '3 · ~112 kbit/s'],
+  [4, '4 · ~128 kbit/s'],
+  [5, '5 · ~160 kbit/s'],
+  [6, '6 · ~192 kbit/s'],
+  [7, '7 · ~224 kbit/s'],
+  [8, '8 · ~256 kbit/s'],
+  [9, '9 · ~320 kbit/s'],
+  [10, '10 · ~500 kbit/s'],
 ];
 
 /** A slider for the Ogg quality (with about how many kbit/s it is). */

@@ -12,11 +12,11 @@ export function hotkeysDialog(): Promise<void> {
     const box = document.createElement('div');
     box.className = 'ce-dialog keys-dialog';
     box.innerHTML = `
-      <div class="ce-dialog-title">Горячие клавиши</div>
-      <div class="nm-dim">Клик по клавише — нажмите новую (Esc — отмена). Отмеченные ◆ — как в ChroMapper. Клавиши — по месту на клавиатуре, раскладка не важна.</div>
+      <div class="ce-dialog-title">Hotkeys</div>
+      <div class="nm-dim">Click a key, then press the new one (Esc — cancel). Keys marked ◆ are as in ChroMapper. Keys are by their place on the keyboard; the layout doesn't matter.</div>
       <div class="keys-list" data-id="list"></div>
       <div class="nm-dim" data-id="status"></div>
-      <div class="ce-dialog-buttons"><button type="button" data-id="reset">Как было по умолчанию</button><span class="adjust-gap"></span><button type="button" data-id="cancel">Отмена</button><button type="button" class="primary" data-id="save">Сохранить</button></div>`;
+      <div class="ce-dialog-buttons"><button type="button" data-id="reset">Back to defaults</button><span class="adjust-gap"></span><button type="button" data-id="cancel">Cancel</button><button type="button" class="primary" data-id="save">Save</button></div>`;
     shade.append(box);
     document.body.append(shade);
     const el = <T extends HTMLElement>(id: string) => box.querySelector<T>(`[data-id="${id}"]`)!;
@@ -44,7 +44,7 @@ export function hotkeysDialog(): Promise<void> {
           const name = document.createElement('button');
           name.type = 'button';
           const listening = waiting?.id === action.id && waiting.old === combo;
-          name.textContent = listening ? 'Нажмите клавишу…' : keyLabel(combo);
+          name.textContent = listening ? 'Press a key…' : keyLabel(combo);
           name.classList.toggle('active', listening);
           name.addEventListener('click', () => {
             waiting = { id: action.id, old: combo };
@@ -54,7 +54,7 @@ export function hotkeysDialog(): Promise<void> {
           remove.type = 'button';
           remove.className = 'keys-remove';
           remove.textContent = '×';
-          remove.title = 'Убрать эту клавишу';
+          remove.title = 'Remove this key';
           remove.addEventListener('click', () => {
             keys[action.id] = (keys[action.id] ?? []).filter((item) => item !== combo);
             render();
@@ -66,9 +66,9 @@ export function hotkeysDialog(): Promise<void> {
         add.type = 'button';
         add.className = 'keys-add';
         const adding = waiting?.id === action.id && waiting.old === null;
-        add.textContent = adding ? 'Нажмите клавишу…' : '+';
+        add.textContent = adding ? 'Press a key…' : '+';
         add.classList.toggle('active', adding);
-        add.title = 'Добавить клавишу';
+        add.title = 'Add a key';
         add.addEventListener('click', () => {
           waiting = { id: action.id, old: null };
           render();
@@ -103,7 +103,7 @@ export function hotkeysDialog(): Promise<void> {
         if (action.id === id || !(keys[action.id] ?? []).includes(combo)) continue;
         if (side !== undefined && action.tab !== undefined && action.tab !== side) continue;
         keys[action.id] = keys[action.id]!.filter((item) => item !== combo);
-        status.textContent = `${keyLabel(combo)} больше не «${action.label}»`;
+        status.textContent = `${keyLabel(combo)} is no longer "${action.label}"`;
       }
       const own = (keys[id] ?? []).filter((item) => item !== combo);
       if (old === null) own.push(combo);
@@ -125,7 +125,7 @@ export function hotkeysDialog(): Promise<void> {
     });
     el('reset').addEventListener('click', () => {
       for (const action of ACTIONS) keys[action.id] = [...action.keys];
-      status.textContent = 'Все клавиши — как по умолчанию (сохраните, чтобы оставить)';
+      status.textContent = 'All keys back to defaults (save to keep)';
       render();
     });
     render();

@@ -131,7 +131,7 @@ export function chromaMoveBeats(event: { customData?: Record<string, unknown> },
 }
 
 export function newSpinBlock(system: string, kind: 'rotation' | 'zoom', start: number, end: number): RingBlock {
-  return { id: newId('k'), ...(kind === 'zoom' ? { kind } : {}), name: kind === 'zoom' ? 'Постоянный зум' : 'Постоянное вращение', system, mode: 'event', start, end: Math.max(start + 0.25, end), poses: [], spin: { ...DEFAULT_SPIN } };
+  return { id: newId('k'), ...(kind === 'zoom' ? { kind } : {}), name: kind === 'zoom' ? 'Continuous zoom' : 'Continuous turning', system, mode: 'event', start, end: Math.max(start + 0.25, end), poses: [], spin: { ...DEFAULT_SPIN } };
 }
 
 /** How far a spin has got after `t` beats of a block `length` long: in beats at full speed (its speed
@@ -164,12 +164,12 @@ export interface RingSystemInfo {
 }
 
 export const SHAPES: [PoseShape, string][] = [
-  ['same', 'Ровно'],
-  ['spiral', 'Спираль'],
-  ['wave', 'Волна'],
-  ['alternate', 'Через одно'],
-  ['random', 'Случайно'],
-  ['manual', 'Вручную'],
+  ['same', 'Even'],
+  ['spiral', 'Spiral'],
+  ['wave', 'Wave'],
+  ['alternate', 'Every other'],
+  ['random', 'Random'],
+  ['manual', 'By hand'],
 ];
 
 /** What making zoom poses needs to know about a ring system that zooms. */
@@ -190,20 +190,20 @@ export const isTurn = (block: RingBlock) => block.kind !== 'zoom' && block.kind 
 export const EVENT_SHAPES = new Set<PoseShape>(['same', 'spiral']);
 
 /** The motions of a pose: the game's own (one event), or an easing made of events. */
-export const MOTIONS = (): [string, string][] => [['', 'Как в игре: одним событием'], ...EASINGS];
+export const MOTIONS = (): [string, string][] => [['', 'As in the game: one event'], ...EASINGS];
 
 export const EASINGS: [string, string][] = [
-  ['easeLinear', 'Линейно'],
-  ['easeInQuad', 'Разгон'],
-  ['easeOutQuad', 'Торможение'],
-  ['easeInOutQuad', 'Разгон и торможение'],
-  ['easeInOutSine', 'Мягко (синус)'],
-  ['easeOutCubic', 'Сильное торможение'],
-  ['easeInOutCubic', 'Сильный разгон и торможение'],
-  ['easeOutBack', 'С перелётом'],
-  ['easeOutElastic', 'Пружина'],
-  ['easeOutBounce', 'Отскок'],
-  ['easeStep', 'Рывком в конце'],
+  ['easeLinear', 'Linear'],
+  ['easeInQuad', 'Ease in'],
+  ['easeOutQuad', 'Ease out'],
+  ['easeInOutQuad', 'Ease in and out'],
+  ['easeInOutSine', 'Soft (sine)'],
+  ['easeOutCubic', 'Strong ease out'],
+  ['easeInOutCubic', 'Strong ease in and out'],
+  ['easeOutBack', 'Overshoot'],
+  ['easeOutElastic', 'Spring'],
+  ['easeOutBounce', 'Bounce'],
+  ['easeStep', 'Snap at the end'],
 ];
 
 export function newPose(beat: number, patch: Partial<RingPose> = {}): RingPose {
@@ -214,7 +214,7 @@ export function newRingBlock(system: string, mode: RingBlock['mode'], start: num
   const length = Math.max(1, end - start);
   return {
     id: newId('k'),
-    name: 'Позы колец',
+    name: 'Ring poses',
     system,
     mode,
     start,
@@ -265,7 +265,7 @@ export function stepPoses(transition: StepTransition): RingPose[] {
 export function newStepsBlock(system: string, mode: RingBlock['mode'], start: number, transition: StepTransition = DEFAULT_STEPS): RingBlock {
   const poses = stepPoses(transition);
   const length = Math.max(1, poses.at(-1)!.beat + poses.at(-1)!.duration);
-  return { id: newId('k'), name: 'Кольца по шагам', system, mode, start, end: start + length, poses, steps: { ...transition } };
+  return { id: newId('k'), name: 'Rings in steps', system, mode, start, end: start + length, poses, steps: { ...transition } };
 }
 
 /** Rings jerking about at random (scratches, glitches in the song). */
@@ -319,13 +319,13 @@ export function newGlitchBlock(system: string, mode: RingBlock['mode'], start: n
   const poses = glitchPoses(glitch, mode);
   const last = poses.at(-1);
   const end = start + Math.max(glitch.length, last === undefined ? 1 : last.beat + last.duration);
-  return { id: newId('k'), name: 'Глитч колец', system, mode, start, end, poses, glitch: { ...glitch } };
+  return { id: newId('k'), name: 'Ring glitch', system, mode, start, end, poses, glitch: { ...glitch } };
 }
 
 /** A lasers block at `start` (as long as the move: its spin, or its steps). */
 export function newLaserBlock(start: number, move: LaserMove): RingBlock {
   const length = move.mode === 'steps' ? Math.max(1, Math.round(move.steps)) * Math.max(1 / 64, move.every) : Math.max(0.25, move.length);
-  const name = move.mode === 'spin' ? 'Лазеры крутятся' : move.mode === 'sway' ? 'Лазеры качаются' : 'Лазеры по шагам';
+  const name = move.mode === 'spin' ? 'Lasers spin' : move.mode === 'sway' ? 'Lasers sway' : 'Lasers in steps';
   return { id: newId('k'), kind: 'lasers', name, system: '', mode: 'event', start, end: start + length, poses: [], lasers: { ...move } };
 }
 
@@ -368,7 +368,7 @@ export function newZoomBlock(system: ZoomSystemInfo | undefined, start: number, 
   return {
     id: newId('k'),
     kind: 'zoom',
-    name: 'Зум колец',
+    name: 'Ring zoom',
     system: name,
     mode: 'event',
     start,

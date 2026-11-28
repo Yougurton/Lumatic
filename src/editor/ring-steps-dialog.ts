@@ -13,10 +13,10 @@ import { DEFAULT_STEPS, newStepsBlock, stepPoses, type RingBlock, type StepTrans
 
 /** How fast each turn is: its share of the time between steps. */
 const SPEEDS: [string, number][] = [
-  ['Мгновенно', 0],
-  ['Рывком', 0.1],
-  ['Быстро', 0.3],
-  ['Плавно', 0.7],
+  ['Instant', 0],
+  ['Snap', 0.1],
+  ['Fast', 0.3],
+  ['Smooth', 0.7],
 ];
 
 let remembered: StepTransition = { ...DEFAULT_STEPS };
@@ -36,23 +36,23 @@ export function ringStepsDialog(editor: Editor, blockId: string | null, brush?: 
   const box = document.createElement('div');
   box.className = 'ce-dialog adjust-dialog steps-dialog';
   box.innerHTML = `
-    <div class="ce-dialog-title">Кольца по шагам</div>
-    <label data-id="system-row">Кольца <select data-id="system">${editor.ringInfo.map((item) => `<option value="${item.name}">${ringSystemName(item.name)} (${String(item.rings)})</option>`).join('')}</select></label>
+    <div class="ce-dialog-title">Rings in steps</div>
+    <label data-id="system-row">Rings <select data-id="system">${editor.ringInfo.map((item) => `<option value="${item.name}">${ringSystemName(item.name)} (${String(item.rings)})</option>`).join('')}</select></label>
     <div class="adjust-pair">
-      <label>Угол от, ° <input type="number" data-id="fromAngle" step="5"></label>
-      <label>до, ° <input type="number" data-id="toAngle" step="5"></label>
-      <label>Шагов <input type="number" data-id="steps" min="1" max="32" step="1"></label>
+      <label>Angle from, ° <input type="number" data-id="fromAngle" step="5"></label>
+      <label>to, ° <input type="number" data-id="toAngle" step="5"></label>
+      <label>Steps <input type="number" data-id="steps" min="1" max="32" step="1"></label>
     </div>
-    <div class="steps-line"><span class="adjust-head">Шаг каждые, долей</span><span class="steps-buttons" data-id="every"></span></div>
-    <div class="steps-line"><span class="adjust-head">Поворот</span><span class="steps-buttons" data-id="speed"></span></div>
-    <label class="adjust-check"><input type="checkbox" data-id="spiral"> Спиралью (каждое кольцо повёрнуто дальше предыдущего)</label>
+    <div class="steps-line"><span class="adjust-head">A step every, beats</span><span class="steps-buttons" data-id="every"></span></div>
+    <div class="steps-line"><span class="adjust-head">Turn</span><span class="steps-buttons" data-id="speed"></span></div>
+    <label class="adjust-check"><input type="checkbox" data-id="spiral"> As a spiral (each ring turned further than the one before)</label>
     <div class="adjust-pair" data-id="spiral-row">
-      <label>Спираль от, ° <input type="number" data-id="fromStep" step="1"></label>
-      <label>до, ° <input type="number" data-id="toStep" step="1"></label>
+      <label>Spiral from, ° <input type="number" data-id="fromStep" step="1"></label>
+      <label>to, ° <input type="number" data-id="toStep" step="1"></label>
     </div>
     <canvas class="steps-picture" data-id="picture" width="400" height="74"></canvas>
     <div class="nm-dim" data-id="summary"></div>
-    <div class="ce-dialog-buttons"><button type="button" data-id="fine" title="Открыть блок в редакторе поз: каждая поза отдельно, волны, раскладка по кольцам">Точнее…</button><span class="adjust-gap"></span><button type="button" data-id="cancel">Отмена</button><button type="button" class="primary" data-id="apply">${old === undefined ? (brush !== undefined ? 'Ставить мышью' : 'Поставить') : 'Готово'}</button></div>`;
+    <div class="ce-dialog-buttons"><button type="button" data-id="fine" title="Open the block in the pose editor: each pose separately, waves, layout by rings">More precisely…</button><span class="adjust-gap"></span><button type="button" data-id="cancel">Cancel</button><button type="button" class="primary" data-id="apply">${old === undefined ? (brush !== undefined ? 'Place with the mouse' : 'Apply') : 'Done'}</button></div>`;
   shade.append(box);
   document.body.append(shade);
   const el = <T extends HTMLElement>(name: string) => box.querySelector<T>(`[data-id="${name}"]`)!;
@@ -166,7 +166,7 @@ export function ringStepsDialog(editor: Editor, blockId: string | null, brush?: 
     current = made();
     el('spiral-row').hidden = !spiral;
     const length = current.end - current.start;
-    el('summary').textContent = `${String(current.poses.length)} поз · ${String(Math.round(length * 100) / 100)} долей, с доли ${String(Math.round(start * 1000) / 1000)}${current.mode === 'tracks' ? ' · каждое кольцо отдельно' : ' · событиями колец'}`;
+    el('summary').textContent = `${String(current.poses.length)} poses · ${String(Math.round(length * 100) / 100)} beats from beat ${String(Math.round(start * 1000) / 1000)}${current.mode === 'tracks' ? ' · each ring separately' : ' · as ring events'}`;
     window.clearTimeout(timer);
     timer = window.setTimeout(() => editor.tryRingBlock(current), 80);
   };

@@ -178,7 +178,7 @@ function joinPath(folder: string, name: string) {
 
 function nativeFolder(native: NativeApi, opened: { path: string; files: string[] }, readOnly = false): MapFolder {
   const writable = () => {
-    if (readOnly) throw new Error('Карта из CustomLevels открыта только для чтения. Создайте копию в CustomWIPLevels.');
+    if (readOnly) throw new Error('The CustomLevels map is read-only. Create a copy in CustomWIPLevels.');
   };
   const folder: MapFolder = {
     name: opened.path,
@@ -332,7 +332,7 @@ export async function createMapFolder(suggested: string): Promise<MapFolder | nu
   if (window.showDirectoryPicker !== undefined) {
     try {
       const folder = await handleFolder(await window.showDirectoryPicker({ mode: 'readwrite' }));
-      if (folder.files.some((name) => name.toLowerCase() === 'info.dat')) throw new Error('В этой папке уже есть карта (Info.dat)');
+      if (folder.files.some((name) => name.toLowerCase() === 'info.dat')) throw new Error('This folder already has a map (Info.dat)');
       return folder;
     } catch (error) {
       if (error instanceof Error && error.message.includes('Info.dat')) throw error;

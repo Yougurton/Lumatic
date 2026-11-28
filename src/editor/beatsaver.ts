@@ -50,7 +50,7 @@ export const BEATSAVER_LIMIT = 15 * 1024 * 1024;
 export async function packForBeatSaver(files: readonly string[], read: (name: string) => Promise<ArrayBuffer>, options: { lumatic?: boolean } = {}): Promise<BeatSaverPack> {
   const find = (name: string) => files.find((file) => file.toLowerCase() === name.toLowerCase().replace(/\\/gu, '/'));
   const infoName = find('Info.dat');
-  if (infoName === undefined) throw new Error('В папке карты нет Info.dat');
+  if (infoName === undefined) throw new Error('The map folder has no Info.dat');
   const infoBytes = new Uint8Array(await read(infoName));
   const infoText = new TextDecoder().decode(infoBytes);
   const wanted = referencedFiles(infoText);
@@ -65,7 +65,7 @@ export async function packForBeatSaver(files: readonly string[], read: (name: st
       continue;
     }
     // (BeatSaver wants everything at the top: a file in a subfolder can't be found by the game there)
-    if (name.includes('/') || name.includes('\\')) warnings.push(tr('Файл в подпапке: {0} — BeatSaver ждёт все файлы рядом с Info.dat', name));
+    if (name.includes('/') || name.includes('\\')) warnings.push(tr('A file in a subfolder: {0}. BeatSaver expects every file next to Info.dat', name));
     const stored = /\.(ogg|egg|png|jpe?g|webp)$/iu.test(name);
     zip[name] = [new Uint8Array(await read(found)), { level: stored ? 0 : 6 }];
     packed.push(name);
@@ -80,11 +80,11 @@ export async function packForBeatSaver(files: readonly string[], read: (name: st
   }
   const info = JSON.parse(infoText) as Json;
   const song = String(info.version ?? '').startsWith('4') ? text(((info.audio ?? {}) as Json).songFilename) : text(info._songFilename);
-  if (song !== null && !/\.(ogg|egg)$/iu.test(song)) warnings.push(tr('Песня не в ogg/egg: {0}', song));
+  if (song !== null && !/\.(ogg|egg)$/iu.test(song)) warnings.push(tr('The song isn\'t ogg/egg: {0}', song));
   const cover = String(info.version ?? '').startsWith('4') ? text(info.coverImageFilename) : text(info._coverImageFilename);
-  if (cover === null) warnings.push(tr('Нет обложки'));
+  if (cover === null) warnings.push(tr('No cover'));
   const data = zipSync(zip);
-  if (data.byteLength > BEATSAVER_LIMIT) warnings.push(tr('Архив больше 15 МБ ({0} МБ) — BeatSaver его не примет', (data.byteLength / 1024 / 1024).toFixed(1)));
+  if (data.byteLength > BEATSAVER_LIMIT) warnings.push(tr('The archive is over 15 MB ({0} MB); BeatSaver won\'t accept it', (data.byteLength / 1024 / 1024).toFixed(1)));
   return { data, files: packed, missing, warnings };
 }
 

@@ -270,7 +270,7 @@ export class Editor {
 
   togglePrecision() {
     this.precision = !this.precision;
-    this.setStatus(this.precision ? tr('Свободная сетка: клетка на четверти, ноты и стены ставятся куда угодно (Noodle Extensions). Q — обычная') : tr('Обычная сетка 4×3'));
+    this.setStatus(this.precision ? tr('Free grid: a cell in quarters, notes and walls go anywhere (Noodle Extensions). Q: the usual grid') : tr('The usual 4×3 grid'));
     this.emit('selection');
   }
   /** Makes the grid finer or coarser (set by the app). */
@@ -428,7 +428,7 @@ export class Editor {
     const from = firstTimingChange(before.events, this.bpmEvents, this.songBpm);
     if (from === null || !this.hasAfter(from)) return;
     const oldToSong = before.toSong;
-    void choose(tr('Смена темпа'), tr('После доли {0} уже есть события. Что с ними сделать?', Math.round(from * 1000) / 1000), [tr('Оставить на своих долях (сдвинутся по времени)'), tr('Оставить на своих местах в песне (доли пересчитаются)')]).then((answer) => {
+    void choose(tr('Tempo change'), tr('There are events after beat {0} already. What should happen to them?', Math.round(from * 1000) / 1000), [tr('Keep them on their beats (they move in time)'), tr('Keep them at their place in the song (their beats are worked out again)')]).then((answer) => {
       if (answer !== 1) return;
       this.retime(oldToSong, from);
     });
@@ -515,7 +515,7 @@ export class Editor {
     this.dirty = true;
     this.rebuildPreview(true);
     this.emit('clips');
-    this.setStatus(tr('События после доли {0} оставлены на своих местах в песне', Math.round(from * 1000) / 1000));
+    this.setStatus(tr('Events after beat {0} kept at their place in the song', Math.round(from * 1000) / 1000));
   }
 
   /** The grid the timeline puts events on when it isn't the chosen one (seen from far: a coarser one,
@@ -529,11 +529,11 @@ export class Editor {
   // ----- opening and saving -----------------------------------------------------------------------
 
   async open(folder: MapFolder) {
-    this.setStatus('Читаю карту…');
+    this.setStatus('Reading the map…');
     const map = await loadMap(folder);
     this.map = map;
     const rows = map.parsed.rows.filter((row) => row.difficulty !== undefined);
-    if (rows.length === 0) throw new Error('В папке нет сложностей, которые получилось прочитать');
+    if (rows.length === 0) throw new Error('The folder has no difficulties that could be read');
     this.songBpm = map.parsed.songBpm;
     this.songRange = null;
     await this.readSongPreview();
@@ -570,7 +570,7 @@ export class Editor {
     const end = this.beatToSeconds(Math.max(range.start, range.end));
     await this.map.folder.writeText(name, writePreview(await this.map.folder.readText(name), start, end - start));
     await this.readSongPreview();
-    this.setStatus(`Превью песни: с ${start.toFixed(2)} с, ${(end - start).toFixed(2)} с`);
+    this.setStatus(`Song preview: from ${start.toFixed(2)} s, ${(end - start).toFixed(2)} s long`);
   }
 
   /** The rings are worked out for another tick of the game's (the settings): the 3D view, the ring
@@ -632,7 +632,7 @@ export class Editor {
     this.bpmEvents = difficulty.bpmEvents;
     this.toSong = createBpmConverter(this.bpmEvents, this.songBpm);
     const environment = row.environmentId ?? 'DefaultEnvironment';
-    this.setStatus(`Загружаю окружение ${environment}…`);
+    this.setStatus(`Loading the environment ${environment}…`);
     this.preview.setTiming(this.songBpm, this.bpmEvents, row.colorScheme);
     this.mapChroma = difficulty.chromaEnvironment;
     this.previewChroma = difficulty.chromaEnvironment;
@@ -1080,9 +1080,9 @@ export class Editor {
 
   /** The name a thing is shown by. */
   thingName(key: string): string {
-    if (key.startsWith('m:')) return tr('Материал «{0}»', key.slice(2));
-    if (key === 'f:fog') return tr('Туман');
-    if (key === 'p:player') return tr('Игрок');
+    if (key.startsWith('m:')) return tr('Material “{0}”', key.slice(2));
+    if (key === 'f:fog') return tr('Fog');
+    if (key === 'p:player') return tr('Player');
     if (key.startsWith('o:')) return this.sceneObjects().find((object) => `o:${object.uid}` === key)?.name ?? '';
     return this.envTree()?.nodes.get(Number(key.slice(2)))?.name ?? '';
   }
@@ -1273,7 +1273,7 @@ export class Editor {
     const targets = keys.map((key) => ({ key, target: this.animTarget(key) })).filter((item) => item.target !== null);
     if (targets.length === 0) return;
     // (the player, at first: what moving it means)
-    if (targets.some((item) => item.target === 'player') && this.sceneAnims().every((anim) => anim.target !== 'player' || !hasKeys(anim)) && !window.confirm(tr('Движение игрока легко вызывает укачивание в VR. Lumatic разрешает только равномерное движение без поворотов; повороты и плавность включаются галочкой «Я понимаю риск». Двигайте игрока редко и медленно. Поставить ключ?'))) return;
+    if (targets.some((item) => item.target === 'player') && this.sceneAnims().every((anim) => anim.target !== 'player' || !hasKeys(anim)) && !window.confirm(tr('Moving the player easily causes motion sickness in VR. Lumatic allows only even movement without rotation; rotation and easing are enabled with the “I understand the risk” checkbox. Move the player rarely and slowly. Set the key?'))) return;
     this.changeAnims((anims) => {
       for (const { key, target } of targets) {
         for (const part of parts) {
@@ -1336,7 +1336,7 @@ export class Editor {
     if (picked.length === 0) return false;
     const first = Math.min(...picked.map((item) => item.beat));
     this.animClipboard = picked.map((item) => ({ ...item, beat: item.beat - first }));
-    this.setStatus(tr('Скопировано ключей: {0}', picked.length));
+    this.setStatus(tr('Keys copied: {0}', picked.length));
     return true;
   }
 
@@ -1424,7 +1424,7 @@ export class Editor {
     this.motionSelection = motion.id;
     if (!this.envSelection.includes(key)) this.envSelection = [key];
     this.sceneChanged();
-    if (kind === 'follow' || kind === 'depends') this.setStatus(tr('Пока идёт этот блок, он заменяет ключи своего свойства. В окне просмотра голова, руки и значения игры показаны условно — проверьте в игре.'));
+    if (kind === 'follow' || kind === 'depends') this.setStatus(tr('While this block lasts it replaces the keys of its property. The preview shows the head, hands and game values only roughly — check in the game.'));
   }
 
   changeMotion(id: string, patch: (motion: SceneMotion) => void, merge?: string) {
@@ -1476,7 +1476,7 @@ export class Editor {
     this.putMotions(this.sceneMotions().filter((item) => item.id !== id));
     if (this.motionSelection === id) this.motionSelection = null;
     this.sceneChanged();
-    this.setStatus(tr('Движение разобрано в ключи'));
+    this.setStatus(tr('Motion turned into keys'));
   }
 
   // ----- links: things hung on others ------------------------------------------------------------------
@@ -1523,7 +1523,7 @@ export class Editor {
 
   startLinkPick(keys: readonly string[]) {
     this.linkPicking = keys.filter((key) => key.startsWith('o:') || key.startsWith('g:'));
-    this.setStatus(tr('Выберите родителя: кликните по объекту в 3D-окне или в списке (Esc — отмена)'));
+    this.setStatus(tr('Choose the parent: click an object in the 3D view or in the list (Esc — cancel)'));
     this.emit('selection');
   }
 
@@ -1535,7 +1535,7 @@ export class Editor {
     this.linkPicking = null;
     const parentTarget = parent === null ? null : this.animTarget(parent);
     if (parent !== null && (parentTarget === null || parentTarget === 'player' || parentTarget === 'fog' || parentTarget.startsWith('m:'))) {
-      this.setStatus(tr('К этому привязать нельзя'));
+      this.setStatus(tr('Cannot attach to this'));
       this.emit('selection');
       return;
     }
@@ -1568,7 +1568,7 @@ export class Editor {
     project.environmentMods = mods;
     this.putScene(this.sceneEdits());
     this.sceneChanged();
-    this.setStatus(refused > 0 ? tr('Объект нельзя привязать к тому, что привязано к нему самому') : parentTarget === null ? tr('Отвязано') : tr('Привязано: объект будет двигаться вместе с родителем (нужен Noodle Extensions)'));
+    this.setStatus(refused > 0 ? tr('An object cannot be attached to something attached to it') : parentTarget === null ? tr('Detached') : tr('Attached: the object will move with its parent (Noodle Extensions required)'));
   }
 
   /**
@@ -2082,7 +2082,7 @@ export class Editor {
         const plain = entry.components === undefined || (Object.keys(entry.components as object).length === 1 && light !== undefined);
         const color = Array.isArray(source?.color) ? (source.color as number[]) : [1, 1, 1, 1];
         if (source !== undefined && (SHADERS as readonly string[]).includes(String(source.shader)) && only(source, ['shader', 'color']) && plain) {
-          let name = typeof geometry.material === 'string' ? geometry.material : `${tr('Материал')} ${String(Object.keys(materials).length + 1)}`;
+          let name = typeof geometry.material === 'string' ? geometry.material : `${tr('Material')} ${String(Object.keys(materials).length + 1)}`;
           const made: SceneMaterial = { shader: source.shader as SceneMaterial['shader'], color: [color[0] ?? 1, color[1] ?? 1, color[2] ?? 1, color[3] ?? 1] };
           // (a name taken by another look: a name of its own)
           while (materials[name] !== undefined && JSON.stringify(materials[name]) !== JSON.stringify(made)) name = `${name} ·`;
@@ -2114,12 +2114,12 @@ export class Editor {
     const project = this.project;
     if (project === null || this.envTree() === null) return;
     if (!Array.isArray(data.environment)) {
-      this.setStatus(tr('В файле нет записей окружения (environment)'));
+      this.setStatus(tr('The file has no environment entries (environment)'));
       return;
     }
     const made = this.entriesToScene(data.environment as Record<string, unknown>[], (data.materials ?? undefined) as Record<string, Record<string, unknown>> | undefined);
     if (made.taken.length === 0) {
-      this.setStatus(tr('Ни одну запись файла нельзя взять в сцену ({0})', made.left));
+      this.setStatus(tr('None of the file\'s entries can be taken into the scene ({0})', made.left));
       return;
     }
     this.sceneStep();
@@ -2127,7 +2127,7 @@ export class Editor {
     this.putScene(made.scene, made.objects, made.materials);
     this.sceneChanged();
     const other = typeof data.environmentName === 'string' && data.environmentName !== (this.row?.environmentId ?? 'DefaultEnvironment');
-    this.setStatus(tr('Взято в сцену записей: {0}; пропущено: {1}', made.taken.length, made.left) + (other ? ` · ${tr('файл сделан для окружения {0} — объекты этого окружения могут не найтись', String(data.environmentName))}` : ''));
+    this.setStatus(tr('Entries taken into the scene: {0}; skipped: {1}', made.taken.length, made.left) + (other ? ` · ${tr('the file was made for the {0} environment — its objects may not be found', String(data.environmentName))}` : ''));
   }
 
   /** The scene as it is (for the gallery): its parts, the environment it's for. */
@@ -2166,7 +2166,7 @@ export class Editor {
     this.putScene(scene, join(structuredClone(this.sceneObjects()), objects), { ...(replace ? {} : this.sceneMaterials()), ...structuredClone(snapshot.materials ?? {}) });
     this.envSelection = [];
     this.sceneChanged();
-    this.setStatus(same ? tr('Сцена из галереи применена') : tr('Сцена из галереи применена: она сделана для окружения {0}, поэтому изменения его объектов пропущены — взяты свои объекты, материалы и туман', snapshot.environment));
+    this.setStatus(same ? tr('Scene from the gallery applied') : tr('Scene from the gallery applied: it was made for the {0} environment, so changes to its objects were skipped — own objects, materials and fog were taken', snapshot.environment));
   }
 
   async importMapEnvironment() {
@@ -2177,7 +2177,7 @@ export class Editor {
     if (map === null || row === null || project === null || tree === null) return;
     const text = await map.folder.readText(difficultyFile(row));
     if (difficultyVersion(text) !== '3') {
-      this.setStatus(tr('Записи окружения берутся из сложностей формата v3 — переведите сложность в v3 (Свойства → копия в v3)'));
+      this.setStatus(tr('Environment entries are taken from v3 difficulties — convert the difficulty to v3 (Properties → copy as v3)'));
       return;
     }
     const custom = ((JSON.parse(text) as { customData?: Record<string, unknown> }).customData ?? {}) as { environment?: Record<string, unknown>[]; materials?: Record<string, Record<string, unknown>> };
@@ -2193,7 +2193,7 @@ export class Editor {
     const { scene, objects, materials, taken, takenMaterials, left } = made;
     if (made.fog !== undefined) project.environmentMods = { ...(project.environmentMods ?? {}), fog: { ...(project.environmentMods?.fog ?? {}), ...made.fog } };
     if (taken.length === 0) {
-      this.setStatus(left === 0 ? tr('У карты нет своих записей окружения') : tr('Своих записей окружения: {0}, но ни одну нельзя взять в сцену (они остаются в карте как есть)', left));
+      this.setStatus(left === 0 ? tr('The map has no environment entries of its own') : tr('Own environment entries: {0}, but none can be taken into the scene (they stay in the map as they are)', left));
       return;
     }
     this.sceneStep();
@@ -2202,7 +2202,7 @@ export class Editor {
     const written = project.writtenEnvironment ?? { environment: [], materials: {}, customEvents: [], pointDefinitions: {} };
     project.writtenEnvironment = { ...written, environment: [...written.environment, ...taken], materials: { ...written.materials, ...takenMaterials } };
     this.sceneChanged();
-    this.setStatus(tr('Взято в сцену записей: {0}; осталось в карте как есть: {1}', taken.length, left));
+    this.setStatus(tr('Entries taken into the scene: {0}; left in the map as they are: {1}', taken.length, left));
   }
 
   /** A light ID no lamp of this event type has yet (the game's, the scene's). */
@@ -2329,8 +2329,8 @@ export class Editor {
     await map.folder.writeText(projectFileName(file), JSON.stringify(project));
     await map.folder.refresh();
     if (this.version === version) this.dirty = false;
-    const counts = `${String(this.objects.notes.length)} нот, ${String(this.objects.bombs.length)} бомб, ${String(this.objects.walls.length)} стен`;
-    this.setStatus(lost.length > 0 ? `Сохранено: ${file}, но не записаны ${lost.join('; ')}` : `Сохранено: ${file} (${String(events.length)} событий, ${counts})`);
+    const counts = `${String(this.objects.notes.length)} notes, ${String(this.objects.bombs.length)} bombs, ${String(this.objects.walls.length)} walls`;
+    this.setStatus(lost.length > 0 ? `Saved: ${file}, but not written: ${lost.join('; ')}` : `Saved: ${file} (${String(events.length)} events, ${counts})`);
   }
 
   // ----- autosave -------------------------------------------------------------------------------------
@@ -2379,7 +2379,7 @@ export class Editor {
     const latest = [...index.entries].sort((a, b) => b.savedAt - a.savedAt)[0];
     if (latest === undefined || latest.savedAt <= (project.savedAt ?? 0) + 1000 || latest.savedAt <= (index.dismissed ?? 0)) return;
     const when = new Date(latest.savedAt).toLocaleString();
-    const answer = await choose(tr('Найдена автокопия'), tr('У «{0}» есть автокопия от {1} — новее того, что сохранено (возможно, Lumatic закрылся или завис, не сохранив). Восстановить её? Текущие файлы сначала будут скопированы в «Lumatic backups».', row.label, when), [tr('Восстановить'), tr('Не нужно')]);
+    const answer = await choose(tr('An autosave was found'), tr('“{0}” has an autosave from {1} — newer than what is saved (Lumatic may have closed or hung without saving). Bring it back? The current files are copied into “Lumatic backups” first.', row.label, when), [tr('Bring back'), tr('No, thanks')]);
     if (answer !== 0) {
       index.dismissed = latest.savedAt;
       await map.folder.writeText(autosaveIndexName(file), JSON.stringify(index)).catch(() => undefined);
@@ -2394,7 +2394,7 @@ export class Editor {
     await this.open(map.folder);
     const again = this.difficulties().find((item) => item.key === key);
     if (again !== undefined && again !== this.row) await this.openDifficulty(again);
-    this.setStatus(tr('Автокопия от {0} восстановлена', when));
+    this.setStatus(tr('The autosave from {0} brought back', when));
   }
 
   // ----- rows ----------------------------------------------------------------------------------------
@@ -3062,16 +3062,16 @@ export class Editor {
     const ref = (light: (typeof onRings)[number]): LightRef => ({ kind: 'light', type: light.type, id: light.lightId });
     let items: GroupItem[];
     if (mode === 'rings') {
-      items = ordered.map((ring, index) => ({ kind: 'group', id: newId('g'), name: `Кольцо ${String(index + 1)}`, items: ring.round.map(ref) }));
+      items = ordered.map((ring, index) => ({ kind: 'group', id: newId('g'), name: `Ring ${String(index + 1)}`, items: ring.round.map(ref) }));
     } else {
       const count = Math.max(...ordered.map((ring) => ring.round.length));
       items = [];
       for (let line = 0; line < count; line++) {
         const lights = ordered.map((ring) => ring.round[line]).filter((light) => light !== undefined).map(ref);
-        if (lights.length > 0) items.push({ kind: 'group', id: newId('g'), name: `Линия ${String(line + 1)}`, items: lights });
+        if (lights.length > 0) items.push({ kind: 'group', id: newId('g'), name: `Line ${String(line + 1)}`, items: lights });
       }
     }
-    const name = `${lightGroupName(type)}: ${mode === 'rings' ? 'по кольцам' : 'по линиям'}`;
+    const name = `${lightGroupName(type)}: ${mode === 'rings' ? 'by rings' : 'by lines'}`;
     return this.addGroup(name, items);
   }
 
@@ -3108,15 +3108,15 @@ export class Editor {
       items = [];
       for (let i = 0; i < Math.max(left.length, right.length); i++) {
         const pair = [left[i], right[i]].filter((light) => light !== undefined);
-        items.push({ kind: 'group', id: newId('g'), name: `Пара ${String(i + 1)}`, items: pair });
+        items.push({ kind: 'group', id: newId('g'), name: `Pair ${String(i + 1)}`, items: pair });
       }
     } else {
       items = [
-        { kind: 'group', id: newId('g'), name: 'Левые', items: left },
-        { kind: 'group', id: newId('g'), name: 'Правые', items: right },
+        { kind: 'group', id: newId('g'), name: 'Left', items: left },
+        { kind: 'group', id: newId('g'), name: 'Right', items: right },
       ];
     }
-    return this.addGroup(`${title}: ${mode === 'pairs' ? 'парами' : 'по сторонам'}`, items);
+    return this.addGroup(`${title}: ${mode === 'pairs' ? 'in pairs' : 'by sides'}`, items);
   }
 
   /** The lights the laser speed events turn (the rotating lasers), left and right, near to far. */
@@ -3136,13 +3136,13 @@ export class Editor {
     if (left.length + right.length === 0) return null;
     const items: GroupItem[] =
       mode === 'pairs'
-        ? Array.from({ length: Math.max(left.length, right.length) }, (_, i) => ({ kind: 'group' as const, id: newId('g'), name: `Пара ${String(i + 1)}`, items: [left[i], right[i]].filter((light): light is LightRef => light !== undefined) }))
+        ? Array.from({ length: Math.max(left.length, right.length) }, (_, i) => ({ kind: 'group' as const, id: newId('g'), name: `Pair ${String(i + 1)}`, items: [left[i], right[i]].filter((light): light is LightRef => light !== undefined) }))
         : [
-            { kind: 'group', id: newId('g'), name: 'Левые', items: left },
-            { kind: 'group', id: newId('g'), name: 'Правые', items: right },
+            { kind: 'group', id: newId('g'), name: 'Left', items: left },
+            { kind: 'group', id: newId('g'), name: 'Right', items: right },
           ];
     // (the lasers leave the environment's rows: those keep only the other lights)
-    const group = this.addGroup(`Подвижные лазеры: ${mode === 'pairs' ? 'парами' : 'по сторонам'}`, items);
+    const group = this.addGroup(`Moving lasers: ${mode === 'pairs' ? 'in pairs' : 'by sides'}`, items);
     group.takesLights = true;
     this.groupChanged();
     return group;
@@ -3152,7 +3152,7 @@ export class Editor {
   orderedPreset(type: number, key: 'z' | 'y' | 'x'): LightGroup | null {
     const lights = this.sortedLights(type, key);
     if (lights.length === 0) return null;
-    const how = key === 'z' ? 'от ближних к дальним' : key === 'y' ? 'снизу вверх' : 'слева направо';
+    const how = key === 'z' ? 'near to far' : key === 'y' ? 'bottom to top' : 'left to right';
     return this.addGroup(`${lightGroupName(type)}: ${how}`, lights);
   }
 
@@ -3549,8 +3549,8 @@ export class Editor {
     const colour = mode !== 'side';
     // (a group's mirror: the one whose name has the other side's word in place of this one's)
     const words: [RegExp, string][] = [
-      [/лев/iu, 'прав'],
-      [/прав/iu, 'лев'],
+      [/left/iu, 'right'],
+      [/right/iu, 'left'],
       [/left/iu, 'right'],
       [/right/iu, 'left'],
     ];
@@ -3655,7 +3655,7 @@ export class Editor {
 
   copyColor(clip: LightClip) {
     this.copiedColor = { color: structuredClone(clip.color), endColor: clip.endColor === null ? null : structuredClone(clip.endColor), hsv: clip.hsv === true };
-    this.setStatus('Цвет скопирован');
+    this.setStatus('Colour copied');
   }
 
   /** The copied colour put on the selected events. */
@@ -4385,7 +4385,7 @@ export class Editor {
   stepRate(up: boolean) {
     const rate = Math.min(2, Math.max(0.1, Math.round((this.rate + (up ? 0.1 : -0.1)) * 100) / 100));
     this.setRate(rate);
-    this.setStatus(`Скорость: ${String(Math.round(rate * 100))}%`);
+    this.setStatus(`Speed: ${String(Math.round(rate * 100))}%`);
   }
 
   // ----- ring poses -----------------------------------------------------------------------------------
@@ -4526,12 +4526,12 @@ export class Editor {
   toggleLoop() {
     if (this.previewExtra?.songLoop === true) {
       this.stopTrial();
-      this.setStatus(tr('Проигрывание по кругу остановлено'));
+      this.setStatus(tr('Loop playback stopped'));
       return;
     }
     const range = this.songRange;
     if (range === null || Math.abs(range.end - range.start) < 1e-6) {
-      this.setStatus(tr('Выделите участок песни: Shift + протянуть по линейке или спектрограмме'));
+      this.setStatus(tr('Select a stretch of the song: Shift + drag over the ruler or the spectrogram'));
       return;
     }
     const start = Math.min(range.start, range.end);
@@ -4539,7 +4539,7 @@ export class Editor {
     // (the notes side: the objects picked with the stretch let go — it plays, nothing to edit)
     if (this.tab === 'notes' && this.noteSelection.size > 0) this.selectNotes([]);
     this.startTrial({ clips: [], raw: [], start: start + 0.5, end: end - 1, songLoop: true });
-    this.setStatus(tr('По кругу: доли {0}–{1}. L или Esc — стоп', Math.round(start * 1000) / 1000, Math.round(end * 1000) / 1000));
+    this.setStatus(tr('Looping: beats {0}–{1}. L or Esc to stop', Math.round(start * 1000) / 1000, Math.round(end * 1000) / 1000));
   }
 
   stopTrial() {
@@ -4864,7 +4864,7 @@ export class Editor {
     const notes = this.objects.notes.filter((note) => !madeBefore.has(note.id));
     const patterns = generatePatterns({ beat, red, blue, notes, bombs: this.objects.bombs });
     if (patterns.length === 0) {
-      this.setStatus(tr('Нет подходящего паттерна на доле {0}', Math.round(beat * 1000) / 1000));
+      this.setStatus(tr('No fitting pattern at beat {0}', Math.round(beat * 1000) / 1000));
       return;
     }
     const index = again ? (last.index + 1) % patterns.length : 0;
@@ -4878,7 +4878,7 @@ export class Editor {
     this.noteSelection = new Set(made.map((note) => note.id));
     this.generated = { beat, red, blue, index, ids: made.map((note) => note.id) };
     this.notesChanged();
-    this.setStatus(tr('Ноты на доле {0}: вариант {1} из {2}', Math.round(beat * 1000) / 1000, index + 1, patterns.length));
+    this.setStatus(tr('Notes at beat {0}: option {1} of {2}', Math.round(beat * 1000) / 1000, index + 1, patterns.length));
   }
 
   addObjects(items: { kind: ObjectKind; item: MapObjects[ObjectKind][number] }[], select = true) {
@@ -4938,7 +4938,7 @@ export class Editor {
     const picked = this.selectedObjects();
     if (picked.length === 0) return;
     this.noteClipboard = picked.map(({ kind, item }) => ({ kind, item: structuredClone(item) }));
-    this.setStatus(`Скопировано объектов: ${String(picked.length)}`);
+    this.setStatus(`Copied objects: ${String(picked.length)}`);
   }
 
   cutNotes() {
@@ -4973,10 +4973,10 @@ export class Editor {
         this.updateObjects(notes.map((note) => note.id), (kind, item) => {
           if (kind === 'notes') (item as { a: number }).a = ((((item as { a: number }).a ?? 0) + 45) % 360 + 360) % 360;
         });
-        this.setStatus(tr('Точка повёрнута на {0}°', (((notes[0]!.a ?? 0) % 360) + 360) % 360));
+        this.setStatus(tr('Dot turned to {0}°', (((notes[0]!.a ?? 0) % 360) + 360) % 360));
       } else {
         this.noteTool = { ...this.noteTool, angle: ((this.noteTool.angle ?? 0) + 45) % 360 };
-        this.setStatus(tr('Точка повёрнута на {0}°', this.noteTool.angle ?? 0));
+        this.setStatus(tr('Dot turned to {0}°', this.noteTool.angle ?? 0));
         this.emit('selection');
       }
       return;
@@ -5000,13 +5000,13 @@ export class Editor {
   makeArc(): boolean {
     const pair = this.selectedPair();
     if (pair === null) {
-      this.setStatus('Для дуги выделите две ноты на разных долях');
+      this.setStatus('For an arc, select two notes on different beats');
       return false;
     }
     const [head, tail] = pair;
     const arc = { id: newId('n'), c: head.c, b: head.b, x: head.x, y: head.y, d: head.d, mu: 1, tb: tail.b, tx: tail.x, ty: tail.y, tc: tail.d, tmu: 1, m: 0 };
     this.addObjects([{ kind: 'arcs', item: arc }]);
-    this.setStatus('Дуга добавлена: её изгиб и сила — справа');
+    this.setStatus('Arc added: its bend and strength are on the right');
     return true;
   }
 
@@ -5017,11 +5017,11 @@ export class Editor {
     const picked = this.objects.notes.filter((note) => this.noteSelection.has(note.id));
     const single = pair === null && picked.length === 1 ? picked[0]! : null;
     if (pair === null && single === null) {
-      this.setStatus('Для цепи выделите ноту (хвост встанет по её стрелке) или две ноты на разных долях: начало и конец');
+      this.setStatus('For a chain, select a note (the tail goes along its arrow) or two notes on different beats: the start and the end');
       return false;
     }
     if (difficultyVersionOf(this) === '2') {
-      this.setStatus('В формате v2 цепей нет — переведите сложность в v3');
+      this.setStatus('The v2 format has no chains — convert the difficulty to v3');
       return false;
     }
     // (one note: its tail two cells along the arrow; two: from the first to the second, the head's
@@ -5035,7 +5035,7 @@ export class Editor {
     this.objects.chains.push(chain);
     this.noteSelection = new Set([chain.id]);
     this.notesChanged();
-    this.setStatus('Цепь добавлена: голову и хвост можно тянуть мышью, число звеньев — справа или Alt+колесо');
+    this.setStatus('Chain added: drag its head and tail with the mouse; the number of links is on the right or Alt+wheel');
     return true;
   }
 

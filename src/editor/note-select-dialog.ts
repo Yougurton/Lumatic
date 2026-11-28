@@ -3,11 +3,11 @@ import { matchObjects, type NoteCriteria } from './note-filter';
 import { allObjects, objectSpan, type ObjectKind } from './notes';
 
 const KINDS: [ObjectKind, string][] = [
-  ['notes', 'Ноты'],
-  ['bombs', 'Бомбы'],
-  ['walls', 'Стены'],
-  ['arcs', 'Дуги'],
-  ['chains', 'Цепи'],
+  ['notes', 'Notes'],
+  ['bombs', 'Bombs'],
+  ['walls', 'Walls'],
+  ['arcs', 'Arcs'],
+  ['chains', 'Chains'],
 ];
 /** The directions as the grid shows them: up-left, up, up-right / left, dot, right / down-left… */
 const DIRECTIONS: [number, string][] = [
@@ -42,34 +42,34 @@ export function noteSelectDialog(editor: Editor) {
   box.className = 'ce-dialog adjust-dialog note-select';
   const toggles = (name: string, items: [number | string, string][]) => items.map(([value, label]) => `<label class="ns-toggle"><input type="checkbox" data-${name}="${String(value)}" checked><span>${label}</span></label>`).join('');
   box.innerHTML = `
-    <div class="ce-dialog-title">Выделить объекты</div>
+    <div class="ce-dialog-title">Select objects</div>
     <div class="adjust-pair">
-      <label>С доли <input type="number" data-id="from" step="0.25" min="0" value="${round(from)}"></label>
-      <label>По долю <input type="number" data-id="to" step="0.25" min="0" value="${round(to)}"></label>
-      <button type="button" data-id="whole">вся песня</button>
+      <label>From beat <input type="number" data-id="from" step="0.25" min="0" value="${round(from)}"></label>
+      <label>To beat <input type="number" data-id="to" step="0.25" min="0" value="${round(to)}"></label>
+      <button type="button" data-id="whole">whole song</button>
     </div>
-    <div class="adjust-head">Что</div>
+    <div class="adjust-head">What</div>
     <div class="ns-row">${toggles('kind', KINDS)}</div>
-    <div class="adjust-head">Цвет</div>
+    <div class="adjust-head">Color</div>
     <div class="ns-row">${toggles('color', [
-      [0, 'Красные'],
-      [1, 'Синие'],
+      [0, 'Red'],
+      [1, 'Blue'],
     ])}</div>
     <div class="ns-columns">
       <div>
-        <div class="adjust-head">Направление <button type="button" data-id="dirs">все</button></div>
+        <div class="adjust-head">Direction <button type="button" data-id="dirs">all</button></div>
         <div class="ns-dirs">${toggles('dir', DIRECTIONS)}</div>
       </div>
       <div>
-        <div class="adjust-head">Колонки</div>
+        <div class="adjust-head">Columns</div>
         <div class="ns-row">${toggles('col', [0, 1, 2, 3].map((col) => [col, String(col + 1)]))}</div>
-        <div class="adjust-head">Ряды (снизу)</div>
+        <div class="adjust-head">Rows (from the bottom)</div>
         <div class="ns-row">${toggles('row', [0, 1, 2].map((row) => [row, String(row + 1)]))}</div>
       </div>
     </div>
-    <label>Выделение <select data-id="mode"><option value="replace">заменить</option><option value="add">добавить к выделенному</option><option value="within">оставить из выделенного подходящие</option></select></label>
+    <label>Selection <select data-id="mode"><option value="replace">replace</option><option value="add">add to the selection</option><option value="within">keep the matching ones of the selection</option></select></label>
     <div class="nm-dim" data-id="count"></div>
-    <div class="ce-dialog-buttons"><button type="button" data-id="cancel">Отмена</button><button type="button" class="primary" data-id="select">Выделить</button></div>`;
+    <div class="ce-dialog-buttons"><button type="button" data-id="cancel">Cancel</button><button type="button" class="primary" data-id="select">Select</button></div>`;
   shade.append(box);
   document.body.append(shade);
   const el = <T extends HTMLElement>(id: string) => box.querySelector<T>(`[data-id="${id}"]`)!;
@@ -89,7 +89,7 @@ export function noteSelectDialog(editor: Editor) {
   };
   const count = () => {
     const ids = found();
-    el('count').textContent = `Подходит объектов: ${String(ids.length)}`;
+    el('count').textContent = `Matching objects: ${String(ids.length)}`;
     return ids;
   };
   box.addEventListener('input', count);
@@ -124,7 +124,7 @@ export function noteSelectDialog(editor: Editor) {
   el('select').addEventListener('click', () => {
     const ids = count();
     editor.selectNotes(ids, el<HTMLSelectElement>('mode').value === 'add' ? 'add' : 'replace');
-    editor.setStatus(`Выделено объектов: ${String(editor.noteSelection.size)}`);
+    editor.setStatus(`Selected objects: ${String(editor.noteSelection.size)}`);
     close();
   });
   count();

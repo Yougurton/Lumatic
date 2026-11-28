@@ -53,28 +53,28 @@ export async function exportEnvironmentDialog(editor: Editor) {
   if (project === null || map === null || row === null) return;
   const fragment = await editor.environmentFragment();
   const environmentName = row.environmentId ?? 'DefaultEnvironment';
-  const { box, close } = dialog('Сохранить как окружение Chroma');
+  const { box, close } = dialog('Save as a Chroma environment');
   const text = (value: string) => Object.assign(document.createElement('input'), { type: 'text', value });
-  const name = field(box, 'Название', text(map.parsed.mapMeta.title || 'My environment')) as HTMLInputElement;
-  const author = field(box, 'Автор', text(map.parsed.mapMeta.mapper)) as HTMLInputElement;
-  const version = field(box, 'Версия окружения', text('1.0.0')) as HTMLInputElement;
-  const description = field(box, 'Описание', text('')) as HTMLInputElement;
-  box.append(Object.assign(document.createElement('div'), { className: 'nm-dim', textContent: tr('Базовое окружение: {0}', environmentName) }));
+  const name = field(box, 'Title', text(map.parsed.mapMeta.title || 'My environment')) as HTMLInputElement;
+  const author = field(box, 'Author', text(map.parsed.mapMeta.mapper)) as HTMLInputElement;
+  const version = field(box, 'Environment version', text('1.0.0')) as HTMLInputElement;
+  const description = field(box, 'Description', text('')) as HTMLInputElement;
+  box.append(Object.assign(document.createElement('div'), { className: 'nm-dim', textContent: tr('Base environment: {0}', environmentName) }));
   const chroma = Object.assign(document.createElement('input'), { type: 'checkbox', checked: true });
-  field(box, 'Цвета и номера ламп Chroma', chroma, 'useChromaEvents: включает свои цвета и номера ламп (нужно, если в сцене свои лампы)');
+  field(box, 'Chroma colours and light IDs', chroma, 'useChromaEvents: enables custom colours and light IDs (needed if the scene has its own lights)');
   const filter = document.createElement('select');
-  for (const [value, label] of [['', 'не задавать'], ['AllEffects', 'все эффекты'], ['StrobeFilter', 'без стробов'], ['NoEffects', 'без эффектов']]) filter.append(Object.assign(document.createElement('option'), { value, textContent: tr(label!) }));
-  field(box, 'Фильтр эффектов', filter, 'forceEffectsFilter: какие эффекты света окружение включает у игрока');
+  for (const [value, label] of [['', 'not set'], ['AllEffects', 'all effects'], ['StrobeFilter', 'no strobes'], ['NoEffects', 'no effects']]) filter.append(Object.assign(document.createElement('option'), { value, textContent: tr(label!) }));
+  field(box, 'Effects filter', filter, 'forceEffectsFilter: which light effects the environment enables for the player');
   const lights = Object.assign(document.createElement('input'), { type: 'checkbox', checked: false });
-  field(box, 'Вшить события света этой сложности', lights, 'basicBeatmapEvents: свет этой сложности будет играть в любой карте с этим окружением (только сложности v3)');
+  field(box, 'Embed this difficulty\'s light events', lights, 'basicBeatmapEvents: this difficulty\'s lights will play in any map with this environment (v3 difficulties only)');
   const skipped = fragment.customEvents.length;
-  if (skipped > 0) box.append(Object.assign(document.createElement('div'), { className: 'ins-note env-warning', textContent: tr('Анимация, привязки, движения и игрок в файл окружения не попадут — формат их не поддерживает ({0} событий).', skipped) }));
-  box.append(Object.assign(document.createElement('div'), { className: 'nm-dim', textContent: tr('Файл кладётся в папку игры UserData/Chroma/Environments и выбирается в настройках Chroma как окружение для любой карты.') }));
+  if (skipped > 0) box.append(Object.assign(document.createElement('div'), { className: 'ins-note env-warning', textContent: tr('Animation, attachments, motions and the player won\'t go into the environment file — the format doesn\'t support them ({0} events).', skipped) }));
+  box.append(Object.assign(document.createElement('div'), { className: 'nm-dim', textContent: tr('Put the file into the game\'s UserData/Chroma/Environments folder and pick it in Chroma\'s settings as the environment for any map.') }));
   buttons(
     box,
-    ['Отмена', close],
+    ['Cancel', close],
     [
-      'Сохранить…',
+      'Save…',
       () =>
         void (async () => {
           const features: Record<string, unknown> = {};
@@ -83,7 +83,7 @@ export async function exportEnvironmentDialog(editor: Editor) {
           if (lights.checked) {
             const difficulty = JSON.parse(await map.folder.readText(difficultyFile(row))) as { basicBeatmapEvents?: unknown };
             if (Array.isArray(difficulty.basicBeatmapEvents)) features.basicBeatmapEvents = difficulty.basicBeatmapEvents;
-            else editor.setStatus(tr('События света вшиваются только из сложностей v3 — файл сохранён без них'));
+            else editor.setStatus(tr('Light events are embedded only from v3 difficulties — the file was saved without them'));
           }
           const out = {
             version: '1.0.0',
@@ -97,10 +97,10 @@ export async function exportEnvironmentDialog(editor: Editor) {
             ...(Object.keys(fragment.materials).length > 0 ? { materials: fragment.materials } : {}),
           };
           const file = `${(name.value.trim() || 'Environment').replace(/[\\/:*?\u0022<>|]+/g, '_')}.dat`;
-          const saved = await saveFileAs(file, new TextEncoder().encode(JSON.stringify(out, null, 2)), tr('Окружение Chroma'), ['dat']);
+          const saved = await saveFileAs(file, new TextEncoder().encode(JSON.stringify(out, null, 2)), tr('Chroma environment'), ['dat']);
           if (saved !== null) {
             close();
-            editor.setStatus(tr('Окружение сохранено: {0}', saved));
+            editor.setStatus(tr('Environment saved: {0}', saved));
           }
         })(),
       true,
@@ -118,7 +118,7 @@ export function importEnvironmentFile(editor: Editor) {
       try {
         editor.importEnvironmentFile(JSON.parse(text) as Record<string, unknown>);
       } catch {
-        editor.setStatus(tr('Не удалось прочитать файл окружения'));
+        editor.setStatus(tr('Could not read the environment file'));
       }
     });
   });
@@ -156,18 +156,18 @@ function writeGallery(list: GalleryEntry[]): boolean {
 
 /** Lumatic's own gallery of scenes: the scene saved into it, a saved one put into the map. */
 export function galleryDialog(editor: Editor) {
-  const { box, close } = dialog('Галерея сцен', 'gallery-dialog');
+  const { box, close } = dialog('Scene gallery', 'gallery-dialog');
   const list = document.createElement('div');
   list.className = 'gallery-list';
   const render = () => {
     const entries = readGallery();
     list.replaceChildren();
-    if (entries.length === 0) list.append(Object.assign(document.createElement('div'), { className: 'nm-dim', textContent: tr('Галерея пуста. Сохраните сюда сцену, чтобы применять её к другим картам.') }));
+    if (entries.length === 0) list.append(Object.assign(document.createElement('div'), { className: 'nm-dim', textContent: tr('The gallery is empty. Save a scene here to apply it to other maps.') }));
     for (const entry of entries) {
       const line = document.createElement('div');
       line.className = 'gallery-item';
       const snapshot = entry.snapshot;
-      const about = tr('{0} · своих объектов: {1} · изменений: {2} · анимаций: {3}', snapshot.environment, (snapshot.objects ?? []).length, (snapshot.scene ?? []).length, (snapshot.anims ?? []).length);
+      const about = tr('{0} · own objects: {1} · changes: {2} · animations: {3}', snapshot.environment, (snapshot.objects ?? []).length, (snapshot.scene ?? []).length, (snapshot.anims ?? []).length);
       const text = document.createElement('div');
       text.append(Object.assign(document.createElement('b'), { textContent: entry.name }), Object.assign(document.createElement('div'), { className: 'nm-dim', textContent: `${about} · ${entry.date}` }));
       const act = (label: string, title: string, run: () => void) => {
@@ -177,17 +177,17 @@ export function galleryDialog(editor: Editor) {
       };
       line.append(
         text,
-        act('Добавить', 'Добавить к сцене этой карты', () => {
+        act('Add', 'Add to this map\'s scene', () => {
           editor.applySceneSnapshot(snapshot, false);
           close();
         }),
-        act('Заменить', 'Заменить сцену этой карты этой', () => {
-          if (!window.confirm(tr('Заменить сцену этой карты сценой «{0}»? (Ctrl+Z вернёт)', entry.name))) return;
+        act('Replace', 'Replace this map\'s scene with this one', () => {
+          if (!window.confirm(tr('Replace this map\'s scene with “{0}”? (Ctrl+Z undoes it)', entry.name))) return;
           editor.applySceneSnapshot(snapshot, true);
           close();
         }),
-        act('🗑', 'Удалить из галереи', () => {
-          if (!window.confirm(tr('Удалить «{0}» из галереи?', entry.name))) return;
+        act('🗑', 'Delete from the gallery', () => {
+          if (!window.confirm(tr('Delete “{0}” from the gallery?', entry.name))) return;
           writeGallery(readGallery().filter((item) => item.id !== entry.id));
           render();
         }),
@@ -198,22 +198,22 @@ export function galleryDialog(editor: Editor) {
   box.append(list);
   const save = document.createElement('div');
   save.className = 'gallery-save';
-  const name = Object.assign(document.createElement('input'), { type: 'text', placeholder: tr('Название сцены'), value: editor.map?.parsed.mapMeta.title ?? '' });
-  const add = Object.assign(document.createElement('button'), { type: 'button', textContent: tr('Сохранить текущую сцену') });
+  const name = Object.assign(document.createElement('input'), { type: 'text', placeholder: tr('Scene name'), value: editor.map?.parsed.mapMeta.title ?? '' });
+  const add = Object.assign(document.createElement('button'), { type: 'button', textContent: tr('Save the current scene') });
   add.addEventListener('click', () => {
-    const title = name.value.trim() || tr('Сцена');
+    const title = name.value.trim() || tr('Scene');
     const entry: GalleryEntry = { id: `g${Date.now().toString(36)}`, name: title, date: new Date().toLocaleDateString(), snapshot: editor.sceneSnapshot() };
     if (!writeGallery([entry, ...readGallery()])) {
-      editor.setStatus(tr('Не удалось сохранить в галерею (нет места)'));
+      editor.setStatus(tr('Could not save to the gallery (no space)'));
       return;
     }
-    editor.setStatus(tr('Сцена «{0}» сохранена в галерею', title));
+    editor.setStatus(tr('Scene “{0}” saved to the gallery', title));
     render();
   });
   save.append(name, add);
   box.append(save);
-  box.append(Object.assign(document.createElement('div'), { className: 'nm-dim', textContent: tr('Сцена применяется целиком к картам с тем же окружением. К другому окружению переносятся только свои объекты, материалы и туман.') }));
-  buttons(box, ['Закрыть', close, true]);
+  box.append(Object.assign(document.createElement('div'), { className: 'nm-dim', textContent: tr('The whole scene applies to maps with the same environment. For another environment only own objects, materials and fog are taken.') }));
+  buttons(box, ['Close', close, true]);
   render();
 }
 
@@ -222,23 +222,23 @@ export function galleryDialog(editor: Editor) {
 type SettingKind = 'bool' | [string, string][];
 /** The settings worth recommending (Heck's Settings Setter): category, name, what it is, its values. */
 const SETTINGS: { group: string; category: string; name: string; label: string; kind: SettingKind }[] = [
-  { group: 'Игрок', category: '_playerOptions', name: '_leftHanded', label: 'Режим левши', kind: 'bool' },
-  { group: 'Игрок', category: '_playerOptions', name: '_noTextsAndHuds', label: 'Без текста и интерфейса', kind: 'bool' },
-  { group: 'Игрок', category: '_playerOptions', name: '_hideNoteSpawnEffect', label: 'Скрыть вспышку появления нот', kind: 'bool' },
-  { group: 'Игрок', category: '_playerOptions', name: '_reduceDebris', label: 'Меньше осколков', kind: 'bool' },
-  { group: 'Игрок', category: '_playerOptions', name: '_environmentEffectsFilterDefaultPreset', label: 'Фильтр эффектов (до Expert)', kind: [['AllEffects', 'все эффекты'], ['StrobeFilter', 'без стробов'], ['NoEffects', 'без эффектов']] },
-  { group: 'Игрок', category: '_playerOptions', name: '_environmentEffectsFilterExpertPlusPreset', label: 'Фильтр эффектов (Expert+)', kind: [['AllEffects', 'все эффекты'], ['StrobeFilter', 'без стробов'], ['NoEffects', 'без эффектов']] },
-  { group: 'Окружение и цвета', category: '_environments', name: '_overrideEnvironments', label: 'Подменять окружение своим', kind: 'bool' },
-  { group: 'Окружение и цвета', category: '_colors', name: '_overrideDefaultColors', label: 'Подменять цвета своими', kind: 'bool' },
-  { group: 'Графика', category: '_graphics', name: '_mirrorGraphicsSettings', label: 'Зеркала', kind: [['0', 'выкл.'], ['1', 'низкие'], ['2', 'средние'], ['3', 'высокие']] },
-  { group: 'Графика', category: '_graphics', name: '_mainEffectGraphicsSettings', label: 'Свечение (bloom)', kind: [['0', 'выкл.'], ['1', 'вкл.']] },
-  { group: 'Графика', category: '_graphics', name: '_smokeGraphicsSettings', label: 'Дым', kind: [['0', 'выкл.'], ['1', 'вкл.']] },
-  { group: 'Графика', category: '_graphics', name: '_screenDisplacementEffectsEnabled', label: 'Искажения экрана', kind: 'bool' },
-  { group: 'Графика', category: '_graphics', name: '_maxShockwaveParticles', label: 'Ударные волны', kind: [['0', 'нет'], ['1', 'одна'], ['2', 'много']] },
-  { group: 'Chroma', category: '_chroma', name: '_disableChromaEvents', label: 'Выключить события Chroma', kind: 'bool' },
-  { group: 'Chroma', category: '_chroma', name: '_disableEnvironmentEnhancements', label: 'Выключить изменения окружения', kind: 'bool' },
-  { group: 'Chroma', category: '_chroma', name: '_disableNoteColoring', label: 'Выключить цвета нот Chroma', kind: 'bool' },
-  { group: 'Chroma', category: '_chroma', name: '_forceZenModeWalls', label: 'Стены в режиме дзен', kind: 'bool' },
+  { group: 'Player', category: '_playerOptions', name: '_leftHanded', label: 'Left-handed mode', kind: 'bool' },
+  { group: 'Player', category: '_playerOptions', name: '_noTextsAndHuds', label: 'No texts and HUD', kind: 'bool' },
+  { group: 'Player', category: '_playerOptions', name: '_hideNoteSpawnEffect', label: 'Hide note spawn effect', kind: 'bool' },
+  { group: 'Player', category: '_playerOptions', name: '_reduceDebris', label: 'Reduce debris', kind: 'bool' },
+  { group: 'Player', category: '_playerOptions', name: '_environmentEffectsFilterDefaultPreset', label: 'Effects filter (up to Expert)', kind: [['AllEffects', 'all effects'], ['StrobeFilter', 'no strobes'], ['NoEffects', 'no effects']] },
+  { group: 'Player', category: '_playerOptions', name: '_environmentEffectsFilterExpertPlusPreset', label: 'Effects filter (Expert+)', kind: [['AllEffects', 'all effects'], ['StrobeFilter', 'no strobes'], ['NoEffects', 'no effects']] },
+  { group: 'Environment and colours', category: '_environments', name: '_overrideEnvironments', label: 'Override the environment', kind: 'bool' },
+  { group: 'Environment and colours', category: '_colors', name: '_overrideDefaultColors', label: 'Override the colours', kind: 'bool' },
+  { group: 'Graphics', category: '_graphics', name: '_mirrorGraphicsSettings', label: 'Mirrors', kind: [['0', 'off'], ['1', 'low'], ['2', 'medium'], ['3', 'high']] },
+  { group: 'Graphics', category: '_graphics', name: '_mainEffectGraphicsSettings', label: 'Glow (bloom)', kind: [['0', 'off'], ['1', 'on']] },
+  { group: 'Graphics', category: '_graphics', name: '_smokeGraphicsSettings', label: 'Smoke', kind: [['0', 'off'], ['1', 'on']] },
+  { group: 'Graphics', category: '_graphics', name: '_screenDisplacementEffectsEnabled', label: 'Screen distortion', kind: 'bool' },
+  { group: 'Graphics', category: '_graphics', name: '_maxShockwaveParticles', label: 'Shockwaves', kind: [['0', 'none'], ['1', 'one'], ['2', 'many']] },
+  { group: 'Chroma', category: '_chroma', name: '_disableChromaEvents', label: 'Disable Chroma events', kind: 'bool' },
+  { group: 'Chroma', category: '_chroma', name: '_disableEnvironmentEnhancements', label: 'Disable environment enhancements', kind: 'bool' },
+  { group: 'Chroma', category: '_chroma', name: '_disableNoteColoring', label: 'Disable Chroma note colouring', kind: 'bool' },
+  { group: 'Chroma', category: '_chroma', name: '_forceZenModeWalls', label: 'Zen mode walls', kind: 'bool' },
 ];
 
 /** The difficulty entries of Info.dat v2 (the settings are kept in theirs). */
@@ -254,16 +254,16 @@ export async function settingsDialog(editor: Editor) {
   const infoName = map?.folder.files.find((name) => name.toLowerCase() === 'info.dat');
   if (map === null || row === null || infoName === undefined) return;
   const info = JSON.parse(await map.folder.readText(infoName)) as Record<string, unknown>;
-  const { box, close } = dialog('Рекомендованные настройки', 'settings-setter');
+  const { box, close } = dialog('Recommended settings', 'settings-setter');
   if (typeof info.version === 'string' && info.version.startsWith('4')) {
-    box.append(Object.assign(document.createElement('div'), { className: 'ins-note', textContent: tr('Рекомендованные настройки пишутся в Info.dat версии 2. У этой карты Info.dat версии 4 — Heck описывает настройки только для v2.') }));
-    buttons(box, ['Закрыть', close, true]);
+    box.append(Object.assign(document.createElement('div'), { className: 'ins-note', textContent: tr('Recommended settings are written into Info.dat version 2. This map has Info.dat version 4 — Heck describes the settings only for v2.') }));
+    buttons(box, ['Close', close, true]);
     return;
   }
   const file = difficultyFile(row);
   const mine = infoEntries(info).find((item) => item.entry._beatmapFilename === file)?.entry;
   const current = ((mine?._customData as Record<string, unknown> | undefined)?._settings ?? {}) as Record<string, Record<string, unknown>>;
-  box.append(Object.assign(document.createElement('div'), { className: 'ins-note', textContent: tr('Игроку предложат включить эти настройки перед картой. Указывайте только то, без чего карта действительно выглядит неправильно, — например, выключить левшу, если в окружении есть текст.') }));
+  box.append(Object.assign(document.createElement('div'), { className: 'ins-note', textContent: tr('The player will be offered these settings before the map. List only what the map really looks wrong without — for example, turning off left-handed mode if the environment has text.') }));
   const controls = new Map<string, HTMLSelectElement>();
   const grid = document.createElement('div');
   grid.className = 'settings-grid';
@@ -274,8 +274,8 @@ export async function settingsDialog(editor: Editor) {
       grid.append(Object.assign(document.createElement('div'), { className: 'env-section', textContent: tr(group) }));
     }
     const select = document.createElement('select');
-    select.append(Object.assign(document.createElement('option'), { value: '', textContent: tr('не задавать') }));
-    const options: [string, string][] = setting.kind === 'bool' ? [['true', 'включить'], ['false', 'выключить']] : setting.kind;
+    select.append(Object.assign(document.createElement('option'), { value: '', textContent: tr('not set') }));
+    const options: [string, string][] = setting.kind === 'bool' ? [['true', 'on'], ['false', 'turn off']] : setting.kind;
     for (const [value, label] of options) select.append(Object.assign(document.createElement('option'), { value, textContent: tr(label) }));
     const now = current[setting.category]?.[setting.name];
     select.value = now === undefined ? '' : String(now);
@@ -295,18 +295,18 @@ export async function settingsDialog(editor: Editor) {
     });
     quick.append(button);
   };
-  preset('Выключить левшу', { '_playerOptions._leftHanded': 'false' });
-  preset('Включить зеркала', { '_graphics._mirrorGraphicsSettings': '3' });
-  preset('Не подменять окружение и цвета', { '_environments._overrideEnvironments': 'false', '_colors._overrideDefaultColors': 'false' });
-  preset('Включить Chroma', { '_chroma._disableChromaEvents': 'false', '_chroma._disableEnvironmentEnhancements': 'false' });
+  preset('Turn off left-handed', { '_playerOptions._leftHanded': 'false' });
+  preset('Turn on mirrors', { '_graphics._mirrorGraphicsSettings': '3' });
+  preset('Don\'t override environment and colours', { '_environments._overrideEnvironments': 'false', '_colors._overrideDefaultColors': 'false' });
+  preset('Turn on Chroma', { '_chroma._disableChromaEvents': 'false', '_chroma._disableEnvironmentEnhancements': 'false' });
   box.append(quick, grid);
   const every = Object.assign(document.createElement('input'), { type: 'checkbox', checked: false });
-  field(box, 'Для всех сложностей карты', every);
+  field(box, 'For all difficulties of the map', every);
   buttons(
     box,
-    ['Отмена', close],
+    ['Cancel', close],
     [
-      'Сохранить',
+      'Save',
       () =>
         void (async () => {
           const settings: Record<string, Record<string, unknown>> = {};
@@ -326,7 +326,7 @@ export async function settingsDialog(editor: Editor) {
           }
           await map.folder.writeText(infoName, JSON.stringify(fresh, null, 2));
           close();
-          editor.setStatus(Object.keys(settings).length > 0 ? tr('Рекомендованные настройки записаны в Info.dat') : tr('Рекомендованные настройки убраны'));
+          editor.setStatus(Object.keys(settings).length > 0 ? tr('Recommended settings written into Info.dat') : tr('Recommended settings removed'));
         })(),
       true,
     ],

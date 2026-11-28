@@ -200,7 +200,7 @@ function glsToV4(root: Json, warnings: string[], name: string): Json {
       ),
     );
   }
-  if (eased) warnings.push(`${name}: у событий групп света была своя custom data — в v4 ей места нет, она не перенесена`);
+  if (eased) warnings.push(`${name}: the light groups' events had their own custom data — there is no place for it in v4, it was not carried over`);
   groups.sort((a, b) => num(a.b) - num(b.b));
   return {
     eventBoxGroups: groups,
@@ -255,7 +255,7 @@ function toV4(input: ConvertInput): ConvertResult {
   const warnings: string[] = [];
   const files: Record<string, string> = {};
   const bpm = num(info._beatsPerMinute, 120);
-  if (num(info._songTimeOffset) !== 0) warnings.push('У карты есть _songTimeOffset — в v4 его нет, песня будет начинаться без него');
+  if (num(info._songTimeOffset) !== 0) warnings.push('The map has _songTimeOffset — v4 doesn\'t have it, the song will start without it');
   const mappers = typeof info._levelAuthorName === 'string' && info._levelAuthorName !== '' ? [info._levelAuthorName] : [];
   const environmentNames = list(info._environmentNames).length > 0 ? [...(info._environmentNames as unknown as string[])] : [String(info._environmentName ?? 'DefaultEnvironment')];
   const environmentIndex = (name: string) => {
@@ -274,13 +274,13 @@ function toV4(input: ConvertInput): ConvertResult {
       const file = String(difficulty._beatmapFilename ?? '');
       const text = input.texts[file];
       if (text === undefined) {
-        warnings.push(`${file}: нет такого файла — сложность пропущена`);
+        warnings.push(`${file}: no such file — the difficulty was skipped`);
         continue;
       }
       const root = JSON.parse(text) as Json;
       const version = typeof root.version === 'string' ? root.version : String(root._version ?? '2');
       if (!version.startsWith('3')) {
-        warnings.push(`${file}: формат v${version.slice(0, 1)} — переводятся только v3, сложность пропущена`);
+        warnings.push(`${file}: format v${version.slice(0, 1)} — only v3 is converted, the difficulty was skipped`);
         continue;
       }
       const made = difficultyToV4(root, warnings, file);
@@ -288,7 +288,7 @@ function toV4(input: ConvertInput): ConvertResult {
       files[file] = JSON.stringify(made.beatmap);
       files[lightshowName] = JSON.stringify(made.lightshow);
       if (changes === null) changes = made.bpm;
-      else if (JSON.stringify(changes) !== JSON.stringify(made.bpm)) warnings.push(`${file}: смены темпа не такие, как в других сложностях — в v4 темп один на карту, взят из первой`);
+      else if (JSON.stringify(changes) !== JSON.stringify(made.bpm)) warnings.push(`${file}: the tempo changes differ from the other difficulties — v4 has one tempo per map, taken from the first one`);
       const allDirections = characteristic === '360Degree' || characteristic === '90Degree';
       const ownIndex = num(difficulty._environmentNameIdx, -1);
       const environment = list(info._environmentNames).length > 0 && ownIndex >= 0 ? (environmentNames[ownIndex] ?? environmentNames[0]!) : String((allDirections ? info._allDirectionsEnvironmentName : info._environmentName) ?? 'DefaultEnvironment');
@@ -383,8 +383,8 @@ function difficultyToV3(beatmap: Json, lightshow: Json | null, bpmEvents: Json[]
     if (head === undefined || item === undefined) return [];
     return [withCustom({ c: num(head.c), b: num(chain.hb), x: num(head.x), y: num(head.y), d: num(head.d), tb: num(chain.tb), tx: num(item.tx), ty: num(item.ty), sc: num(item.c), s: num(item.s, 1) }, chain.customData)];
   });
-  if (lanes) warnings.push(`${name}: у объектов были свои дорожки поворота (r) — в v3 их нет, повороты остались только событиями`);
-  if (list(beatmap.njsEvents).length > 0) warnings.push(`${name}: события скорости нот (NJS) есть только в v4 — не перенесены`);
+  if (lanes) warnings.push(`${name}: the objects had their own rotation lanes (r) — v3 has none, the rotations remain as events only`);
+  if (list(beatmap.njsEvents).length > 0) warnings.push(`${name}: note speed events (NJS) exist only in v4 — they were not carried over`);
   const show = lightshow ?? {};
   const waypoints = list(show.waypointsData);
   root.waypoints = list(show.waypoints).flatMap((point) => {
@@ -478,7 +478,7 @@ function glsToV3(show: Json, warnings: string[], name: string): Json {
     (out[key] as Json[]).push(made);
   }
   (out._fxEventsCollection as Json)._fl = floats;
-  if (easings) warnings.push(`${name}: у переходов цвета групп света были кривые (easing) — в v3 переход только линейный`);
+  if (easings) warnings.push(`${name}: the light groups' colour transitions had curves (easing) — in v3 the transition is linear only`);
   return out;
 }
 
@@ -514,12 +514,12 @@ function toV3(input: ConvertInput): ConvertResult {
     const file = String(entry.beatmapDataFilename ?? '');
     const text = input.texts[file];
     if (text === undefined) {
-      warnings.push(`${file}: нет такого файла — сложность пропущена`);
+      warnings.push(`${file}: no such file — the difficulty was skipped`);
       continue;
     }
     const lightshowName = String(entry.lightshowDataFilename ?? '');
     const lightshowText = input.texts[lightshowName];
-    if (lightshowName !== '' && lightshowText === undefined) warnings.push(`${file}: нет файла света ${lightshowName}`);
+    if (lightshowName !== '' && lightshowText === undefined) warnings.push(`${file}: no lightshow file ${lightshowName}`);
     if (lightshowText !== undefined && lightshowName !== file) dropped.add(lightshowName);
     files[file] = JSON.stringify(difficultyToV3(JSON.parse(text) as Json, lightshowText === undefined ? null : (JSON.parse(lightshowText) as Json), bpmEvents, warnings, file));
     for (const mapper of list(object(entry.beatmapAuthors).mappers) as unknown as string[]) mappers.add(mapper);
@@ -569,7 +569,7 @@ function toV3(input: ConvertInput): ConvertResult {
   };
   const custom = prefixed(object(info.customData));
   if (Object.keys(custom).length > 0) v2._customData = custom;
-  if (typeof info.songPreviewFilename === 'string' && info.songPreviewFilename !== '' && info.songPreviewFilename !== audio.songFilename) warnings.push(`Отдельный файл превью (${info.songPreviewFilename}) в v3 не используется`);
+  if (typeof info.songPreviewFilename === 'string' && info.songPreviewFilename !== '' && info.songPreviewFilename !== audio.songFilename) warnings.push(`A separate preview file (${info.songPreviewFilename}) is not used in v3`);
   files[input.infoName] = JSON.stringify(v2, null, 2);
   return { files, dropped: [...dropped].filter((name) => files[name] === undefined), warnings };
 }

@@ -43,45 +43,45 @@ export function questDialog(editor: Editor, save: () => Promise<void>) {
   const box = document.createElement('div');
   box.className = 'ce-dialog quest-dialog';
   box.innerHTML = `
-    <div class="ce-dialog-title">Отправить на Quest</div>
+    <div class="ce-dialog-title">Send to Quest</div>
     <div class="qd-section">
       <div class="qd-head">adb</div>
-      <div data-id="adb" class="nm-dim">Ищу adb…</div>
+      <div data-id="adb" class="nm-dim">Looking for adb…</div>
       <div class="qd-row" data-id="adb-buttons" hidden>
-        <button type="button" data-id="download" title="Скачать platform-tools с dl.google.com в папку Lumatic">Скачать adb (Google)</button>
-        <button type="button" data-id="pick">Указать adb…</button>
+        <button type="button" data-id="download" title="Download platform-tools from dl.google.com into Lumatic's folder">Download adb (Google)</button>
+        <button type="button" data-id="pick">Choose adb…</button>
       </div>
     </div>
     <div class="qd-section">
-      <div class="qd-head">Шлем <button type="button" data-id="refresh" title="Обновить список">⟳</button><button type="button" data-id="discover" title="Найти шлем в локальной сети (adb по Wi‑Fi уже включён — например, SideQuest'ом) и подключиться">🔍 Найти по Wi‑Fi</button><span class="nm-dim" data-id="discovering"></span></div>
+      <div class="qd-head">Headset <button type="button" data-id="refresh" title="Refresh the list">⟳</button><button type="button" data-id="discover" title="Find the headset on the local network (adb over Wi‑Fi already on — by SideQuest, say) and connect">🔍 Find over Wi‑Fi</button><span class="nm-dim" data-id="discovering"></span></div>
       <div data-id="devices" class="qd-devices"></div>
       <div class="qd-row">
-        <button type="button" data-id="wifi" title="Шлем подключён кабелем: включить отладку по Wi‑Fi и подключиться без провода">📶 Включить Wi‑Fi</button>
-        <input type="text" data-id="address" placeholder="IP шлема или IP:порт">
-        <button type="button" data-id="connect">Подключить</button>
+        <button type="button" data-id="wifi" title="The headset is on the cable: turn on Wi‑Fi debugging and connect without the cable">📶 Turn on Wi‑Fi</button>
+        <input type="text" data-id="address" placeholder="The headset's IP, or IP:port">
+        <button type="button" data-id="connect">Connect</button>
       </div>
       <details class="qd-pair">
-        <summary>Сопряжение по коду (беспроводная отладка, без кабеля)</summary>
-        <div class="nm-dim qd-hint">В шлеме, в настройках разработчика: «Беспроводная отладка» → «Подключить устройство по коду». Адрес подставится сам, когда это окно в шлеме открыто (или впишите адрес с портом оттуда) — введите шестизначный код.</div>
+        <summary>Pair with a code (wireless debugging, no cable)</summary>
+        <div class="nm-dim qd-hint">In the headset's developer settings: \"Wireless debugging\" → \"Pair device with pairing code\". The address fills in by itself while that window is open in the headset (or type the address with its port from there) — enter the six-digit code.</div>
         <div class="qd-row">
           <input type="text" data-id="pair-address" placeholder="192.168.1.20:37123">
-          <input type="text" data-id="pair-code" placeholder="код" class="qd-code">
-          <button type="button" data-id="pair">Сопрячь</button>
+          <input type="text" data-id="pair-code" placeholder="code" class="qd-code">
+          <button type="button" data-id="pair">Pair</button>
         </div>
       </details>
-      <div class="nm-dim qd-hint">Wi‑Fi: если adb по Wi‑Fi уже включён (например, SideQuest'ом), шлем найдётся сам — «🔍 Найти по Wi‑Fi». Иначе один раз подключите кабелем и нажмите «Включить Wi‑Fi» (держится до перезагрузки шлема) или сопрягите по коду. Кабель: режим разработчика, «Разрешить» в шлеме.</div>
+      <div class="nm-dim qd-hint">Wi‑Fi: if adb over Wi‑Fi is already on (say, by SideQuest), the headset is found by itself — "🔍 Find over Wi‑Fi". Otherwise connect the cable once and press "📶 Turn on Wi‑Fi" (it holds until the headset restarts), or pair by code. Cable: developer mode, "Allow" in the headset.</div>
     </div>
     <div class="qd-section">
-      <div class="qd-head">Куда и как</div>
-      <label class="qd-line"><span>Папка в игре</span><select data-id="target"><option value="wip">Custom WIP Levels (черновики, без рекордов)</option><option value="custom">Custom Levels</option></select></label>
-      <label class="qd-line"><span>Чтобы игра увидела новую версию</span><select data-id="mode"><option value="restart">Перезапустить Beat Saber (надёжно)</option><option value="fresh">Без перезапуска: новая папка, в игре «Refresh Songs»</option></select></label>
+      <div class="qd-head">Where and how</div>
+      <label class="qd-line"><span>Folder in the game</span><select data-id="target"><option value="wip">Custom WIP Levels (drafts, no scores)</option><option value="custom">Custom Levels</option></select></label>
+      <label class="qd-line"><span>For the game to see the new version</span><select data-id="mode"><option value="restart">Restart Beat Saber (reliable)</option><option value="fresh">No restart: a new folder, \"Refresh Songs\" in the game</option></select></label>
       <div class="nm-dim qd-hint" data-id="mode-hint"></div>
     </div>
     <div class="qd-log" data-id="log"></div>
     <div class="ce-dialog-buttons">
-      <button type="button" data-id="close">Закрыть</button>
+      <button type="button" data-id="close">Close</button>
       <span class="adjust-gap"></span>
-      <button type="button" class="primary" data-id="send">📤 Сохранить и отправить</button>
+      <button type="button" class="primary" data-id="send">📤 Save and send</button>
     </div>`;
   shade.append(box);
   document.body.append(shade);
@@ -103,8 +103,8 @@ export function questDialog(editor: Editor, save: () => Promise<void>) {
   const modeHint = () => {
     el('mode-hint').textContent =
       mode.value === 'restart'
-        ? 'Карта заменяется в той же папке, и игра запускается заново: SongCore читает уровни только при запуске. Уровень сразу новый, удалять его в игре не нужно.'
-        : 'Карта кладётся в папку с новым именем (старая удаляется): «Refresh Songs» в игре загрузит её как новый уровень. Старая копия останется в списке до перезапуска игры (сыграть её нельзя).';
+        ? 'The map is replaced in the same folder and the game starts again: SongCore reads levels only when it starts. The level is new at once, no need to delete it in the game.'
+        : 'The map goes into a folder with a new name (the old one is deleted): "Refresh Songs" in the game loads it as a new level. The old copy stays in the list until the game restarts (it can\'t be played).';
   };
   modeHint();
   target.addEventListener('change', () => setSettings({ questTarget: target.value as 'wip' | 'custom' }));
@@ -123,7 +123,7 @@ export function questDialog(editor: Editor, save: () => Promise<void>) {
     const holder = el('devices');
     holder.replaceChildren();
     if (list.length === 0) {
-      holder.append(Object.assign(document.createElement('div'), { className: 'nm-dim', textContent: 'Шлемов не видно. Подключите кабель или укажите IP для Wi‑Fi.' }));
+      holder.append(Object.assign(document.createElement('div'), { className: 'nm-dim', textContent: 'No headsets. Plug in the cable or enter the IP for Wi‑Fi.' }));
     }
     if (ready() === undefined) picked = list.find((device) => device.state === 'device')?.serial ?? picked;
     for (const device of list) {
@@ -135,10 +135,10 @@ export function questDialog(editor: Editor, save: () => Promise<void>) {
         setSettings({ questSerial: picked });
         sync();
       });
-      const state = device.state === 'device' ? '' : device.state === 'unauthorized' ? ' — разрешите отладку в шлеме' : ` — ${device.state}`;
-      row.append(radio, `${device.wifi ? '📶' : '🔌'} ${device.model || 'Устройство'} `, Object.assign(document.createElement('span'), { className: 'nm-dim', textContent: `${device.serial}${state}` }));
+      const state = device.state === 'device' ? '' : device.state === 'unauthorized' ? ' — allow debugging in the headset' : ` — ${device.state}`;
+      row.append(radio, `${device.wifi ? '📶' : '🔌'} ${device.model || 'Device'} `, Object.assign(document.createElement('span'), { className: 'nm-dim', textContent: `${device.serial}${state}` }));
       if (device.wifi) {
-        const off = Object.assign(document.createElement('button'), { type: 'button', textContent: '✕', title: 'Отключить' });
+        const off = Object.assign(document.createElement('button'), { type: 'button', textContent: '✕', title: 'Disconnect' });
         off.addEventListener('click', (event) => {
           event.preventDefault();
           void api.disconnect(device.serial).then(refresh);
@@ -159,7 +159,7 @@ export function questDialog(editor: Editor, save: () => Promise<void>) {
     drawDevices();
   };
   const showAdb = (found: { path: string; version: string } | null) => {
-    el('adb').textContent = found === null ? 'adb не найден. Скачайте его (platform-tools от Google, ~7 МБ) или укажите свой — например, из SideQuest.' : `✓ ${found.version} — ${found.path}`;
+    el('adb').textContent = found === null ? 'adb not found. Download it (Google\'s platform-tools, ~7 MB) or choose your own — e.g. SideQuest\'s.' : `✓ ${found.version} — ${found.path}`;
     el('adb-buttons').hidden = found !== null;
     if (found !== null) {
       void refresh().then(() => {
@@ -170,19 +170,19 @@ export function questDialog(editor: Editor, save: () => Promise<void>) {
   };
   /** The network searched for headsets with adb over Wi-Fi on, and connected to. */
   const look = async () => {
-    el('discovering').textContent = 'ищу в сети…';
+    el('discovering').textContent = 'searching the network…';
     el<HTMLButtonElement>('discover').disabled = true;
     try {
       const result = await api.discover([settings().questAddress]);
       if (result.connected.length > 0) {
-        log(`Найдено и подключено: ${result.connected.join(', ')}`, 'ok');
+        log(`Found and connected: ${result.connected.join(', ')}`, 'ok');
         picked = result.connected[0]!;
         setSettings({ questAddress: picked.split(':')[0] ?? '' });
       } else if (result.unpaired.length > 0) {
         // (wireless debugging seen, but this computer isn't paired with it: SideQuest's own pairing is its own)
-        log(`Шлем найден (${result.unpaired.join(', ')}), но ещё не сопряжён с Lumatic. В шлеме откройте «Беспроводная отладка» → «Подключить устройство по коду» и введите код ниже — это нужно один раз.`, 'bad');
+        log(`The headset (${result.unpaired.join(', ')}) was found but is not paired with Lumatic yet. In the headset open "Wireless debugging" → "Pair device with code" and enter the code below — this is a one-time step.`, 'bad');
         openPairing();
-      } else if (!list.some((device) => device.state === 'device')) log('В сети шлем с adb по Wi‑Fi не найден. Включите в шлеме «Беспроводную отладку», или подключите кабелем и нажмите «Включить Wi‑Fi», или впишите IP.');
+      } else if (!list.some((device) => device.state === 'device')) log('No headset with adb over Wi‑Fi found on the network. Turn on "Wireless debugging" in the headset, or connect with the cable and press "Turn on Wi‑Fi", or enter its IP.');
       if (result.pairing.length > 0) fillPairing(result.pairing[0]!);
     } catch (error) {
       log(message(error), 'bad');
@@ -199,7 +199,7 @@ export function questDialog(editor: Editor, save: () => Promise<void>) {
     const input = el<HTMLInputElement>('pair-address');
     if (input.value.trim() === address) return;
     input.value = address;
-    log(`Окно сопряжения в шлеме: ${address} — введите код`);
+    log(`The pairing window on the headset: ${address} — enter the code`);
     el<HTMLInputElement>('pair-code').focus();
   };
   let watching = 0;
@@ -221,7 +221,7 @@ export function questDialog(editor: Editor, save: () => Promise<void>) {
     const address = el<HTMLInputElement>('pair-address').value.trim();
     const code = el<HTMLInputElement>('pair-code').value.trim();
     if (address === '' || code === '') return;
-    log(`Сопряжение с ${address}…`);
+    log(`Pairing with ${address}…`);
     void api.pair(address, code).then(
       async (result) => {
         log(result.text, result.ok ? 'ok' : 'bad');
@@ -232,9 +232,9 @@ export function questDialog(editor: Editor, save: () => Promise<void>) {
   });
   void api.findAdb(settings().adbPicked).then(showAdb, (error: unknown) => log(message(error), 'bad'));
   el('download').addEventListener('click', () => {
-    el('adb').textContent = 'Скачиваю platform-tools…';
+    el('adb').textContent = 'Downloading platform-tools…';
     void api.downloadAdb().then(showAdb, (error: unknown) => {
-      el('adb').textContent = 'Не удалось скачать.';
+      el('adb').textContent = 'Download failed.';
       log(message(error), 'bad');
     });
   });
@@ -251,7 +251,7 @@ export function questDialog(editor: Editor, save: () => Promise<void>) {
     const address = el<HTMLInputElement>('address').value.trim();
     if (address === '') return;
     setSettings({ questAddress: address });
-    log(`Подключаюсь к ${address}…`);
+    log(`Connecting to ${address}…`);
     void api.connect(address).then(
       async (result) => {
         log(result.text, result.ok ? 'ok' : 'bad');
@@ -263,10 +263,10 @@ export function questDialog(editor: Editor, save: () => Promise<void>) {
   });
   el('wifi').addEventListener('click', () => {
     if (picked === '') return;
-    log('Включаю отладку по Wi‑Fi…');
+    log('Turning on Wi‑Fi debugging…');
     void api.enableWifi(picked).then(
       async (result) => {
-        log(result.ok ? `Подключено по Wi‑Fi: ${result.address}. Кабель можно отключить.` : result.text, result.ok ? 'ok' : 'bad');
+        log(result.ok ? `Connected over Wi‑Fi: ${result.address}. The cable can be unplugged.` : result.text, result.ok ? 'ok' : 'bad');
         if (result.ok) {
           picked = result.address;
           setSettings({ questAddress: result.address, questSerial: result.address });
@@ -286,18 +286,18 @@ export function questDialog(editor: Editor, save: () => Promise<void>) {
     void (async () => {
       try {
         if (editor.dirty) {
-          log('Сохраняю…');
+          log('Saving…');
           await save();
-          if (editor.dirty) throw new Error('карта не сохранилась');
+          if (editor.dirty) throw new Error('the map wasn\'t saved');
         }
         const folder = map.folder.name;
         const name = folder.split(/[\\/]/u).filter((part) => part !== '').pop() ?? 'Lumatic map';
-        log(`Отправляю «${name}» на ${device.model || device.serial}…`);
+        log(`Sending "${name}" to ${device.model || device.serial}…`);
         const result = await api.upload({ serial: device.serial, folder, name, target: target.value as 'wip' | 'custom', mode: mode.value as 'restart' | 'fresh' }, (text) => log(text));
-        log(mode.value === 'restart' ? `✓ Готово: ${String(result.files)} файлов. Beat Saber перезапускается — уровень будет в «${target.value === 'wip' ? 'Custom WIP Levels' : 'Custom Levels'}».` : `✓ Готово: ${String(result.files)} файлов в «${result.name}». В игре нажмите «Refresh Songs».`, 'ok');
-        editor.setStatus('Карта отправлена на Quest');
+        log(mode.value === 'restart' ? `✓ Done: ${String(result.files)} files. Beat Saber is restarting — the level will be in "${target.value === 'wip' ? 'Custom WIP Levels' : 'Custom Levels'}".` : `✓ Done: ${String(result.files)} files in "${result.name}". Press "Refresh Songs" in the game.`, 'ok');
+        editor.setStatus('Map sent to Quest');
       } catch (error) {
-        log(`Не отправлено: ${message(error)}`, 'bad');
+        log(`Not sent: ${message(error)}`, 'bad');
       } finally {
         busy = false;
         sync();

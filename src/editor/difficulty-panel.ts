@@ -25,11 +25,11 @@ export interface DifficultyEntry {
 }
 
 const MODES: [string, string, string][] = [
-  ['Standard', 'Стандарт', '⚔'],
-  ['OneSaber', 'Одна сабля', '🗡'],
+  ['Standard', 'Standard', '⚔'],
+  ['OneSaber', 'One Saber', '🗡'],
 ];
 
-const WHAT: Record<'notes' | 'lights' | 'all', string> = { notes: 'ноты', lights: 'свет', all: 'ноты и свет' };
+const WHAT: Record<'notes' | 'lights' | 'all', string> = { notes: 'notes', lights: 'lights', all: 'notes and lights' };
 
 export function difficultyPanel(options: { bpm: number; entries: DifficultyEntry[]; nps?: (entry: DifficultyEntry) => number | undefined }) {
   const entries = options.entries.map((entry) => ({ ...entry }));
@@ -58,14 +58,14 @@ export function difficultyPanel(options: { bpm: number; entries: DifficultyEntry
     return entry;
   };
   const jump = jumpEditor({ bpm, difficulty: 'ExpertPlus', njs: 16, offset: 0 });
-  const label = Object.assign(document.createElement('input'), { type: 'text', placeholder: 'без подписи' });
+  const label = Object.assign(document.createElement('input'), { type: 'text', placeholder: 'no label' });
   const fieldTitle = document.createElement('div');
   fieldTitle.className = 'dp-field-title';
   const copyNote = document.createElement('div');
   copyNote.className = 'nm-dim';
   const labelRow = document.createElement('label');
   labelRow.className = 'dp-label';
-  labelRow.append(Object.assign(document.createElement('span'), { textContent: 'Подпись в игре' }), label);
+  labelRow.append(Object.assign(document.createElement('span'), { textContent: 'In-game label' }), label);
   fields.append(fieldTitle, labelRow, jump.element, copyNote);
   /** The picked one's fields into its entry. */
   const keep = () => {
@@ -108,12 +108,12 @@ export function difficultyPanel(options: { bpm: number; entries: DifficultyEntry
         row.classList.toggle('on', entry?.enabled === true);
         row.classList.toggle('picked', picked === key(mode, id));
         const box = Object.assign(document.createElement('input'), { type: 'checkbox', checked: entry?.enabled === true });
-        box.title = entry?.file !== undefined ? 'Снять — удалить сложность' : 'Отметить — создать сложность';
+        box.title = entry?.file !== undefined ? 'Untick — delete the difficulty' : 'Tick — create the difficulty';
         box.addEventListener('click', (event) => event.stopPropagation());
         box.addEventListener('change', () => {
           const target = ensure(mode, id);
           if (!box.checked && target.file !== undefined && !target.deleted) {
-            if (!window.confirm(`Удалить сложность ${name} (${target.file})? Её файл будет удалён${window.chroeditorNative !== undefined ? ' — копия останется в «Lumatic backups»' : ''}.`)) {
+            if (!window.confirm(`Delete the difficulty ${name} (${target.file})? Its file will be deleted${window.chroeditorNative !== undefined ? ' — a copy will remain in "Lumatic backups"' : ''}.`)) {
               box.checked = true;
               return;
             }
@@ -125,7 +125,7 @@ export function difficultyPanel(options: { bpm: number; entries: DifficultyEntry
         });
         const title = document.createElement('div');
         title.className = 'dp-name';
-        const extra = entry?.deleted === true ? 'будет удалена' : entry?.copy !== undefined ? `копия «${entry.copy.fromName}»: ${WHAT[entry.copy.what]}` : entry?.enabled === true && entry.file === undefined ? 'новая' : (entry?.label ?? '');
+        const extra = entry?.deleted === true ? 'will be deleted' : entry?.copy !== undefined ? `a copy of "${entry.copy.fromName}": ${WHAT[entry.copy.what]}` : entry?.enabled === true && entry.file === undefined ? 'new' : (entry?.label ?? '');
         title.innerHTML = `<b>${name}</b><span>${extra}</span>`;
         row.append(box, title);
         if (entry?.enabled === true && entry.file !== undefined) {
@@ -133,7 +133,7 @@ export function difficultyPanel(options: { bpm: number; entries: DifficultyEntry
           copy.type = 'button';
           copy.className = 'dp-copy';
           copy.textContent = '⧉';
-          copy.title = 'Скопировать эту сложность в другую…';
+          copy.title = 'Copy this difficulty into another…';
           copy.addEventListener('click', (event) => {
             event.stopPropagation();
             copyMenu(entry, name, copy);
@@ -154,7 +154,7 @@ export function difficultyPanel(options: { bpm: number; entries: DifficultyEntry
       fieldTitle.textContent = `${name} · ${modes.find(([id]) => id === current.characteristic)?.[1] ?? current.characteristic}`;
       label.value = current.label;
       jump.set({ bpm, difficulty: current.difficulty, njs: current.njs, offset: current.offset, nps: options.nps?.(current) });
-      copyNote.textContent = current.copy !== undefined ? `Будет заполнена из «${current.copy.fromName}»: ${WHAT[current.copy.what]}.` : '';
+      copyNote.textContent = current.copy !== undefined ? `It will be filled from "${current.copy.fromName}": ${WHAT[current.copy.what]}.` : '';
     }
   };
   const findPicked = () => entries.find((entry) => entry.characteristic === mode && entry.enabled) ?? null;
@@ -169,26 +169,26 @@ export function difficultyPanel(options: { bpm: number; entries: DifficultyEntry
       for (const [difficulty, name] of [...DIFFICULTY_NAMES].reverse()) {
         if (id === source.characteristic && difficulty === source.difficulty) continue;
         const there = find(id, difficulty);
-        const option = Object.assign(document.createElement('option'), { value: key(id, difficulty), textContent: `${name} · ${modes.find(([m]) => m === id)?.[1] ?? id}${there?.enabled === true ? ' (есть — заменится)' : ''}` });
+        const option = Object.assign(document.createElement('option'), { value: key(id, difficulty), textContent: `${name} · ${modes.find(([m]) => m === id)?.[1] ?? id}${there?.enabled === true ? ' (already there — will be replaced)' : ''}` });
         target.append(option);
       }
     }
     const what = document.createElement('select');
     for (const [value, text] of [
-      ['notes', 'только ноты'],
-      ['all', 'ноты и свет'],
-      ['lights', 'только свет'],
+      ['notes', 'notes only'],
+      ['all', 'notes and lights'],
+      ['lights', 'lights only'],
     ] as const)
       what.append(Object.assign(document.createElement('option'), { value, textContent: text }));
-    const go = Object.assign(document.createElement('button'), { type: 'button', className: 'primary', textContent: 'Копировать' });
-    const cancel = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Отмена' });
-    menu.append(Object.assign(document.createElement('div'), { className: 'dp-field-title', textContent: `«${sourceName}» скопировать в:` }), target, what, Object.assign(document.createElement('div'), { className: 'nm-row' }));
+    const go = Object.assign(document.createElement('button'), { type: 'button', className: 'primary', textContent: 'Copy' });
+    const cancel = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Cancel' });
+    menu.append(Object.assign(document.createElement('div'), { className: 'dp-field-title', textContent: `Copy "${sourceName}" into:` }), target, what, Object.assign(document.createElement('div'), { className: 'nm-row' }));
     menu.lastElementChild!.append(cancel, go);
     cancel.addEventListener('click', () => menu.remove());
     go.addEventListener('click', () => {
       const [characteristic, difficulty] = target.value.split('/') as [string, string];
       const entry = ensure(characteristic, difficulty);
-      if (entry.enabled && entry.file !== undefined && !window.confirm(`В «${DIFFICULTY_NAMES.find(([id]) => id === difficulty)?.[1] ?? difficulty}» уже есть сложность — заменить её ${WHAT[what.value as 'notes']}?`)) return;
+      if (entry.enabled && entry.file !== undefined && !window.confirm(`"${DIFFICULTY_NAMES.find(([id]) => id === difficulty)?.[1] ?? difficulty}" already has this difficulty — replace its ${WHAT[what.value as 'notes']}?`)) return;
       entry.enabled = true;
       entry.deleted = false;
       entry.copy = { from: source.file!, fromName: sourceName, what: what.value as 'notes' | 'lights' | 'all' };

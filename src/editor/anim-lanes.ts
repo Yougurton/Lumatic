@@ -7,16 +7,16 @@ import { EASINGS } from './rings';
 
 /** How each part is called. */
 export const PART_NAMES: Record<AnimPart, string> = {
-  position: 'положение',
-  rotation: 'поворот',
-  scale: 'масштаб',
-  color: 'цвет',
-  attenuation: 'плотность',
-  offset: 'смещение',
-  startY: 'нижняя граница',
-  height: 'высота перепада',
-  alpha: 'яркость',
-  bloom: 'свечение в тумане',
+  position: 'position',
+  rotation: 'rotation',
+  scale: 'scale',
+  color: 'colour',
+  attenuation: 'density',
+  offset: 'offset',
+  startY: 'lower edge',
+  height: 'fade height',
+  alpha: 'brightness',
+  bloom: 'glow in the fog',
 };
 export const PART_COLOURS: Record<AnimPart, string> = {
   position: '#6aa6ff',
@@ -31,13 +31,13 @@ export const PART_COLOURS: Record<AnimPart, string> = {
   bloom: '#ffd0a0',
 };
 export const MOTION_NAMES: Record<MotionKind, string> = {
-  orbit: 'Орбита',
-  swing: 'Качание',
-  spin: 'Вращение',
-  bob: 'Покачивание',
-  pulse: 'Пульсация',
-  follow: 'Следовать за игроком',
-  depends: 'Зависит от игры',
+  orbit: 'Orbit',
+  swing: 'Swing',
+  spin: 'Spin',
+  bob: 'Bob',
+  pulse: 'Pulse',
+  follow: 'Follow the player',
+  depends: 'Depends on the game',
 };
 const MOTION_COLOURS: Record<MotionKind, string> = { orbit: '#5e8de0', swing: '#e0a35e', spin: '#d9884a', bob: '#5ec0e0', pulse: '#6fcf8e', follow: '#c48ae8', depends: '#e07a9a' };
 const AXIS_COLOURS = ['#ff6b6b', '#6be07a', '#6aa6ff', '#e8eaf2'];
@@ -247,7 +247,7 @@ export class AnimLanes {
     if (lines.length === 0) {
       ctx.fillStyle = '#8a8d98';
       ctx.font = '13px system-ui, sans-serif';
-      ctx.fillText(tr('Анимация: выберите объект и поставьте ключ — кнопкой ◆ справа или двойным кликом по строке здесь'), host.left + 14, host.lanesTop + 26);
+      ctx.fillText(tr('Animation: select an object and set a key — with the ◆ button on the right or by double-clicking a line here'), host.left + 14, host.lanesTop + 26);
       ctx.restore();
       return;
     }
@@ -257,7 +257,7 @@ export class AnimLanes {
       if (line.kind === 'motions') this.drawMotions(ctx, line);
       // the name: stays at the left whatever the song's place
       const middle = line.kind === 'part' && line.open === true ? line.top + BAND / 2 : line.top + line.height / 2;
-      const text = line.kind === 'title' ? line.name : line.kind === 'motions' ? tr('движения') : tr(PART_NAMES[line.part!]);
+      const text = line.kind === 'title' ? line.name : line.kind === 'motions' ? tr('motions') : tr(PART_NAMES[line.part!]);
       ctx.font = line.kind === 'title' ? '600 12px system-ui, sans-serif' : '11px system-ui, sans-serif';
       const width = ctx.measureText(text).width + 14;
       const indent = line.kind === 'title' ? 6 : TWIST_W + 6;
@@ -675,7 +675,7 @@ export class AnimLanes {
     const beat = Math.max(0, editor.snapBeat(this.host.xToBeat(x)));
     setTimeout(() =>
       showMenu(clientX, clientY, [
-        { label: tr('＋ Движение отсюда'), heading: true },
+        { label: tr('＋ Motion from here'), heading: true },
         ...MOTION_KINDS.map((kind) => ({ label: tr(MOTION_NAMES[kind]), action: () => editor.addMotion(line.key, kind, beat) })),
       ]),
     );
@@ -692,8 +692,8 @@ export class AnimLanes {
       editor.selectMotion(hit.motion.id);
       showMenu(clientX, clientY, [
         { label: tr(MOTION_NAMES[hit.motion.kind]), heading: true },
-        ...(isPeriodic(hit.motion) ? [{ label: tr('Разобрать в ключи'), hint: tr('каждая четверть доли'), action: () => editor.bakeMotion(hit.motion.id) }] : []),
-        { label: tr('🗑 Удалить движение'), hint: 'Delete', action: () => editor.removeMotion(hit.motion.id) },
+        ...(isPeriodic(hit.motion) ? [{ label: tr('Turn into keys'), hint: tr('every quarter beat'), action: () => editor.bakeMotion(hit.motion.id) }] : []),
+        { label: tr('🗑 Delete motion'), hint: 'Delete', action: () => editor.removeMotion(hit.motion.id) },
       ]);
       return;
     }
@@ -703,14 +703,14 @@ export class AnimLanes {
     const anim = found.line.anim;
     const key = found.key ?? found.bar;
     const curveItems = [
-      { label: `${found.line.open === true ? '● ' : ''}${tr('〰 Кривые в строке')}`, hint: tr('▸ слева'), action: () => editor.toggleCurve(found.line.key, part) },
-      ...(part !== 'rotation' && anim !== undefined ? [{ label: `${anim.spline?.[part] === true ? '● ' : ''}${tr('Плавная кривая через ключи')}`, action: () => editor.setAnimSpline(anim.target, part, anim.spline?.[part] !== true) }] : []),
+      { label: `${found.line.open === true ? '● ' : ''}${tr('〰 Curves in the row')}`, hint: tr('▸ on the left'), action: () => editor.toggleCurve(found.line.key, part) },
+      ...(part !== 'rotation' && anim !== undefined ? [{ label: `${anim.spline?.[part] === true ? '● ' : ''}${tr('Smooth curve through the keys')}`, action: () => editor.setAnimSpline(anim.target, part, anim.spline?.[part] !== true) }] : []),
     ];
     if (key === null) {
       const beat = Math.max(0, editor.snapBeat(this.host.xToBeat(x)));
       showMenu(clientX, clientY, [
-        { label: '◆ Ключ здесь', action: () => editor.addAnimKeys([found.line.key], [part], beat) },
-        { label: 'Вставить ключи здесь', hint: 'Ctrl+V', action: () => {
+        { label: '◆ Key here', action: () => editor.addAnimKeys([found.line.key], [part], beat) },
+        { label: 'Paste keys here', hint: 'Ctrl+V', action: () => {
           editor.seek(beat);
           editor.pasteAnimKeys();
         } },
@@ -724,14 +724,14 @@ export class AnimLanes {
     showMenu(clientX, clientY, [
       ...curveItems,
       null,
-      { label: 'Как приходит к ключу', heading: true },
+      { label: 'How it arrives at the key', heading: true },
       ...EASINGS.map(([id, name]) => ({ label: `${(key.easing ?? 'easeLinear') === id ? '● ' : ''}${tr(name)}`, action: () => editor.changeAnimKeys(ids, (item) => (id === 'easeLinear' ? delete item.easing : (item.easing = id))) })),
       null,
-      { label: 'Сколько раз подряд', heading: true },
-      ...[1, 2, 4, 8, 16].map((runs) => ({ label: `${animRuns(anim, part) === runs ? '● ' : ''}${runs === 1 ? tr('Один раз') : `↻ ×${String(runs)}`}`, action: () => anim !== undefined && editor.setAnimRuns(anim.target, part, runs) })),
+      { label: 'How many times in a row', heading: true },
+      ...[1, 2, 4, 8, 16].map((runs) => ({ label: `${animRuns(anim, part) === runs ? '● ' : ''}${runs === 1 ? tr('Once') : `↻ ×${String(runs)}`}`, action: () => anim !== undefined && editor.setAnimRuns(anim.target, part, runs) })),
       null,
-      ...(found.key !== null ? [{ label: '⧉ Копировать ключи', hint: 'Ctrl+C', action: () => void editor.copyAnimKeys() }] : []),
-      ...(found.key !== null ? [{ label: '🗑 Удалить ключи', hint: 'Delete', action: () => editor.removeAnimKeys(ids) }] : []),
+      ...(found.key !== null ? [{ label: '⧉ Copy keys', hint: 'Ctrl+C', action: () => void editor.copyAnimKeys() }] : []),
+      ...(found.key !== null ? [{ label: '🗑 Delete keys', hint: 'Delete', action: () => editor.removeAnimKeys(ids) }] : []),
     ]);
   }
 

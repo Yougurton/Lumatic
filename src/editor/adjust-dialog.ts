@@ -23,27 +23,27 @@ export function adjustDialog(editor: Editor) {
   const box = document.createElement('div');
   box.className = 'ce-dialog adjust-dialog';
   box.innerHTML = `
-    <div class="ce-dialog-title">Изменить свет выделенного (${String(editor.selectedClips().length)})</div>
-    <label class="adjust-check"><input type="checkbox" data-id="gradient"> Плавно от начала выделения к концу</label>
+    <div class="ce-dialog-title">Edit the lights of the selection (${String(editor.selectedClips().length)})</div>
+    <label class="adjust-check"><input type="checkbox" data-id="gradient"> Smoothly from the start of the selection to its end</label>
     <div class="adjust-grid">
-      <span></span><span class="adjust-head">в начале</span><span class="adjust-head adjust-end">в конце</span>
+      <span></span><span class="adjust-head">at the start</span><span class="adjust-head adjust-end">at the end</span>
     </div>
     <div class="adjust-more" data-id="gradient-more">
-      <label>Переход <select data-id="easing">${EASINGS.map(([id, name]) => `<option value="${id}">${name}</option>`).join('')}</select></label>
-      <label class="adjust-check"><input type="checkbox" data-id="per-row"> Каждая строка сама по себе</label>
+      <label>Transition <select data-id="easing">${EASINGS.map(([id, name]) => `<option value="${id}">${name}</option>`).join('')}</select></label>
+      <label class="adjust-check"><input type="checkbox" data-id="per-row"> Each row on its own</label>
     </div>
-    <label class="adjust-check"><input type="checkbox" data-id="pulse"> Пульсация</label>
+    <label class="adjust-check"><input type="checkbox" data-id="pulse"> Pulse</label>
     <div class="adjust-more adjust-pair" data-id="pulse-more">
-      <label>Волн <input type="number" data-id="cycles" min="1" step="1"></label>
-      <label>Глубина <input type="number" data-id="depth" min="0" max="1" step="0.05"></label>
+      <label>Waves <input type="number" data-id="cycles" min="1" step="1"></label>
+      <label>Depth <input type="number" data-id="depth" min="0" max="1" step="0.05"></label>
     </div>
-    <label class="adjust-check"><input type="checkbox" data-id="flutter"> Дрожание (каждое событие делится надвое)</label>
+    <label class="adjust-check"><input type="checkbox" data-id="flutter"> Flutter (each event is split in two)</label>
     <div class="adjust-more adjust-pair" data-id="flutter-more">
-      <label>Вторая половина × <input type="number" data-id="multiplier" min="0" step="0.05"></label>
-      <label>Разброс ± <input type="number" data-id="turbulence" min="0" max="1" step="0.05"></label>
-      <button type="button" data-id="reroll">🎲 Другое</button>
+      <label>Second half × <input type="number" data-id="multiplier" min="0" step="0.05"></label>
+      <label>Spread ± <input type="number" data-id="turbulence" min="0" max="1" step="0.05"></label>
+      <button type="button" data-id="reroll">🎲 Reroll</button>
     </div>
-    <div class="ce-dialog-buttons"><button type="button" data-id="reset">Сбросить</button><span class="adjust-gap"></span><button type="button" data-id="cancel">Отмена</button><button type="button" class="primary" data-id="apply">Применить</button></div>`;
+    <div class="ce-dialog-buttons"><button type="button" data-id="reset">Reset</button><span class="adjust-gap"></span><button type="button" data-id="cancel">Cancel</button><button type="button" class="primary" data-id="apply">Apply</button></div>`;
   shade.append(box);
   document.body.append(shade);
   const el = <T extends HTMLElement>(id: string) => box.querySelector<T>(`[data-id="${id}"]`)!;
@@ -51,9 +51,9 @@ export function adjustDialog(editor: Editor) {
 
   // ----- brightness, hue, saturation: the start and the end
   const rows: [keyof Pick<Adjustment, 'brightness' | 'hue' | 'saturation'>, string, number, number?, number?][] = [
-    ['brightness', 'Яркость ×', 0.05, 0],
-    ['hue', 'Оттенок, °', 5, -360, 360],
-    ['saturation', 'Насыщенность ±', 0.05, -1, 1],
+    ['brightness', 'Brightness ×', 0.05, 0],
+    ['hue', 'Hue, °', 5, -360, 360],
+    ['saturation', 'Saturation ±', 0.05, -1, 1],
   ];
   const inputs: HTMLInputElement[] = [];
   for (const [key, label, step, min, max] of rows) {
@@ -197,19 +197,19 @@ export function selectByDialog(editor: Editor) {
   const box = document.createElement('div');
   box.className = 'ce-dialog adjust-dialog';
   box.innerHTML = `
-    <div class="ce-dialog-title">Выделить события</div>
+    <div class="ce-dialog-title">Select events</div>
     <div class="adjust-pair">
-      <label>С доли <input type="number" data-id="from" step="0.25" min="0" value="${String(from)}"></label>
-      <label>По долю <input type="number" data-id="to" step="0.25" min="0" value="${String(to)}"></label>
+      <label>From beat <input type="number" data-id="from" step="0.25" min="0" value="${String(from)}"></label>
+      <label>To beat <input type="number" data-id="to" step="0.25" min="0" value="${String(to)}"></label>
     </div>
-    <label>Цвет <select data-id="color"><option value="any">любой</option><option value="left">левый</option><option value="right">правый</option><option value="white">белый</option><option value="custom">свой (Chroma)</option></select></label>
-    <div class="adjust-head">Строки <button type="button" data-id="all">все</button> <button type="button" data-id="none">ни одной</button></div>
+    <label>Color <select data-id="color"><option value="any">any</option><option value="left">left</option><option value="right">right</option><option value="white">white</option><option value="custom">custom (Chroma)</option></select></label>
+    <div class="adjust-head">Rows <button type="button" data-id="all">all</button> <button type="button" data-id="none">none</button></div>
     <div class="adjust-rows" data-id="rows"></div>
-    <label class="adjust-check"><input type="checkbox" data-id="effects" checked> И эффекты (выделяются целиком)</label>
-    <label class="adjust-check"><input type="checkbox" data-id="other"> И события колец, лазеров, буста</label>
-    <label class="adjust-check"><input type="checkbox" data-id="add"> Добавить к выделенному</label>
+    <label class="adjust-check"><input type="checkbox" data-id="effects" checked> And effects (selected whole)</label>
+    <label class="adjust-check"><input type="checkbox" data-id="other"> And ring, laser and boost events</label>
+    <label class="adjust-check"><input type="checkbox" data-id="add"> Add to the selection</label>
     <div class="nm-dim" data-id="count"></div>
-    <div class="ce-dialog-buttons"><button type="button" data-id="cancel">Отмена</button><button type="button" class="primary" data-id="select">Выделить</button></div>`;
+    <div class="ce-dialog-buttons"><button type="button" data-id="cancel">Cancel</button><button type="button" class="primary" data-id="select">Select</button></div>`;
   shade.append(box);
   document.body.append(shade);
   const el = <T extends HTMLElement>(id: string) => box.querySelector<T>(`[data-id="${id}"]`)!;
@@ -236,7 +236,7 @@ export function selectByDialog(editor: Editor) {
   });
   function count() {
     const found = criteria().rows.length === 0 && checks.every((item) => !item.check.checked) && !criteria().other ? [] : editor.clipsMatching(checks.every((item) => !item.check.checked) ? { ...criteria(), rows: ['-'] } : criteria());
-    el('count').textContent = `Подходит событий: ${String(found.length)}`;
+    el('count').textContent = `Matching events: ${String(found.length)}`;
     return found;
   }
   for (const id of ['from', 'to', 'color', 'effects', 'other']) el(id).addEventListener('input', count);
@@ -264,7 +264,7 @@ export function selectByDialog(editor: Editor) {
   el('select').addEventListener('click', () => {
     const found = count();
     editor.select(found, el<HTMLInputElement>('add').checked ? 'add' : 'replace');
-    editor.setStatus(`Выделено событий: ${String(found.length)}`);
+    editor.setStatus(`Selected events: ${String(found.length)}`);
     close();
   });
   count();
