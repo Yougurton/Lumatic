@@ -16,6 +16,7 @@ on:
       - "LICENSE"
       - "THIRD_PARTY_NOTICES.md"
       - "vite.config.ts"
+      - "editor.html"
       - "index.html"
       - "preview.html"
   push:

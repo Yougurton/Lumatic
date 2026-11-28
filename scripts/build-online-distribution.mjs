@@ -53,7 +53,7 @@ async function main() {
     console.warn(`WARNING: Electron ${electronVersion} is outside the currently supported release branches. Upgrade it before a public release.`);
   }
 
-  await ensureExists(path.join(ROOT, 'dist', 'index.html'), 'Vite renderer output');
+  await ensureExists(path.join(ROOT, 'dist', 'editor.html'), 'Vite renderer output');
   await ensureExists(path.join(ROOT, 'dist-electron', 'main.cjs'), 'Electron main-process bundle');
   await ensureExists(path.join(ROOT, 'dist-electron', 'preload.cjs'), 'Electron preload bundle');
 

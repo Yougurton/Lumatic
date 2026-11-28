@@ -35,7 +35,7 @@ if (fs.existsSync(archive)) {
   check(!entries.some((entry) => entry.includes('node_modules')), 'app.asar must not contain node_modules');
   check(!entries.some((entry) => entry.includes('@swc/helpers')), 'app.asar contains Apache-2.0 @swc/helpers');
   check(!entries.some((entry) => /(?:^|\/)mp3\.wasm$/u.test(entry)), 'app.asar contains unused MP3/LAME WASM');
-  check(entries.some((entry) => /\/dist\/index\.html$/u.test(entry)), 'app.asar is missing dist/index.html');
+  check(entries.some((entry) => /\/dist\/editor\.html$/u.test(entry)), 'app.asar is missing dist/editor.html');
   check(entries.some((entry) => /\/dist-electron\/main\.cjs$/u.test(entry)), 'app.asar is missing dist-electron/main.cjs');
 }
 

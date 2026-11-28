@@ -207,7 +207,10 @@ function createWindow(reopen?: string) {
     })();
   });
   const devUrl = process.env.CHROEDITOR_DEV_URL;
+  // (the editor page is editor.html: the site's index.html is the public landing)
   const page = new URL(devUrl ?? 'app://local/index.html');
+  if (devUrl !== undefined && !page.pathname.endsWith('.html')) page.pathname = (page.pathname.replace(/\/+$/u, '') || '') + '/editor.html';
+  else if (devUrl === undefined) page.pathname = '/editor.html';
   if (reopen !== undefined) page.searchParams.set('reopen', reopen);
   void window.loadURL(page.toString());
 }
