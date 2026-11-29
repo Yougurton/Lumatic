@@ -821,6 +821,120 @@
   padding-top: 2px;
 }
 
+.lights-demo-directions {
+  display: flex;
+  gap: 7px;
+}
+
+.lights-demo-directions button {
+  display: grid;
+  width: 42px;
+  height: 34px;
+  place-items: center;
+  border: 1px solid #343844;
+  border-radius: 7px;
+  background: rgba(17, 19, 25, 0.8);
+  color: #9aa3b5;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  transition: border-color 150ms ease, background 150ms ease, color 150ms ease;
+}
+
+.lights-demo-directions button:hover {
+  border-color: #4b586e;
+  color: var(--text);
+}
+
+.lights-demo-directions button.is-selected {
+  border-color: rgba(106, 166, 255, 0.68);
+  background: rgba(106, 166, 255, 0.13);
+  color: #c8ddff;
+}
+
+/* The editor's drum control (styles from editor.html, scoped to the demo) */
+.lights-demo .drum {
+  position: relative;
+  width: 100%;
+  max-width: none;
+  min-width: 130px;
+  height: 34px;
+  border-radius: 8px;
+  background: linear-gradient(180deg, #0c0d11 0%, #1f2129 45%, #1f2129 55%, #0c0d11 100%);
+  border: 1px solid var(--line);
+  overflow: hidden;
+  cursor: ew-resize;
+  user-select: none;
+  touch-action: none;
+  outline: none;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 22%, #000 78%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0%, #000 22%, #000 78%, transparent 100%);
+}
+
+.lights-demo .drum:focus-visible,
+.lights-demo .drum:focus {
+  border-color: var(--accent);
+}
+
+.lights-demo .drum.wheel-active {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px rgba(106, 166, 255, 0.45), 0 0 12px rgba(106, 166, 255, 0.25);
+}
+
+.lights-demo .drum-input {
+  position: absolute;
+  left: 50%;
+  top: 3px;
+  bottom: 3px;
+  width: 90px;
+  transform: translateX(-50%);
+  z-index: 2;
+  text-align: center;
+  font-size: 14px;
+  font-weight: 600;
+  background: #0c0d11;
+  color: #fff;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  padding: 0 6px;
+}
+
+.lights-demo .drum-rim {
+  position: absolute;
+  inset: 0;
+}
+
+.lights-demo .drum-item {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  white-space: nowrap;
+  font-size: 12px;
+  color: #9aa0b4;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.lights-demo .drum-item.current {
+  color: #fff;
+  font-size: 15px;
+  font-weight: 600;
+  text-shadow: 0 0 8px rgba(106, 166, 255, 0.6);
+}
+
+.lights-demo .drum-window {
+  position: absolute;
+  left: 50%;
+  top: 3px;
+  bottom: 3px;
+  width: 54px;
+  transform: translateX(-50%);
+  border-radius: 6px;
+  border: 1px solid rgba(106, 166, 255, 0.55);
+  background: rgba(106, 166, 255, 0.08);
+  pointer-events: none;
+}
+
 .lights-demo-hue-swatch {
   flex: 1 1 0;
   min-width: 8px;
@@ -1535,6 +1649,27 @@
               disabled
             >by lines</button>
           </div>
+          <div class="lights-demo-segmented" role="group" aria-label="Side" data-demo-side hidden>
+            <button
+              type="button"
+              data-side="both"
+              class="is-selected"
+              aria-pressed="true"
+              disabled
+            >both</button>
+            <button
+              type="button"
+              data-side="left"
+              aria-pressed="false"
+              disabled
+            >left</button>
+            <button
+              type="button"
+              data-side="right"
+              aria-pressed="false"
+              disabled
+            >right</button>
+          </div>
         </div>
 
         <label class="lights-demo-light-select">
@@ -1551,16 +1686,7 @@
             <label for="lights-demo-zoom">Ring zoom</label>
             <output for="lights-demo-zoom" data-ring-value="zoom">−3</output>
           </div>
-          <input
-            id="lights-demo-zoom"
-            data-ring="zoom"
-            type="range"
-            min="-5"
-            max="0"
-            step="0.1"
-            value="-3"
-            disabled
-          />
+          <div data-ring-drum="zoom"></div>
         </div>
 
         <div class="lights-demo-field">
@@ -1568,16 +1694,7 @@
             <label for="lights-demo-angle">Ring angle</label>
             <output for="lights-demo-angle" data-ring-value="angle">0°</output>
           </div>
-          <input
-            id="lights-demo-angle"
-            data-ring="angle"
-            type="range"
-            min="-180"
-            max="180"
-            step="1"
-            value="0"
-            disabled
-          />
+          <div data-ring-drum="angle"></div>
         </div>
 
         <div class="lights-demo-field">
@@ -1585,16 +1702,7 @@
             <label for="lights-demo-step">Ring step</label>
             <output for="lights-demo-step" data-ring-value="step">15°</output>
           </div>
-          <input
-            id="lights-demo-step"
-            data-ring="step"
-            type="range"
-            min="-45"
-            max="45"
-            step="1"
-            value="15"
-            disabled
-          />
+          <div data-ring-drum="step"></div>
         </div>
       </div>
     </div>

@@ -21,6 +21,7 @@ import {
 import { tr } from '../editor/i18n';
 import { lightGroupName, setEnvironmentTracks } from '../editor/names';
 import { drawEffectSketch } from '../editor/library';
+import { gridSelect, numberDrum } from '../editor/grids';
 import {
   groupLights,
   lightKey,
@@ -58,6 +59,7 @@ const EFFECT_ID = 'landing-effect';
 
 type DemoEffect = 'wave' | 'vibrato' | 'fill' | 'flicker';
 type TemplateMode = 'rings' | 'lines';
+type SideMode = 'both' | 'left' | 'right';
 
 interface HueControls {
   hue: number;
@@ -93,6 +95,7 @@ interface FlickerControls extends HueControls {
 interface DemoState {
   effect: DemoEffect;
   template: TemplateMode;
+  side: SideMode;
   wave: WaveControls;
   vibrato: VibratoControls;
   fill: FillControls;
@@ -180,6 +183,7 @@ function initialState(): DemoState {
   return {
     effect: 'wave',
     template: 'rings',
+    side: 'both',
     wave: {
       direction: 'forward',
       pulse: 1,
@@ -204,10 +208,11 @@ function initialState(): DemoState {
       eachNext: 0,
     },
     flicker: {
-      // (gentle on purpose: sparse soft blinks, not a strobe)
+      // (gentle on purpose: sparse blinks; duty 100% — a blink stays lit for
+      // its full slot instead of strobing within it)
       rate: 1,
       density: 0.15,
-      duty: 0.5,
+      duty: 1,
       hue: 0,
       eachNext: 0,
     },
@@ -347,12 +352,14 @@ function angleOf(dx: number, dy: number): number {
 /**
  * A standalone port of Editor.ringPreset: rings nearest-first, or corresponding
  * positions through all rings as lines. It deliberately has no Editor dependency.
+ * Lines keep their light IDs as subgroups; the caller can restrict the effect to
+ * one side (a line whose mean x is negative: the left half of the rig).
  */
 function makeRingTemplate(
   allLights: readonly LightInfo[],
   type: number,
   mode: TemplateMode,
-): LightGroup {
+): { group: LightGroup; sides: { left: boolean; right: boolean }; lineSides: Map<string, 'left' | 'right'> } {
   const onRings = allLights.filter(
     (light) => light.type === type && light.ring !== null,
   );
@@ -397,10 +404,11 @@ function makeRingTemplate(
             a.angle - b.angle || a.light.lightId - b.light.lightId,
         )
         .map((entry) => entry.light);
-      return { z, index, round };
+      return { z, index, round, cx };
     })
     .sort((a, b) => a.index - b.index || a.z - b.z);
 
+        const lineSides = new Map<string, 'left' | 'right'>();
   const ref = (light: LightInfo): LightRef => ({
     kind: 'light',
     type: light.type,
@@ -427,9 +435,22 @@ function makeRingTemplate(
         .filter((light) => light !== undefined)
         .map(ref);
       if (lights.length > 0) {
+        const meanX =
+          lights.reduce(
+            (sum, refLight) =>
+              sum +
+              (allLights.find(
+                (info) =>
+                  info.type === refLight.type &&
+                  info.lightId === refLight.id,
+              )?.position[0] ?? 0),
+            0,
+          ) / lights.length;
+        const id = `landing-line-${line}`;
+        lineSides.set(id, meanX < 0 ? 'left' : 'right');
         items.push({
           kind: 'group',
-          id: `landing-line-${line}`,
+          id,
           name: `Line ${line + 1}`,
           items: lights,
         });
@@ -437,11 +458,19 @@ function makeRingTemplate(
     }
   }
 
+  const sides = {
+    left: items.some((item) => (item as { landingSide?: string }).landingSide === 'left'),
+    right: items.some((item) => (item as { landingSide?: string }).landingSide === 'right'),
+  };
   return {
-    kind: 'group',
-    id: ROOT_GROUP_ID,
-    name: 'Ring lights',
-    items,
+    group: {
+      kind: 'group',
+      id: ROOT_GROUP_ID,
+      name: 'Ring lights',
+      items,
+    },
+    sides,
+    lineSides,
   };
 }
 
@@ -744,11 +773,25 @@ export async function mountLightsDemo(
       },
     );
 
-    let root = makeRingTemplate(
+    const template = makeRingTemplate(
       lightInfo,
       ringType,
       state.template,
     );
+    let root: LightGroup = template.group;
+    let lineSides: Map<string, 'left' | 'right'> = template.lineSides;
+    // (which of the root's items the effect covers, by the chosen side; empty:
+    // everything)
+    const sideFilter = (): ReadonlySet<string> => {
+      if (state.template !== 'lines' || state.side === 'both') return new Set();
+      const ids = new Set<string>();
+      for (const item of root.items) {
+        const key = String(item.id);
+        if (lineSides.get(key) !== state.side) continue;
+        ids.add(key);
+      }
+      return ids;
+    };
     let effectEvents: OutEvent[] = [];
     let ringEvents: OutEvent[] = [];
     let lastClips: LightClip[] = [];
@@ -806,9 +849,9 @@ export async function mountLightsDemo(
       const out: OutEvent[] = [];
 
       if (ringSystems.length > 0) {
-        // (a pose at the loop's start, then a hold every 4 beats: one instant
-        // event makes the rings ease back to their rest position — a chain of
-        // holds keeps the placement for the whole loop)
+        // (a pose at the loop's start, then a hold mid-loop; the 0.625-beat
+        // duration gives a sane eased speed (~13, as in the game's own events) —
+        // a near-instant one climbs to the speed cap and the rings fall back)
         const turn: RingBlock = {
           id: 'landing-ring-turn',
           name: 'Ring poses',
@@ -822,13 +865,17 @@ export async function mountLightsDemo(
               shape: state.step === 0 ? 'same' : 'spiral',
               angle: state.angle,
               step: state.step,
-              duration: 0.25,
+              duration: 0.625,
+              easing: 'easeInOutQuad',
+              eventEasing: 'easeInOutQuad',
             }),
             newPose(4, {
               shape: 'same',
               angle: state.angle,
               step: state.step,
-              duration: 0.25,
+              duration: 0.625,
+              easing: 'easeInOutQuad',
+              eventEasing: 'easeInOutQuad',
             }),
           ],
         };
@@ -847,7 +894,7 @@ export async function mountLightsDemo(
       }
 
       if (zoomSystems.length > 0) {
-        // (the spacing hold re-asserted mid-loop for the same reason)
+        // (the spacing re-asserted mid-loop for the same reason)
         const zoom = newZoomBlock(
           zoomSystems[0],
           0,
@@ -856,7 +903,9 @@ export async function mountLightsDemo(
         );
         const pose = zoom.poses[0];
         if (pose !== undefined) {
-          pose.duration = 0.25;
+          pose.duration = 0.625;
+          pose.easing = 'easeInOutQuad';
+          pose.eventEasing = 'easeInOutQuad';
           pose.step = state.zoom;
         }
         out.push(
@@ -878,18 +927,30 @@ export async function mountLightsDemo(
       if (!effectsDirty && !ringsDirty) return;
 
       if (effectsDirty) {
-        const items: EffectItem[] = root.items.map(
+        // (the side selector: when "by lines" picks a side, only that side's
+        // lines take part; "both"/"by rings" uses everything)
+        const wanted = sideFilter();
+        const rootForEffect: LightGroup =
+          wanted.size === 0
+            ? root
+            : {
+                ...root,
+                items: root.items.filter((item) =>
+                  wanted.has(String(item.id)),
+                ),
+              };
+        const items: EffectItem[] = rootForEffect.items.map(
           (item): EffectItem =>
             item.kind === 'group'
               ? { kind: 'group', id: item.id }
               : { kind: 'light', type: item.type, id: item.id },
         );
-        const effect = effectFor(state, ringType, root);
+        const effect = effectFor(state, ringType, rootForEffect);
         const generated = generateEffect(effect, items, SCHEME);
         const controls = state[state.effect];
         const { clips, clipItems } = applyEffectHue(
           generated,
-          root,
+          rootForEffect,
           controls.hue,
           controls.eachNext,
         );
@@ -1005,51 +1066,54 @@ export async function mountLightsDemo(
       paramsHost.replaceChildren();
 
       switch (state.effect) {
-        case 'wave':
-          addSelect<Direction>(
-            paramsHost,
-            'Direction',
-            DIRECTIONS,
-            state.wave.direction,
-            (value) => {
+        case 'wave': {
+          // (direction as button arrows, like the editor's inspector)
+          const directions: [Direction, string, string][] = [
+            ['forward', '→', 'In order'],
+            ['backward', '←', 'In reverse order'],
+            ['pingpong', '⇄', 'There and back'],
+            ['outward', '↔', 'From the center'],
+            ['inward', '→←', 'To the center'],
+          ];
+          const dirRow = document.createElement('div');
+          dirRow.className = 'lights-demo-directions';
+          for (const [value, mark, hint] of directions) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.textContent = mark;
+            button.title = tr(hint);
+            button.setAttribute('aria-label', tr(hint));
+            button.classList.toggle('is-selected', state.wave.direction === value);
+            button.setAttribute('aria-pressed', String(state.wave.direction === value));
+            button.addEventListener('click', () => {
               state.wave.direction = value;
-              if (value === 'pingpong') {
-                state.wave.repeats = Math.max(
-                  2,
-                  state.wave.repeats,
-                );
-              }
+              if (value === 'pingpong') state.wave.repeats = Math.max(2, state.wave.repeats);
               renderParams();
               effectsDirty = true;
-            },
-          );
-          addSlider(
-            paramsHost,
-            'Flash length, beats',
-            state.wave.pulse,
-            0.125,
-            2,
-            0.125,
-            formatNumber,
-            (value) => {
+            });
+            dirRow.append(button);
+          }
+          paramsHost.append(dirRow);
+          // (flash length as the editor's grid pills; passes clamped so the
+          // whole effect stays within the 8-beat loop)
+          paramsHost.append(
+            gridSelect(state.wave.pulse, (value) => {
               state.wave.pulse = value;
               effectsDirty = true;
-            },
+            }),
           );
-          addSlider(
-            paramsHost,
-            'How many passes',
+          const passes = numberDrum(
+            'lights-demo-passes',
             state.wave.repeats,
-            state.wave.direction === 'pingpong' ? 2 : 1,
-            4,
-            1,
-            (value) => String(Math.round(value)),
             (value) => {
-              state.wave.repeats = Math.round(value);
+              state.wave.repeats = Math.max(1, Math.round(value));
               effectsDirty = true;
             },
+            { step: 1, min: 1, max: 4 },
           );
+          paramsHost.append(passes);
           break;
+        }
 
         case 'vibrato':
           addSlider(
@@ -1342,6 +1406,9 @@ export async function mountLightsDemo(
         button.classList.toggle('is-selected', selected);
         button.setAttribute('aria-pressed', String(selected));
       }
+      // (the side picker only makes sense for the lines template)
+      const sideRow = container.querySelector<HTMLElement>('[data-demo-side]');
+      if (sideRow !== null) sideRow.hidden = state.template !== 'lines';
     };
 
     for (const button of templateButtons) {
@@ -1349,8 +1416,24 @@ export async function mountLightsDemo(
         const mode = button.dataset.template;
         if (mode !== 'rings' && mode !== 'lines') return;
         state.template = mode;
-        root = makeRingTemplate(lightInfo, ringType, mode);
+        const made = makeRingTemplate(lightInfo, ringType, mode);
+        root = made.group;
+        lineSides = made.lineSides;
         renderTemplateButtons();
+        effectsDirty = true;
+      });
+    }
+
+    for (const sideButton of container.querySelectorAll<HTMLButtonElement>('[data-side]')) {
+      sideButton.addEventListener('click', () => {
+        const side = sideButton.dataset.side;
+        if (side !== 'both' && side !== 'left' && side !== 'right') return;
+        state.side = side;
+        for (const other of container.querySelectorAll<HTMLButtonElement>('[data-side]')) {
+          const selected = other.dataset.side === side;
+          other.classList.toggle('is-selected', selected);
+          other.setAttribute('aria-pressed', String(selected));
+        }
         effectsDirty = true;
       });
     }
@@ -1384,37 +1467,44 @@ export async function mountLightsDemo(
     const ringControls: readonly {
       key: 'zoom' | 'angle' | 'step';
       degrees: boolean;
+      step: number;
     }[] = [
-      { key: 'zoom', degrees: false },
-      { key: 'angle', degrees: true },
-      { key: 'step', degrees: true },
+      { key: 'zoom', degrees: false, step: 0.25 },
+      { key: 'angle', degrees: true, step: 5 },
+      { key: 'step', degrees: true, step: 5 },
     ];
 
     for (const control of ringControls) {
-      const input = required<HTMLInputElement>(
-        container,
-        `[data-ring="${control.key}"]`,
-      );
       const output = required<HTMLOutputElement>(
         container,
         `[data-ring-value="${control.key}"]`,
       );
-      const update = () => {
-        const value = input.valueAsNumber;
+      const host = required<HTMLElement>(
+        container,
+        `[data-ring-drum="${control.key}"]`,
+      );
+      const update = (value: number) => {
         if (!Number.isFinite(value)) return;
         state[control.key] = value;
         output.value = control.degrees
           ? `${formatNumber(value)}°`
           : formatNumber(value);
-        paintRange(input);
         ringsDirty = true;
       };
-      input.value = String(state[control.key]);
-      update();
+      const drum = numberDrum(
+        `lights-demo-${control.key}`,
+        state[control.key],
+        update,
+        {
+          step: control.step,
+          min: control.key === 'zoom' ? -5 : control.key === 'angle' ? -180 : -45,
+          max: control.key === 'zoom' ? 0 : control.key === 'angle' ? 180 : 45,
+        },
+      );
+      host.replaceChildren(drum);
+      update(state[control.key]);
       ringsDirty = true;
-      input.addEventListener('input', update);
     }
-
     let playing = !reducedMotion;
     let frozenBeat = 0;
     let startedAt = performance.now();
