@@ -177,14 +177,14 @@ let controlSerial = 0;
 function initialState(): DemoState {
   return {
     effect: 'wave',
-    template: 'rings',
+    template: 'lines',
     side: 'both',
     wave: {
       direction: 'forward',
       pulse: 1,
       repeats: 2,
       hue: 0,
-      eachNext: 0,
+      eachNext: -5,
     },
     vibrato: {
       rate: 0.5,
@@ -1569,7 +1569,7 @@ export async function mountLightsDemo(
     };
 
     const updatePlayButton = () => {
-      const label = playing ? 'Ⅱ Pause' : '▶ Play';
+      const label = playing ? '⏸ Pause' : '▶ Play';
       playButton.textContent = tr(label);
       playButton.setAttribute('aria-pressed', String(playing));
     };

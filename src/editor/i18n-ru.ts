@@ -3039,7 +3039,7 @@ export const RU: Record<string, string> = {
   "Loading live 3D preview…": "Загрузка 3D-предпросмотра…",
   "Lighting effect controls": "Управление световыми эффектами",
   "Parameters": "Параметры",
-  "Ⅱ Pause": "Ⅱ Пауза",
+  "⏸ Pause": "⏸ Пауза",
   "120 BPM · 8 beats": "120 BPM · 8 долей",
   "Effect loop timeline": "Таймлайн цикла эффекта",
   "Template": "Шаблон",
