@@ -171,7 +171,6 @@ const PREVIEW_COLOR_SCHEME: InfoColorScheme = {
   environmentWhiteBoost: DEFAULT_COLORS.environmentWhiteBoost,
 };
 
-const HIGHLIGHT_COLOR: EngineRgb = [0.416, 0.651, 1];
 const mounted = new WeakSet<HTMLElement>();
 let controlSerial = 0;
 
@@ -789,12 +788,6 @@ export async function mountLightsDemo(
       return;
     }
 
-    const ringLights = lightInfo
-      .filter(
-        (light) => light.type === ringType && light.ring !== null,
-      )
-      .sort((a, b) => a.lightId - b.lightId);
-
     const lightsByType = new Map<number, number[]>();
     for (const light of lightInfo) {
       const ids = lightsByType.get(light.type) ?? [];
@@ -909,11 +902,6 @@ export async function mountLightsDemo(
       container,
       '[data-demo-play]',
     );
-    const lightSelect = required<HTMLSelectElement>(
-      container,
-      '[data-demo-light]',
-    );
-
     const makeRingEvents = (): OutEvent[] => {
       const out: OutEvent[] = [];
       // (the environment's startup turn reaches ring i on tick i+1 and wins
@@ -1525,32 +1513,6 @@ export async function mountLightsDemo(
         effectsDirty = true;
       });
     }
-
-    for (const light of ringLights) {
-      const option = document.createElement('option');
-      option.value = String(light.lightId);
-      option.textContent = String(light.lightId);
-      lightSelect.append(option);
-    }
-    lightSelect.value = 'all';
-    lightSelect.addEventListener('change', () => {
-      if (lightSelect.value === 'all') {
-        preview!.setHighlight(null);
-        return;
-      }
-      const id = Number(lightSelect.value);
-      if (
-        !Number.isInteger(id) ||
-        !ringLights.some((light) => light.lightId === id)
-      ) {
-        return;
-      }
-      preview!.setHighlight(
-        [{ type: ringType, id }],
-        HIGHLIGHT_COLOR,
-        1,
-      );
-    });
 
     const ringControls: readonly {
       key: 'zoom' | 'angle' | 'step';

@@ -959,8 +959,7 @@
 
 .lights-demo-field label,
 .lights-demo-field-label,
-.lights-demo-field-select > label,
-.lights-demo-light-select > span {
+.lights-demo-field-select > label {
   min-width: 0;
   color: #aab2c2;
   font-size: 11px;
@@ -1228,19 +1227,12 @@
   color: #c5dcff;
 }
 
-.lights-demo-light-select {
-  display: grid;
-  width: min(160px, 42%);
-  gap: 7px;
-}
-
 .lights-demo-ring-sliders {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 24px;
-  margin-top: 21px;
-  padding-top: 18px;
-  border-top: 1px solid var(--line);
+  gap: 12px;
+  margin-bottom: 3px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--line);
 }
 
 .lights-demo.is-unavailable .lights-demo-viewport-meta {
@@ -1288,10 +1280,6 @@
   .lights-demo-rig-controls {
     align-items: stretch;
     flex-direction: column;
-  }
-
-  .lights-demo-light-select {
-    width: 100%;
   }
 
   .lights-demo-segmented {
@@ -1591,6 +1579,32 @@
       </div>
 
       <aside class="lights-demo-controls" aria-label="Lighting effect controls">
+        <div class="lights-demo-ring-sliders">
+          <div class="lights-demo-field">
+            <div class="lights-demo-field-header">
+              <label for="lights-demo-zoom">Ring zoom</label>
+              <output for="lights-demo-zoom" data-ring-value="zoom">−3</output>
+            </div>
+            <div data-ring-drum="zoom"></div>
+          </div>
+
+          <div class="lights-demo-field">
+            <div class="lights-demo-field-header">
+              <label for="lights-demo-angle">Ring angle</label>
+              <output for="lights-demo-angle" data-ring-value="angle">0°</output>
+            </div>
+            <div data-ring-drum="angle"></div>
+          </div>
+
+          <div class="lights-demo-field">
+            <div class="lights-demo-field-header">
+              <label for="lights-demo-step">Ring step</label>
+              <output for="lights-demo-step" data-ring-value="step">15°</output>
+            </div>
+            <div data-ring-drum="step"></div>
+          </div>
+        </div>
+
         <div class="lights-demo-section-label">Effects</div>
         <div
           class="lights-demo-cards"
@@ -1690,39 +1704,8 @@
           </div>
         </div>
 
-        <label class="lights-demo-light-select">
-          <span>Light ID</span>
-          <select data-demo-light aria-label="Light ID" disabled>
-            <option value="all">All</option>
-          </select>
-        </label>
       </div>
 
-      <div class="lights-demo-ring-sliders">
-        <div class="lights-demo-field">
-          <div class="lights-demo-field-header">
-            <label for="lights-demo-zoom">Ring zoom</label>
-            <output for="lights-demo-zoom" data-ring-value="zoom">−3</output>
-          </div>
-          <div data-ring-drum="zoom"></div>
-        </div>
-
-        <div class="lights-demo-field">
-          <div class="lights-demo-field-header">
-            <label for="lights-demo-angle">Ring angle</label>
-            <output for="lights-demo-angle" data-ring-value="angle">0°</output>
-          </div>
-          <div data-ring-drum="angle"></div>
-        </div>
-
-        <div class="lights-demo-field">
-          <div class="lights-demo-field-header">
-            <label for="lights-demo-step">Ring step</label>
-            <output for="lights-demo-step" data-ring-value="step">15°</output>
-          </div>
-          <div data-ring-drum="step"></div>
-        </div>
-      </div>
     </div>
   </div>
 </section>
