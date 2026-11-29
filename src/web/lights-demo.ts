@@ -46,6 +46,7 @@ import {
   type ZoomSystemInfo,
 } from '../editor/rings';
 import type { InfoColorScheme } from '../engine/core/beatmap/info';
+import { ringTickSeconds } from '../engine/core/lighting/ring-motion';
 import {
   DEFAULT_COLORS,
   type Rgb as EngineRgb,
@@ -86,6 +87,7 @@ interface FillControls extends HueControls {
   direction: Direction;
   pulse: number;
   repeats: number;
+  fadeOut: number;
 }
 
 interface FlickerControls extends HueControls {
@@ -198,6 +200,7 @@ function initialState(): DemoState {
       direction: 'forward',
       pulse: 2,
       repeats: 1,
+      fadeOut: 1,
       hue: 0,
       eachNext: 0,
     },
@@ -555,8 +558,10 @@ function effectFor(
         // hard on/off blink: pulse spaces the wave, the fade carries its tail)
         startMode: 'fade',
         endMode: 'fade',
-        color2: { ref: 'right', brightness: 1 },
-        hsv: true,
+        // (no built-in second-colour gradient: at HUE 0 every item keeps the
+        // base colour, so Shift and Each next one start from a neutral state)
+        color2: null,
+        hsv: false,
       };
       break;
     case 'vibrato':
@@ -581,7 +586,8 @@ function effectFor(
         pulse: state.fill.pulse,
         repeats: state.fill.repeats,
         startMode: 'on',
-        endMode: 'off',
+        endMode: 'fade',
+        fadeOut: state.fill.fadeOut,
       };
       break;
     case 'flicker':
@@ -910,6 +916,14 @@ export async function mountLightsDemo(
 
     const makeRingEvents = (): OutEvent[] => {
       const out: OutEvent[] = [];
+      // (the environment's startup turn reaches ring i on tick i+1 and wins
+      // a same-tick tie. End our eased pose after that whole startup wave:
+      // 0.625 beats alone ended on the last ring's startup tick and was lost)
+      const startupBeats =
+        (Math.max(0, ...ringSystems.map((system) => system.rings)) *
+          ringTickSeconds()) /
+        SECONDS_PER_BEAT;
+      const poseDuration = startupBeats + 0.625;
 
       // (one event per system: a pose is an absolute angle, while ring events
       // store a delta from each system's own base. One unfiltered event would
@@ -927,7 +941,7 @@ export async function mountLightsDemo(
               shape: state.step === 0 ? 'same' : 'spiral',
               angle: state.angle,
               step: state.step,
-              duration: 0.625,
+              duration: poseDuration,
               easing: 'easeInOutQuad',
               eventEasing: 'easeInOutQuad',
             }),
@@ -958,7 +972,7 @@ export async function mountLightsDemo(
         );
         const pose = zoom.poses[0];
         if (pose !== undefined) {
-          pose.duration = 0.625;
+          pose.duration = poseDuration;
           pose.easing = 'easeInOutQuad';
           pose.eventEasing = 'easeInOutQuad';
           pose.step = state.zoom;
@@ -1268,6 +1282,19 @@ export async function mountLightsDemo(
               state.fill.pulse,
               (value) => {
                 state.fill.pulse = value;
+                effectsDirty = true;
+              },
+              { step: 0.25, min: 0, max: LOOP_BEATS, beats: true },
+            ),
+          );
+          addDrumField(
+            paramsHost,
+            'Fade out, beats (0 — the whole event)',
+            numberDrum(
+              'lights-demo-fill-fade',
+              state.fill.fadeOut,
+              (value) => {
+                state.fill.fadeOut = value;
                 effectsDirty = true;
               },
               { step: 0.25, min: 0, max: LOOP_BEATS, beats: true },
