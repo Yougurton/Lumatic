@@ -83,6 +83,49 @@ function installPageMotion() {
 
 installPageMotion();
 
+const lightsDemo = document.querySelector<HTMLElement>('[data-lights-demo]');
+if (lightsDemo !== null) {
+  let lightsDemoStarted = false;
+
+  const startLightsDemo = async () => {
+    if (lightsDemoStarted) return;
+    lightsDemoStarted = true;
+
+    try {
+      const { mountLightsDemo } = await import('./lights-demo');
+      await mountLightsDemo(lightsDemo);
+    } catch {
+      lightsDemo.setAttribute('aria-busy', 'false');
+      const status = lightsDemo.querySelector<HTMLElement>('[data-demo-status]');
+      if (status !== null) {
+        status.hidden = false;
+        status.textContent = tr(
+          'The live preview needs WebGL and the Timbaland environment. Please try a browser with 3D acceleration.',
+        );
+      }
+      const controls = lightsDemo.querySelectorAll<
+        HTMLButtonElement | HTMLInputElement | HTMLSelectElement
+      >('button, input, select');
+      for (const control of controls) control.disabled = true;
+    }
+  };
+
+  const lightsDemoSection = lightsDemo.closest('#preview');
+  if (lightsDemoSection === null || !('IntersectionObserver' in window)) {
+    void startLightsDemo();
+  } else {
+    const lightsDemoObserver = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        lightsDemoObserver.disconnect();
+        void startLightsDemo();
+        break;
+      }
+    }, { rootMargin: '240px 0px', threshold: 0.01 });
+    lightsDemoObserver.observe(lightsDemoSection);
+  }
+}
+
 function normalizeReleases(value: unknown): GitHubRelease[] {
   if (!Array.isArray(value)) return [];
 
