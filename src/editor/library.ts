@@ -70,7 +70,7 @@ const RINGS: RingCard[] = [
 ];
 
 /** The effect sketch: 8 items in a row, lit as the effect would light them at `t`. */
-function drawEffectSketch(canvas: HTMLCanvasElement, card: EffectCard, colors: SchemeColors, t: number | null) {
+export function drawEffectSketch(canvas: HTMLCanvasElement, card: EffectCard, colors: SchemeColors, t: number | null) {
   const ctx = canvas.getContext('2d')!;
   const { width, height } = canvas;
   ctx.fillStyle = '#0c0d11';

@@ -601,6 +601,603 @@
         .button:hover, .bento-visual:hover .bento-shot img { transform: none; }
         .reveal-ready [data-reveal] { opacity: 1; transform: none; }
       }
+    
+/* Interactive lighting sandbox */
+.lights-demo-heading {
+  max-width: 790px;
+}
+
+.lights-demo {
+  overflow: hidden;
+  border: 1px solid #343947;
+  border-radius: 24px;
+  background: #15171d;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.22);
+}
+
+.lights-demo-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(290px, 0.85fr);
+}
+
+.lights-demo-viewport {
+  position: relative;
+  min-width: 0;
+  min-height: 570px;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 50% 45%, rgba(54, 77, 112, 0.18), transparent 60%),
+    #090b10;
+}
+
+.lights-demo-viewport canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.lights-demo-status {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: min(360px, calc(100% - 40px));
+  padding: 16px 18px;
+  border: 1px solid rgba(106, 166, 255, 0.14);
+  border-radius: 10px;
+  background: rgba(15, 17, 23, 0.82);
+  color: var(--dim);
+  font-size: 13px;
+  line-height: 1.55;
+  text-align: center;
+  transform: translate(-50%, -50%);
+  backdrop-filter: blur(10px);
+}
+
+.lights-demo-viewport-meta {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 34px 18px 15px;
+  background: linear-gradient(transparent, rgba(5, 7, 11, 0.78));
+  color: #a6b1c4;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  pointer-events: none;
+}
+
+.lights-demo-controls {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 15px;
+  padding: 22px;
+  border-left: 1px solid rgba(255, 255, 255, 0.07);
+  background:
+    radial-gradient(circle at 100% 0, rgba(106, 166, 255, 0.07), transparent 42%),
+    var(--panel);
+}
+
+.lights-demo-section-label,
+.lights-demo-parameters-heading {
+  color: #8e99ad;
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.1em;
+  line-height: 1.4;
+  text-transform: uppercase;
+}
+
+.lights-demo-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.lights-demo-card {
+  display: flex;
+  min-width: 0;
+  min-height: 104px;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 7px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.018);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 150ms ease,
+    background 150ms ease,
+    box-shadow 150ms ease;
+}
+
+.lights-demo-card-sketch {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 200 / 64;
+  border-radius: 6px;
+  background: #0c0d11;
+  pointer-events: none;
+}
+
+.lights-demo-card strong {
+  padding: 0 3px 3px;
+  color: #e8edf7;
+  font-size: 13px;
+  font-weight: 680;
+}
+
+.lights-demo-card:hover:not(:disabled) {
+  border-color: #4b586e;
+  background: rgba(106, 166, 255, 0.05);
+}
+
+.lights-demo-card.is-selected {
+  border-color: rgba(106, 166, 255, 0.68);
+  background: rgba(106, 166, 255, 0.1);
+  box-shadow: 0 0 0 1px rgba(106, 166, 255, 0.08) inset;
+}
+
+.lights-demo-card.is-selected strong {
+  color: #b9d4ff;
+}
+
+.lights-demo-parameters-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.lights-demo-parameters-heading strong {
+  color: var(--accent);
+  font-size: 10px;
+  font-weight: 750;
+}
+
+.lights-demo-params,
+.lights-demo-hue {
+  display: grid;
+  gap: 12px;
+}
+
+.lights-demo-hue {
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.lights-demo-hue-label {
+  margin-bottom: -3px;
+}
+
+.lights-demo input[type="range"].lights-demo-hue-range {
+  --lights-demo-hue-track: linear-gradient(
+    90deg,
+    hsl(0 85% 55%),
+    hsl(60 85% 55%),
+    hsl(120 85% 55%),
+    hsl(180 85% 55%),
+    hsl(240 85% 55%),
+    hsl(300 85% 55%),
+    hsl(360 85% 55%)
+  );
+}
+
+.lights-demo
+  input[type="range"].lights-demo-hue-range::-webkit-slider-runnable-track {
+  background: var(--lights-demo-hue-track);
+}
+
+.lights-demo
+  input[type="range"].lights-demo-hue-range::-moz-range-track {
+  background: var(--lights-demo-hue-track);
+}
+
+.lights-demo
+  input[type="range"].lights-demo-hue-range::-moz-range-progress {
+  background: transparent;
+}
+
+.lights-demo-hue-swatches {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 18px;
+  padding-top: 2px;
+}
+
+.lights-demo-hue-swatch {
+  flex: 1 1 0;
+  min-width: 8px;
+  max-width: 18px;
+  aspect-ratio: 1;
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  border-radius: 4px;
+  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.24);
+}
+
+.lights-demo-field {
+  min-width: 0;
+}
+
+.lights-demo-field-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 7px;
+}
+
+.lights-demo-field label,
+.lights-demo-field-select > label,
+.lights-demo-light-select > span {
+  min-width: 0;
+  color: #aab2c2;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.lights-demo-field output {
+  flex: 0 0 auto;
+  color: #d6deec;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.lights-demo input[type="range"] {
+  --lights-demo-fill: 50%;
+  display: block;
+  width: 100%;
+  height: 10px;
+  margin: 4px 0;
+  padding: 0;
+  appearance: none;
+  background: transparent;
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.lights-demo input[type="range"]::-webkit-slider-runnable-track {
+  height: 10px;
+  border-radius: 5px;
+  background: linear-gradient(
+    to right,
+    var(--accent) 0 var(--lights-demo-fill),
+    #343844 var(--lights-demo-fill) 100%
+  );
+}
+
+.lights-demo input[type="range"]::-webkit-slider-thumb {
+  width: 14px;
+  height: 14px;
+  margin-top: -2px;
+  border-radius: 50%;
+  appearance: none;
+  background: #fff;
+  border: 2px solid #16171c;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.5);
+}
+
+.lights-demo input[type="range"]::-moz-range-track {
+  height: 10px;
+  border-radius: 5px;
+  background: #343844;
+}
+
+.lights-demo input[type="range"]::-moz-range-progress {
+  height: 10px;
+  border-radius: 5px;
+  background: var(--accent);
+}
+
+.lights-demo input[type="range"]::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  border: 2px solid #16171c;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.5);
+}
+
+.lights-demo select {
+  width: 100%;
+  min-height: 36px;
+  padding: 7px 30px 7px 10px;
+  border: 1px solid #343844;
+  border-radius: 7px;
+  background: #111319;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+}
+
+.lights-demo-field-select {
+  display: grid;
+  gap: 7px;
+}
+
+.lights-demo-play {
+  min-height: 43px;
+  margin-top: auto;
+  padding: 10px 16px;
+  border: 1px solid rgba(106, 166, 255, 0.45);
+  border-radius: 9px;
+  background: rgba(106, 166, 255, 0.13);
+  color: #c8ddff;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 150ms ease, border-color 150ms ease;
+}
+
+.lights-demo-play:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: rgba(106, 166, 255, 0.21);
+}
+
+.lights-demo button:disabled,
+.lights-demo input:disabled,
+.lights-demo select:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.lights-demo-bottom {
+  padding: 20px 22px 22px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  background: #111319;
+}
+
+.lights-demo-timeline-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 9px;
+  color: #818ca0;
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.lights-demo-timeline-heading strong {
+  color: #bfcce0;
+  font-weight: 700;
+}
+
+.lights-demo-track {
+  position: relative;
+  height: 56px;
+  overflow: hidden;
+  border: 1px solid #2d323e;
+  border-radius: 9px;
+  background-color: #0b0d12;
+  background-image: repeating-linear-gradient(
+    90deg,
+    transparent 0,
+    transparent calc(12.5% - 1px),
+    rgba(255, 255, 255, 0.055) calc(12.5% - 1px),
+    rgba(255, 255, 255, 0.055) 12.5%
+  );
+}
+
+.lights-demo-block {
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  left: 0;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid rgba(106, 166, 255, 0.35);
+  border-radius: 5px;
+  background: #0c0d11;
+}
+
+.lights-demo-block-sketch {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.lights-demo-block-name {
+  position: absolute;
+  right: 7px;
+  bottom: 4px;
+  z-index: 1;
+  max-width: calc(100% - 14px);
+  overflow: hidden;
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: rgba(12, 13, 17, 0.72);
+  color: #e4edff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.35;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+.lights-demo-playhead {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: #f5f8ff;
+  box-shadow: 0 0 11px rgba(151, 195, 255, 0.85);
+  pointer-events: none;
+}
+
+.lights-demo-scale {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 4px;
+  color: #687386;
+  font-size: 9px;
+  font-variant-numeric: tabular-nums;
+}
+
+.lights-demo-rig-controls {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 18px;
+  margin-top: 18px;
+}
+
+.lights-demo-template {
+  display: grid;
+  gap: 7px;
+}
+
+.lights-demo-segmented {
+  display: inline-flex;
+  overflow: hidden;
+  border: 1px solid #343844;
+  border-radius: 8px;
+}
+
+.lights-demo-segmented button {
+  min-height: 36px;
+  padding: 7px 13px;
+  border: 0;
+  background: transparent;
+  color: #8f99ab;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.lights-demo-segmented button + button {
+  border-left: 1px solid #343844;
+}
+
+.lights-demo-segmented button.is-selected {
+  background: rgba(106, 166, 255, 0.13);
+  color: #c5dcff;
+}
+
+.lights-demo-light-select {
+  display: grid;
+  width: min(160px, 42%);
+  gap: 7px;
+}
+
+.lights-demo-ring-sliders {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 24px;
+  margin-top: 21px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+
+.lights-demo.is-unavailable .lights-demo-viewport-meta {
+  display: none;
+}
+
+@media (max-width: 820px) {
+  .lights-demo-main {
+    grid-template-columns: 1fr;
+  }
+
+  .lights-demo-viewport {
+    min-height: 430px;
+  }
+
+  .lights-demo-controls {
+    border-top: 1px solid rgba(255, 255, 255, 0.07);
+    border-left: 0;
+  }
+
+  .lights-demo-play {
+    margin-top: 2px;
+  }
+}
+
+@media (max-width: 640px) {
+  .lights-demo {
+    border-radius: 17px;
+  }
+
+  .lights-demo-viewport {
+    min-height: 300px;
+  }
+
+  .lights-demo-controls,
+  .lights-demo-bottom {
+    padding: 17px;
+  }
+
+  .lights-demo-card {
+    min-height: 73px;
+    padding: 10px;
+  }
+
+  .lights-demo-rig-controls {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .lights-demo-light-select {
+    width: 100%;
+  }
+
+  .lights-demo-segmented {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .lights-demo-segmented button {
+    min-height: 42px;
+  }
+
+  .lights-demo-ring-sliders {
+    grid-template-columns: 1fr;
+    gap: 15px;
+  }
+
+  .lights-demo select,
+  .lights-demo-play {
+    min-height: 42px;
+  }
+
+  .lights-demo-viewport-meta {
+    padding-inline: 13px;
+    font-size: 9px;
+  }
+}
+
+@media (max-width: 390px) {
+  .lights-demo-card {
+    min-height: 0;
+    padding: 6px;
+  }
+
+  .lights-demo-card strong {
+    font-size: 11px;
+  }
+}
+
     </style>
   </head>
   <body>
@@ -838,29 +1435,171 @@
       </section>
 
       <section class="section shell" id="preview" aria-labelledby="preview-title">
-        <div class="preview-panel" data-reveal>
-          <div class="preview-copy">
-            <p class="eyebrow">Live 3D preview</p>
-            <h2 id="preview-title">The timeline and the stage, finally in sync.</h2>
-            <p>Stay oriented while you experiment. The environment responds beside your edit, so every creative decision has immediate visual context.</p>
-            <ul class="preview-list">
-              <li><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m4 10 4 4 8-8"/></svg>Preview Chroma lighting in context</li>
-              <li><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m4 10 4 4 8-8"/></svg>Layer effects while staying editable</li>
-              <li><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m4 10 4 4 8-8"/></svg>Select a group and see its lights on stage</li>
-            </ul>
-          </div>
-          <div class="preview-image">
-            <img
-              src="./screenshots/tile-timeline.jpg"
-              alt="Close-up of the Lumatic 3D lighting preview and timeline"
-              width="1200"
-              height="1068"
-              loading="lazy"
-              decoding="async"
-            />
+  <div class="section-heading lights-demo-heading" data-reveal>
+    <p class="eyebrow">Interactive effects sandbox</p>
+    <h2 id="preview-title">Play with the rings.</h2>
+    <p>Try the editor’s real effects on a live Timbaland rig. Pick an effect, tune it, and make the light yours.</p>
+  </div>
+
+  <div class="lights-demo" data-lights-demo data-reveal aria-busy="true">
+    <div class="lights-demo-main">
+      <div class="lights-demo-viewport">
+        <canvas
+          data-demo-canvas
+          role="img"
+          aria-label="Live Timbaland ring-light preview"
+        ></canvas>
+        <div class="lights-demo-status" data-demo-status role="status">
+          Loading live 3D preview…
+        </div>
+        <div class="lights-demo-viewport-meta" aria-hidden="true">
+          <span>Timbaland</span>
+          <span>120 BPM · 8 beats</span>
+        </div>
+      </div>
+
+      <aside class="lights-demo-controls" aria-label="Lighting effect controls">
+        <div class="lights-demo-section-label">Effects</div>
+        <div
+          class="lights-demo-cards"
+          data-demo-effects
+          role="group"
+          aria-label="Effects"
+        ></div>
+
+        <div class="lights-demo-parameters-heading">
+          <span>Parameters</span>
+          <strong data-demo-effect-name>Wave</strong>
+        </div>
+        <div class="lights-demo-params" data-demo-params></div>
+        <div class="lights-demo-hue" data-demo-hue></div>
+
+        <button
+          class="lights-demo-play"
+          data-demo-play
+          type="button"
+          aria-label="Play / pause"
+          aria-pressed="true"
+          disabled
+        >Ⅱ Pause</button>
+      </aside>
+    </div>
+
+    <div class="lights-demo-bottom">
+      <div class="lights-demo-timeline-heading">
+        <strong data-demo-timeline-name>Wave</strong>
+        <span>120 BPM · 8 beats</span>
+      </div>
+
+      <div
+        class="lights-demo-track"
+        role="img"
+        aria-label="Effect loop timeline"
+      >
+        <div class="lights-demo-block" data-demo-block>
+          <canvas
+            class="lights-demo-block-sketch"
+            data-demo-timeline-sketch
+            aria-hidden="true"
+          ></canvas>
+          <span
+            class="lights-demo-block-name"
+            data-demo-block-name
+          >Wave</span>
+        </div>
+        <div
+          class="lights-demo-playhead"
+          data-demo-playhead
+          aria-hidden="true"
+        ></div>
+      </div>
+      <div class="lights-demo-scale" aria-hidden="true">
+        <span>0</span><span>2</span><span>4</span><span>6</span><span>8</span>
+      </div>
+
+      <div class="lights-demo-rig-controls">
+        <div class="lights-demo-template">
+          <span class="lights-demo-section-label">Template</span>
+          <div class="lights-demo-segmented" role="group" aria-label="Template">
+            <button
+              type="button"
+              data-template="rings"
+              class="is-selected"
+              aria-pressed="true"
+              disabled
+            >by rings</button>
+            <button
+              type="button"
+              data-template="lines"
+              aria-pressed="false"
+              disabled
+            >by lines</button>
           </div>
         </div>
-      </section>
+
+        <label class="lights-demo-light-select">
+          <span>Light ID</span>
+          <select data-demo-light aria-label="Light ID" disabled>
+            <option value="all">All</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="lights-demo-ring-sliders">
+        <div class="lights-demo-field">
+          <div class="lights-demo-field-header">
+            <label for="lights-demo-zoom">Ring zoom</label>
+            <output for="lights-demo-zoom" data-ring-value="zoom">−3</output>
+          </div>
+          <input
+            id="lights-demo-zoom"
+            data-ring="zoom"
+            type="range"
+            min="-5"
+            max="0"
+            step="0.1"
+            value="-3"
+            disabled
+          />
+        </div>
+
+        <div class="lights-demo-field">
+          <div class="lights-demo-field-header">
+            <label for="lights-demo-angle">Ring angle</label>
+            <output for="lights-demo-angle" data-ring-value="angle">0°</output>
+          </div>
+          <input
+            id="lights-demo-angle"
+            data-ring="angle"
+            type="range"
+            min="-180"
+            max="180"
+            step="1"
+            value="0"
+            disabled
+          />
+        </div>
+
+        <div class="lights-demo-field">
+          <div class="lights-demo-field-header">
+            <label for="lights-demo-step">Ring step</label>
+            <output for="lights-demo-step" data-ring-value="step">15°</output>
+          </div>
+          <input
+            id="lights-demo-step"
+            data-ring="step"
+            type="range"
+            min="-45"
+            max="45"
+            step="1"
+            value="15"
+            disabled
+          />
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
 
       <section class="section shell" id="news" aria-labelledby="news-title">
         <div class="section-heading news-heading" data-reveal>
