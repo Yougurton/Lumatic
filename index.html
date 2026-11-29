@@ -1188,14 +1188,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.lights-demo-rig-controls {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 18px;
-  margin-top: 18px;
-}
-
 .lights-demo-template {
   display: grid;
   gap: 7px;
@@ -1220,6 +1212,10 @@
 
 .lights-demo-segmented button + button {
   border-left: 1px solid #343844;
+}
+
+.lights-demo-template .lights-demo-segmented button {
+  flex: 1 1 0;
 }
 
 .lights-demo-segmented button.is-selected {
@@ -1275,11 +1271,6 @@
   .lights-demo-card {
     min-height: 73px;
     padding: 10px;
-  }
-
-  .lights-demo-rig-controls {
-    align-items: stretch;
-    flex-direction: column;
   }
 
   .lights-demo-segmented {
@@ -1605,6 +1596,46 @@
           </div>
         </div>
 
+        <div class="lights-demo-template">
+          <span class="lights-demo-section-label">Template</span>
+          <div class="lights-demo-segmented" role="group" aria-label="Template">
+            <button
+              type="button"
+              data-template="rings"
+              class="is-selected"
+              aria-pressed="true"
+              disabled
+            >by rings</button>
+            <button
+              type="button"
+              data-template="lines"
+              aria-pressed="false"
+              disabled
+            >by lines</button>
+          </div>
+          <div class="lights-demo-segmented" role="group" aria-label="Side" data-demo-side hidden>
+            <button
+              type="button"
+              data-side="both"
+              class="is-selected"
+              aria-pressed="true"
+              disabled
+            >both</button>
+            <button
+              type="button"
+              data-side="left"
+              aria-pressed="false"
+              disabled
+            >left</button>
+            <button
+              type="button"
+              data-side="right"
+              aria-pressed="false"
+              disabled
+            >right</button>
+          </div>
+        </div>
+
         <div class="lights-demo-section-label">Effects</div>
         <div
           class="lights-demo-cards"
@@ -1663,48 +1694,6 @@
         <span>0</span><span>2</span><span>4</span><span>6</span><span>8</span>
       </div>
 
-      <div class="lights-demo-rig-controls">
-        <div class="lights-demo-template">
-          <span class="lights-demo-section-label">Template</span>
-          <div class="lights-demo-segmented" role="group" aria-label="Template">
-            <button
-              type="button"
-              data-template="rings"
-              class="is-selected"
-              aria-pressed="true"
-              disabled
-            >by rings</button>
-            <button
-              type="button"
-              data-template="lines"
-              aria-pressed="false"
-              disabled
-            >by lines</button>
-          </div>
-          <div class="lights-demo-segmented" role="group" aria-label="Side" data-demo-side hidden>
-            <button
-              type="button"
-              data-side="both"
-              class="is-selected"
-              aria-pressed="true"
-              disabled
-            >both</button>
-            <button
-              type="button"
-              data-side="left"
-              aria-pressed="false"
-              disabled
-            >left</button>
-            <button
-              type="button"
-              data-side="right"
-              aria-pressed="false"
-              disabled
-            >right</button>
-          </div>
-        </div>
-
-      </div>
 
     </div>
   </div>
