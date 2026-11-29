@@ -958,12 +958,30 @@
 }
 
 .lights-demo-field label,
+.lights-demo-field-label,
 .lights-demo-field-select > label,
 .lights-demo-light-select > span {
   min-width: 0;
   color: #aab2c2;
   font-size: 11px;
   line-height: 1.4;
+}
+
+.lights-demo-toggle {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 28px;
+  color: #aab2c2;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.lights-demo-toggle input {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--accent);
 }
 
 .lights-demo-field output {

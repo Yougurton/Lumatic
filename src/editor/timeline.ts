@@ -4,7 +4,6 @@ import { soundDialog } from './sound-dialog';
 import { ringStepsDialog } from './ring-steps-dialog';
 import { laserDialog, lastLaserMove } from './laser-dialog';
 import { ringGlitchDialog } from './ring-glitch-dialog';
-import { resolveRgb } from './bake';
 import { BPM_EVENT_TYPE, isLightRow, RING_EVENT_TYPE, ZOOM_EVENT_TYPE, type Editor, type Row, type ShownClip, type SortKey } from './editor';
 import type { Effect } from './effects';
 import { ask, showMenu, showPanel, type MenuItem } from './menu';
@@ -25,6 +24,7 @@ import { renderBoxBlockPanel } from './box-group-inspector';
 import { PreviewBoxGroups } from './box-group-view';
 import { NotesLanes, type LaneHost } from './notes-timeline';
 import { bandOfHz, DEFAULT_LOOK, paintSpectrogram, type Spectrogram, type SpectrogramLook } from './spectrogram';
+import { drawTimelineEffectChild, timelineClipColor } from './timeline-effect-clips';
 
 /**
  * The timeline: a ruler, the rows (each light group, opened up into its lights on request, and the
@@ -926,15 +926,13 @@ export class Timeline {
   private colorCssOf(color: ClipColor, alpha: number) {
     const colors = this.editor.preview.colors;
     // (the scheme's colours — the boost's while it's on: the game shows those then)
-    const rgb = resolveRgb(
+    return timelineClipColor(
       color,
       this.boosted
         ? { left: [...colors.environmentLeftBoost], right: [...colors.environmentRightBoost], white: [...colors.environmentWhiteBoost] }
         : { left: [...colors.environmentLeft], right: [...colors.environmentRight], white: [...colors.environmentWhite] },
+      alpha,
     );
-    const k = Math.min(1.25, 0.35 + 0.65 * Math.min(1.5, color.brightness));
-    const c = rgb.map((v) => Math.round(Math.min(1, v * k) * 255));
-    return `rgba(${String(c[0])},${String(c[1])},${String(c[2])},${String(alpha)})`;
   }
 
   private draw() {
@@ -1416,21 +1414,17 @@ export class Timeline {
       const ly = slot < 0 ? y + 2 : Math.floor(y + 2 + slot * laneH);
       const lh = slot < 0 ? h - 4 : Math.max(1.5, Math.round(laneH - (laneH > 3 ? 1 : 0)));
       this.boosted = this.editor.boostAt(child.start);
-      if (crowded && cw < 3) {
-        const column = Math.floor(cx);
-        if (lastColumn.get(ly) === column) continue;
-        lastColumn.set(ly, column);
-        ctx.fillStyle = this.colorCss(child.color, 1);
-        ctx.fillRect(column, ly, 1.5, lh);
-        continue;
-      }
-      if (child.endMode === 'fade') {
-        const gradient = ctx.createLinearGradient(cx, 0, cx + cw, 0);
-        gradient.addColorStop(0, this.colorCss(child.color, 1));
-        gradient.addColorStop(1, this.colorCss(child.color, 0.1));
-        ctx.fillStyle = gradient;
-      } else ctx.fillStyle = this.colorCss(child.color, 1);
-      ctx.fillRect(cx, ly, cw, lh);
+      drawTimelineEffectChild(
+        ctx,
+        child,
+        (color, alpha) => this.colorCss(color, alpha),
+        cx,
+        ly,
+        cw,
+        lh,
+        crowded,
+        lastColumn,
+      );
     }
     this.boosted = false;
   }

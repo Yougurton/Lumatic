@@ -23,16 +23,18 @@ import { lightGroupName, setEnvironmentTracks } from '../editor/names';
 import { drawEffectSketch } from '../editor/library';
 import { drum, GRIDS, gridSelect, numberDrum } from '../editor/grids';
 import {
+  drawTimelineEffectChild,
+  timelineClipColor,
+} from '../editor/timeline-effect-clips';
+import {
   groupLights,
   lightKey,
   type ClipColor,
-  type EndMode,
   type GroupItem,
   type LightClip,
   type LightGroup,
   type LightRef,
   type Rgb as ModelRgb,
-  type StartMode,
 } from '../editor/model';
 import {
   newPose,
@@ -76,14 +78,14 @@ interface VibratoControls extends HueControls {
   rate: number;
   depth: number;
   lag: number;
-  startMode: StartMode;
-  endMode: EndMode;
-  fadeIn: number;
-  fadeOut: number;
+  waveIn: boolean;
+  waveOut: boolean;
 }
 
 interface FillControls extends HueControls {
   direction: Direction;
+  pulse: number;
+  repeats: number;
 }
 
 interface FlickerControls extends HueControls {
@@ -187,15 +189,15 @@ function initialState(): DemoState {
       rate: 0.5,
       depth: 0.65,
       lag: 0.15,
-      startMode: 'fadeIn',
-      endMode: 'fade',
-      fadeIn: 0.5,
-      fadeOut: 1,
+      waveIn: true,
+      waveOut: true,
       hue: 0,
       eachNext: 0,
     },
     fill: {
       direction: 'forward',
+      pulse: 2,
+      repeats: 1,
       hue: 0,
       eachNext: 0,
     },
@@ -329,6 +331,45 @@ function addSelect<T extends string>(
   wrapper.append(label, select);
   parent.append(wrapper);
   return select;
+}
+
+/** A named editor drum (the drum itself displays its current value). */
+function addDrumField(
+  parent: HTMLElement,
+  labelText: string,
+  control: HTMLElement,
+): HTMLElement {
+  const wrapper = document.createElement('div');
+  wrapper.className = 'lights-demo-field lights-demo-field-drum';
+  const header = document.createElement('div');
+  header.className = 'lights-demo-field-header';
+  const label = document.createElement('span');
+  label.className = 'lights-demo-field-label';
+  label.textContent = tr(labelText);
+  header.append(label);
+  wrapper.append(header, control);
+  control.setAttribute('aria-label', tr(labelText));
+  parent.append(wrapper);
+  return control;
+}
+
+function addCheckbox(
+  parent: HTMLElement,
+  labelText: string,
+  value: boolean,
+  onChange: (value: boolean) => void,
+): HTMLInputElement {
+  const label = document.createElement('label');
+  label.className = 'lights-demo-toggle';
+  const input = document.createElement('input');
+  input.type = 'checkbox';
+  input.checked = value;
+  const text = document.createElement('span');
+  text.textContent = tr(labelText);
+  label.append(input, text);
+  parent.append(label);
+  input.addEventListener('change', () => onChange(input.checked));
+  return input;
 }
 
 /** The editor's direction arrows; Fill omits ping-pong just as its inspector does. */
@@ -526,21 +567,19 @@ function effectFor(
         tremor: state.vibrato.depth,
         rate: state.vibrato.rate,
         vibratoLag: state.vibrato.lag,
-        // These fades are the ordinary clip fades exposed by the demo.
-        vibratoIn: 0,
-        vibratoOut: 0,
+        vibratoIn: state.vibrato.waveIn ? 1 : 0,
+        vibratoOut: state.vibrato.waveOut ? 1 : 0,
         pattern: 'alternate',
-        startMode: state.vibrato.startMode,
-        endMode: state.vibrato.endMode,
-        fadeIn: state.vibrato.fadeIn,
-        fadeOut: state.vibrato.fadeOut,
+        startMode: 'on',
+        endMode: 'off',
       };
       break;
     case 'fill':
       params = {
         ...params,
         direction: state.fill.direction,
-        pulse: 2,
+        pulse: state.fill.pulse,
+        repeats: state.fill.repeats,
         startMode: 'on',
         endMode: 'off',
       };
@@ -872,14 +911,14 @@ export async function mountLightsDemo(
     const makeRingEvents = (): OutEvent[] => {
       const out: OutEvent[] = [];
 
-      if (ringSystems.length > 0) {
-        // (one eased turn at the start; the game keeps the resulting pose. A
-        // second pose at beat 4 retriggered the motion in the middle of the loop)
+      // (one event per system: a pose is an absolute angle, while ring events
+      // store a delta from each system's own base. One unfiltered event would
+      // apply the first system's delta to every ring and skew the others)
+      for (const [index, system] of ringSystems.entries()) {
         const turn: RingBlock = {
-          id: 'landing-ring-turn',
+          id: `landing-ring-turn-${index}`,
           name: 'Ring poses',
-          // (no name filter: every ring system, including the last ring)
-          system: '',
+          system: ringSystems.length > 1 ? system.name : '',
           mode: 'event',
           start: 0,
           end: LOOP_BEATS,
@@ -985,7 +1024,24 @@ export async function mountLightsDemo(
               : { kind: 'light', type: item.type, id: item.id },
         );
         const effect = effectFor(state, ringType, rootForEffect);
-        const generated = generateEffect(effect, items, SCHEME);
+        // (the editor's Fill has one sweep per effect. The demo's pass count
+        // repeats that sweep inside the fixed eight-beat block; each pass gets
+        // its own time range, so the shared generator stays unchanged)
+        const generated =
+          state.effect === 'fill'
+            ? Array.from({ length: state.fill.repeats }, (_, pass) => {
+                const length = LOOP_BEATS / state.fill.repeats;
+                return generateEffect(
+                  {
+                    ...effect,
+                    start: pass * length,
+                    end: (pass + 1) * length,
+                  },
+                  items,
+                  SCHEME,
+                );
+              }).flat()
+            : generateEffect(effect, items, SCHEME);
         const controls = state[state.effect];
         const { clips, clipItems } = applyEffectHue(
           generated,
@@ -1118,24 +1174,27 @@ export async function mountLightsDemo(
               true,
             ),
           );
-          // (flash length as the editor's grid pills; passes clamped so the
-          // whole effect stays within the 8-beat loop)
-          paramsHost.append(
+          addDrumField(
+            paramsHost,
+            'Each flash lasts, beats',
             gridSelect(state.wave.pulse, (value) => {
               state.wave.pulse = value;
               effectsDirty = true;
-            }),
+            }, [], null, 'lights-demo-wave-pulse'),
           );
-          const passes = numberDrum(
-            'lights-demo-passes',
-            state.wave.repeats,
-            (value) => {
-              state.wave.repeats = Math.max(1, Math.round(value));
-              effectsDirty = true;
-            },
-            { step: 1, min: 1, max: 4 },
+          addDrumField(
+            paramsHost,
+            'How many passes',
+            numberDrum(
+              'lights-demo-passes',
+              state.wave.repeats,
+              (value) => {
+                state.wave.repeats = Math.max(1, Math.round(value));
+                effectsDirty = true;
+              },
+              { step: 1, min: 1, max: 16 },
+            ),
           );
-          paramsHost.append(passes);
           break;
         }
 
@@ -1179,67 +1238,14 @@ export async function mountLightsDemo(
               effectsDirty = true;
             },
           );
-          addSelect<StartMode>(
-            paramsHost,
-            'Start',
-            [
-              { value: 'on', label: 'On' },
-              { value: 'flash', label: 'Flash' },
-              { value: 'fade', label: 'Fade' },
-              { value: 'fadeIn', label: 'Fade in' },
-            ],
-            state.vibrato.startMode,
-            (value) => {
-              state.vibrato.startMode = value;
-              renderParams();
-              effectsDirty = true;
-            },
-          );
-          if (state.vibrato.startMode === 'fadeIn') {
-            addSlider(
-              paramsHost,
-              'Fade in, beats',
-              state.vibrato.fadeIn,
-              0.125,
-              2,
-              0.125,
-              formatNumber,
-              (value) => {
-                state.vibrato.fadeIn = value;
-                effectsDirty = true;
-              },
-            );
-          }
-          addSelect<EndMode>(
-            paramsHost,
-            'End',
-            [
-              { value: 'off', label: 'Off' },
-              { value: 'fade', label: 'Fade out' },
-              { value: 'stay', label: 'Stays' },
-            ],
-            state.vibrato.endMode,
-            (value) => {
-              state.vibrato.endMode = value;
-              renderParams();
-              effectsDirty = true;
-            },
-          );
-          if (state.vibrato.endMode === 'fade') {
-            addSlider(
-              paramsHost,
-              'Fade out, beats (0 — the whole event)',
-              state.vibrato.fadeOut,
-              0,
-              2,
-              0.125,
-              formatNumber,
-              (value) => {
-                state.vibrato.fadeOut = value;
-                effectsDirty = true;
-              },
-            );
-          }
+          addCheckbox(paramsHost, 'Wave in', state.vibrato.waveIn, (value) => {
+            state.vibrato.waveIn = value;
+            effectsDirty = true;
+          });
+          addCheckbox(paramsHost, 'Wave out', state.vibrato.waveOut, (value) => {
+            state.vibrato.waveOut = value;
+            effectsDirty = true;
+          });
           break;
 
         case 'fill':
@@ -1254,10 +1260,38 @@ export async function mountLightsDemo(
               false,
             ),
           );
+          addDrumField(
+            paramsHost,
+            'Fill time, beats',
+            numberDrum(
+              'lights-demo-fill-time',
+              state.fill.pulse,
+              (value) => {
+                state.fill.pulse = value;
+                effectsDirty = true;
+              },
+              { step: 0.25, min: 0, max: LOOP_BEATS, beats: true },
+            ),
+          );
+          addDrumField(
+            paramsHost,
+            'How many passes',
+            numberDrum(
+              'lights-demo-fill-passes',
+              state.fill.repeats,
+              (value) => {
+                state.fill.repeats = Math.max(1, Math.round(value));
+                effectsDirty = true;
+              },
+              { step: 1, min: 1, max: 16 },
+            ),
+          );
           break;
 
         case 'flicker': {
-          paramsHost.append(
+          addDrumField(
+            paramsHost,
+            'A flash every, beats',
             flickerRateDrum(state.flicker.rate, (value) => {
               state.flicker.rate = value;
               effectsDirty = true;
@@ -1314,10 +1348,14 @@ export async function mountLightsDemo(
       if (ctx === null) return;
       ctx.clearRect(0, 0, width, height);
 
-      // (like the editor's timeline: a lane per item, each clip a bar in its
-      // lane with the gradient it travels)
+      // (the actual editor effect-child renderer, including its brightness
+      // mapping, narrow-column coalescing, and fade gradients)
       const lanes = Math.max(1, root.items.length);
-      const laneH = height / lanes;
+      const laneH = Math.max(1, (height - 4) / lanes);
+      const crowded = width < lastClips.length * 1.5;
+      const lastColumn = new Map<number, number>();
+      const colorCss = (color: ClipColor, alpha = 1) =>
+        timelineClipColor(color, SCHEME, alpha);
       for (let index = 0; index < lastClips.length; index += 1) {
         const clip = lastClips[index]!;
         const lane = Math.min(
@@ -1326,20 +1364,25 @@ export async function mountLightsDemo(
         );
         const x = (clip.start / LOOP_BEATS) * width;
         const w = Math.max(
-          2,
-          ((clip.end - clip.start) / LOOP_BEATS) * width - 1,
+          1.5,
+          ((clip.end - clip.start) / LOOP_BEATS) * width,
         );
-        const y = lane * laneH + 1;
-        const h = Math.max(1.5, laneH - 2);
-        if (clip.endColor !== null) {
-          const gradient = ctx.createLinearGradient(x, y, x + w, y);
-          gradient.addColorStop(0, cssRgb(resolveRgb(clip.color, SCHEME)));
-          gradient.addColorStop(1, cssRgb(resolveRgb(clip.endColor, SCHEME)));
-          ctx.fillStyle = gradient;
-        } else {
-          ctx.fillStyle = cssRgb(resolveRgb(clip.color, SCHEME));
-        }
-        ctx.fillRect(x, y, w, h);
+        const y = Math.floor(2 + lane * laneH);
+        const h = Math.max(
+          1.5,
+          Math.round(laneH - (laneH > 3 ? 1 : 0)),
+        );
+        drawTimelineEffectChild(
+          ctx,
+          clip,
+          colorCss,
+          x,
+          y,
+          w,
+          h,
+          crowded,
+          lastColumn,
+        );
       }
     };
 
