@@ -56,7 +56,7 @@ const ZOOM_EVENT_TYPE = 9;
 const ROOT_GROUP_ID = 'landing-ring-lights';
 const EFFECT_ID = 'landing-effect';
 
-type DemoEffect = 'wave' | 'vibrato' | 'strobe' | 'alternating';
+type DemoEffect = 'wave' | 'vibrato' | 'fill' | 'flicker';
 type TemplateMode = 'rings' | 'lines';
 
 interface HueControls {
@@ -80,8 +80,13 @@ interface VibratoControls extends HueControls {
   fadeOut: number;
 }
 
-interface StrobeControls extends HueControls {
+interface FillControls extends HueControls {
+  direction: Direction;
+}
+
+interface FlickerControls extends HueControls {
   rate: number;
+  density: number;
   duty: number;
 }
 
@@ -90,8 +95,8 @@ interface DemoState {
   template: TemplateMode;
   wave: WaveControls;
   vibrato: VibratoControls;
-  strobe: StrobeControls;
-  alternating: StrobeControls;
+  fill: FillControls;
+  flicker: FlickerControls;
   zoom: number;
   angle: number;
   step: number;
@@ -105,15 +110,15 @@ interface CardSpec {
 const CARDS: readonly CardSpec[] = [
   { id: 'wave', name: 'Wave' },
   { id: 'vibrato', name: 'Vibrato' },
-  { id: 'strobe', name: 'Strobe' },
-  { id: 'alternating', name: 'Alternating' },
+  { id: 'fill', name: 'Fill' },
+  { id: 'flicker', name: 'Flicker' },
 ];
 
 const EFFECT_NAMES: Record<DemoEffect, string> = {
   wave: 'Wave',
   vibrato: 'Vibrato',
-  strobe: 'Strobe',
-  alternating: 'Alternating',
+  fill: 'Fill',
+  flicker: 'Flicker',
 };
 
 function findEffectCard(name: string): EffectCard {
@@ -127,8 +132,8 @@ function findEffectCard(name: string): EffectCard {
 const SKETCH_CARDS: Record<DemoEffect, EffectCard> = {
   wave: findEffectCard('Wave'),
   vibrato: findEffectCard('Vibrato'),
-  strobe: findEffectCard('Strobe'),
-  alternating: findEffectCard('Alternating'),
+  fill: findEffectCard('Fill'),
+  flicker: findEffectCard('Flicker'),
 };
 
 const DIRECTIONS: readonly { value: Direction; label: string }[] = [
@@ -193,15 +198,16 @@ function initialState(): DemoState {
       hue: 0,
       eachNext: 0,
     },
-    strobe: {
-      rate: 0.25,
-      duty: 0.5,
+    fill: {
+      direction: 'forward',
       hue: 0,
       eachNext: 0,
     },
-    alternating: {
-      rate: 0.25,
-      duty: 0.75,
+    flicker: {
+      // (gentle on purpose: sparse soft blinks, not a strobe)
+      rate: 1,
+      density: 0.15,
+      duty: 0.5,
       hue: 0,
       eachNext: 0,
     },
@@ -478,25 +484,23 @@ function effectFor(
         fadeOut: state.vibrato.fadeOut,
       };
       break;
-    case 'strobe':
+    case 'fill':
       params = {
         ...params,
-        pattern: 'all',
-        rate: state.strobe.rate,
-        duty: state.strobe.duty,
+        direction: state.fill.direction,
+        pulse: 2,
         startMode: 'on',
         endMode: 'off',
       };
       break;
-    case 'alternating':
+    case 'flicker':
       params = {
         ...params,
-        pattern: 'alternate',
-        rate: state.alternating.rate,
-        duty: state.alternating.duty,
+        rate: state.flicker.rate,
+        density: state.flicker.density,
+        duty: state.flicker.duty,
         startMode: 'on',
         endMode: 'off',
-        color2: { ref: 'right', brightness: 1 },
       };
       break;
   }
@@ -507,8 +511,8 @@ function effectFor(
     kind:
       state.effect === 'vibrato'
         ? 'fire'
-        : state.effect === 'alternating'
-          ? 'strobe'
+        : state.effect === 'flicker'
+          ? 'twinkle'
           : state.effect,
     target: root.id,
     type,
@@ -802,6 +806,9 @@ export async function mountLightsDemo(
       const out: OutEvent[] = [];
 
       if (ringSystems.length > 0) {
+        // (a pose at the loop's start, then a hold every 4 beats: one instant
+        // event makes the rings ease back to their rest position — a chain of
+        // holds keeps the placement for the whole loop)
         const turn: RingBlock = {
           id: 'landing-ring-turn',
           name: 'Ring poses',
@@ -809,14 +816,18 @@ export async function mountLightsDemo(
             ringSystems.length > 1 ? ringSystems[0]!.name : '',
           mode: 'event',
           start: 0,
-          end: 1,
+          end: LOOP_BEATS,
           poses: [
             newPose(0, {
               shape: state.step === 0 ? 'same' : 'spiral',
               angle: state.angle,
               step: state.step,
-              // (0 would mean an instant snap with an infinite speed - the
-              // renderer drops such an event and the rings fall back to rest)
+              duration: 0.25,
+            }),
+            newPose(4, {
+              shape: 'same',
+              angle: state.angle,
+              step: state.step,
               duration: 0.25,
             }),
           ],
@@ -836,10 +847,11 @@ export async function mountLightsDemo(
       }
 
       if (zoomSystems.length > 0) {
+        // (the spacing hold re-asserted mid-loop for the same reason)
         const zoom = newZoomBlock(
           zoomSystems[0],
           0,
-          1,
+          LOOP_BEATS,
           zoomSystems.length > 1 ? zoomSystems[0]!.name : '',
         );
         const pose = zoom.poses[0];
@@ -1142,32 +1154,56 @@ export async function mountLightsDemo(
           }
           break;
 
-        case 'strobe':
-        case 'alternating': {
-          const controls = state[state.effect];
+        case 'fill':
+          addSelect<Direction>(
+            paramsHost,
+            'Direction',
+            DIRECTIONS,
+            state.fill.direction,
+            (value) => {
+              state.fill.direction = value;
+              effectsDirty = true;
+            },
+          );
+          break;
+
+        case 'flicker': {
           addSlider(
             paramsHost,
             'Rate',
-            controls.rate,
-            0.0625,
-            1,
-            0.0625,
+            state.flicker.rate,
+            0.25,
+            2,
+            0.25,
             formatBeats,
             (value) => {
-              controls.rate = value;
+              state.flicker.rate = value;
+              effectsDirty = true;
+            },
+          );
+          addSlider(
+            paramsHost,
+            'Density',
+            state.flicker.density,
+            0.05,
+            0.5,
+            0.05,
+            (value) => `${Math.round(value * 100)}%`,
+            (value) => {
+              state.flicker.density = value;
               effectsDirty = true;
             },
           );
           addSlider(
             paramsHost,
             'Duty',
-            controls.duty,
-            0.05,
+            state.flicker.duty,
+            0.1,
             1,
             0.05,
             (value) => `${Math.round(value * 100)}%`,
             (value) => {
-              controls.duty = value;
+              state.flicker.duty = value;
               effectsDirty = true;
             },
           );
@@ -1250,6 +1286,8 @@ export async function mountLightsDemo(
     const cardSketches: {
       canvas: HTMLCanvasElement;
       card: EffectCard;
+      hovered: boolean;
+      since: number;
     }[] = [];
 
     for (const card of CARDS) {
@@ -1267,7 +1305,18 @@ export async function mountLightsDemo(
 
       const sketchCard = SKETCH_CARDS[card.id];
       drawEffectSketch(sketch, sketchCard, SCHEME, null);
-      cardSketches.push({ canvas: sketch, card: sketchCard });
+      // (like the editor's library: the sketch animates only while hovered;
+      // focus counts too — keyboard users get the animation as well)
+      const sketchEntry = { canvas: sketch, card: sketchCard, hovered: false, since: 0 };
+      const animateWhileActive = (active: boolean) => {
+        sketchEntry.hovered = active;
+        sketchEntry.since = performance.now();
+      };
+      button.addEventListener('pointerenter', () => animateWhileActive(true));
+      button.addEventListener('pointerleave', () => animateWhileActive(false));
+      button.addEventListener('focus', () => animateWhileActive(true));
+      button.addEventListener('blur', () => animateWhileActive(false));
+      cardSketches.push(sketchEntry);
 
       const name = document.createElement('strong');
       name.textContent = tr(card.name);
@@ -1415,9 +1464,14 @@ export async function mountLightsDemo(
       flushUpdates();
 
       if (!reducedMotion) {
-        const sketchBeat =
-          performance.now() / 1000 / SECONDS_PER_BEAT;
+        const now = performance.now();
         for (const sketch of cardSketches) {
+          // (animates only while the card is hovered/focused, like the editor's
+          // library; the time is relative to the hover start so each card
+          // plays from its beginning)
+          if (!sketch.hovered) continue;
+          const sketchBeat =
+            (now - sketch.since) / 1000 / SECONDS_PER_BEAT;
           drawEffectSketch(
             sketch.canvas,
             sketch.card,
