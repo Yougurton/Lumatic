@@ -1,7 +1,9 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import { NO_ADJUSTMENT, type Adjustment } from './adjust';
 import type { Editor } from './editor';
 import { isLightRow } from './editor';
 import { EASINGS } from './rings';
+import { seedControl } from './grids';
 
 /**
  * "Change the light": the selected events brighter or dimmer, in another hue, more or less saturated —
@@ -41,7 +43,7 @@ export function adjustDialog(editor: Editor) {
     <div class="adjust-more adjust-pair" data-id="flutter-more">
       <label>Second half × <input type="number" data-id="multiplier" min="0" step="0.05"></label>
       <label>Spread ± <input type="number" data-id="turbulence" min="0" max="1" step="0.05"></label>
-      <button type="button" data-id="reroll">🎲 Reroll</button>
+      <label>Random seed <span data-id="flutter-seed"></span></label>
     </div>
     <div class="ce-dialog-buttons"><button type="button" data-id="reset">Reset</button><span class="adjust-gap"></span><button type="button" data-id="cancel">Cancel</button><button type="button" class="primary" data-id="apply">Apply</button></div>`;
   shade.append(box);
@@ -136,10 +138,12 @@ export function adjustDialog(editor: Editor) {
     show();
     schedule();
   });
-  el('reroll').addEventListener('click', () => {
-    flutter = { ...flutter, seed: flutter.seed + 1 };
-    schedule();
-  });
+  el('flutter-seed').replaceChildren(
+    seedControl(flutter.seed, (next) => {
+      flutter = { ...flutter, seed: next };
+      schedule();
+    }, { min: 1, rerollTitle: 'Another random seed' }),
+  );
   el('reset').addEventListener('click', () => {
     Object.assign(adjustment, structuredClone(NO_ADJUSTMENT));
     pulseOn = false;

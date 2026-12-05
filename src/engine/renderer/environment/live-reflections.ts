@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Derived from ChroViewer (GPL-2.0-only, © Umbranoxio), modified for Lumatic
 import { CubeCamera, HalfFloatType, LinearFilter, Mesh, Vector3, WebGLCubeRenderTarget, type Material, type Object3D, type Scene, type WebGLRenderer } from 'three';
 
 /**

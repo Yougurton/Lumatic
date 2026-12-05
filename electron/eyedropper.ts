@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import { BrowserWindow, desktopCapturer, screen } from 'electron';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';

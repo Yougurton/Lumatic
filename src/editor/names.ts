@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import { language } from './i18n';
 
 /** What the event types are called on the timeline (the classic names; the environment decides

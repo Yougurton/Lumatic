@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import { tr } from './i18n';
 import {
   AmbientLight,
@@ -33,7 +34,7 @@ import {
 } from 'three';
 import { objectRightClick } from './object-menu';
 import type { Editor } from './editor';
-import { DIR_VECTOR, directionOf, ROW_WALL, WALL_SHAPES, placeOf, setPlace, wallFootprint, type MapArc, type MapChain, type MapNote, type MapWall, type ObjectKind } from './notes';
+import { DIR_VECTOR, directionOf, findAttachedArcs, ROW_WALL, syncAttachedArcs, WALL_SHAPES, placeOf, setPlace, wallFootprint, type AttachedArcBinding, type MapArc, type MapChain, type MapNote, type MapWall, type ObjectKind } from './notes';
 import { newId } from './model';
 import { jumpOf } from './note-inspector';
 import { settings } from './settings';
@@ -212,6 +213,7 @@ export class NoteTrack {
         plane: Plane;
         grab: Vector3;
         origin: Map<string, AnyObject>;
+        attachedArcs: AttachedArcBinding[];
         time: number;
         timeOnly: boolean;
         /** A click (no drag) on a note unlike the tool's makes it the tool's note; the selection before. */
@@ -1024,6 +1026,7 @@ export class NoteTrack {
       if (o.tx !== undefined) tail.tx = o.tx + cols;
       if (o.ty !== undefined) tail.ty = o.ty + rows;
     }
+    syncAttachedArcs(editor.objects, drag.attachedArcs);
     if (JSON.stringify(picked.map(({ item }) => item)) !== before) {
       drag.moving = true;
       editor.noteVersion++;
@@ -1233,7 +1236,9 @@ export class NoteTrack {
       const plane = new Plane(new Vector3(0, 0, 1), -z);
       const grab = this.meet(event.clientX, event.clientY, plane) ?? new Vector3(colX(item.x), rowY(item.y), z);
       editor.noteCheckpoint();
-      this.drag = { kind: 'pick', x: event.clientX, y: event.clientY, hit, adding, moving: false, plane, grab, origin: this.origins(), time: 0, timeOnly: false, replace, before };
+      const selectedNotes = editor.selectedObjects().filter((entry) => entry.kind === 'notes').map((entry) => entry.item as MapNote);
+      const attachedArcs = findAttachedArcs(selectedNotes, editor.objects.arcs, editor.noteSelection);
+      this.drag = { kind: 'pick', x: event.clientX, y: event.clientY, hit, adding, moving: false, plane, grab, origin: this.origins(), attachedArcs, time: 0, timeOnly: false, replace, before };
     });
     window.addEventListener('mousemove', (event) => {
       const drag = this.drag;

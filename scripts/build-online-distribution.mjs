@@ -83,11 +83,16 @@ async function main() {
 
   await fs.copyFile(path.join(ROOT, 'LICENSE'), path.join(PAYLOAD, 'LICENSE.txt'));
   await fs.copyFile(path.join(ROOT, 'THIRD_PARTY_NOTICES.md'), path.join(PAYLOAD, 'THIRD_PARTY_NOTICES.md'));
+  await fs.copyFile(path.join(ROOT, 'docs', 'AGENTS.md'), path.join(PAYLOAD, 'AGENTS.md'));
+  await fs.mkdir(path.join(PAYLOAD, 'mcp'), { recursive: true });
+  await fs.copyFile(path.join(ROOT, 'scripts', 'lumatic-mcp.mjs'), path.join(PAYLOAD, 'mcp', 'lumatic-mcp.mjs'));
 
   const payloadFiles = {
     'resources/app.asar': new Uint8Array(await fs.readFile(APP_ASAR)),
     'LICENSE.txt': new Uint8Array(await fs.readFile(path.join(PAYLOAD, 'LICENSE.txt'))),
     'THIRD_PARTY_NOTICES.md': new Uint8Array(await fs.readFile(path.join(PAYLOAD, 'THIRD_PARTY_NOTICES.md'))),
+    'AGENTS.md': new Uint8Array(await fs.readFile(path.join(PAYLOAD, 'AGENTS.md'))),
+    'mcp/lumatic-mcp.mjs': new Uint8Array(await fs.readFile(path.join(PAYLOAD, 'mcp', 'lumatic-mcp.mjs'))),
   };
   const zipBytes = zipSync(payloadFiles, { level: 9 });
   await fs.writeFile(PAYLOAD_ZIP, zipBytes);

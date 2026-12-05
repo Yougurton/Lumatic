@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Derived from ChroViewer (GPL-2.0-only, © Umbranoxio), modified for Lumatic
 import type { EnvironmentColorScheme } from '../../core/colors';
 import type { FogParams } from '../fog-math';
 import type { AnimationCurveData } from './animation-curve';

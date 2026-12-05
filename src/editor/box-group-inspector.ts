@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import type { AnyEvent } from './box-groups';
 import { KIND_NAMES } from './box-group-lanes';
 import type { BoxGroupBlock } from './box-groups';
@@ -37,7 +38,7 @@ function filterText(box: { indexFilter: { type: number; param0: number; param1: 
 /** A box's two spreads ("in time: as a wave 4 beats, in value: from the start of each"). */
 function spreadsText(box: { beatDistribution: number; beatDistributionType: number; distribution: number; distributionType: number }): string {
   const time = box.beatDistributionType === 0 ? 'all at once' : `${SPREAD_NAMES[box.beatDistributionType] ?? String(box.beatDistributionType)} over ${String(box.beatDistribution)} beats`;
-  const value = box.distributionType === 0 ? `value ${String(box.distribution)}` : `${SPREAD_NAMES[box.beatDistributionType] ?? String(box.beatDistributionType)} from ${String(box.distribution)}`;
+  const value = box.distributionType === 0 ? `value ${String(box.distribution)}` : `${SPREAD_NAMES[box.distributionType] ?? String(box.distributionType)} from ${String(box.distribution)}`;
   return `${tr('in time')}: ${time}, ${tr('in value')}: ${value}`;
 }
 

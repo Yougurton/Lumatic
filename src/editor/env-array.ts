@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import { Quaternion, Vector3 } from 'three';
 import { chromaRotation, dataRotation } from './env-scene';
 
@@ -131,4 +132,21 @@ export function arrayPlacings(base: Placing, array: SceneArray): Placing[] {
 /** A placing mirrored left to right (x the other way; turned the other way about y and z). */
 export function mirrored(placing: Placing): Placing {
   return { position: round3([-placing.position[0], placing.position[1], placing.position[2]]), rotation: round3([placing.rotation[0], -placing.rotation[1], -placing.rotation[2]]), scale: [...placing.scale] };
+}
+
+/** An array definition mirrored left to right (X flipped, Y/Z rotation & circle angle reversed). */
+export function mirroredArray(array: SceneArray): SceneArray {
+  if (array.kind === 'row') {
+    return { ...array, step: round3([-array.step[0], array.step[1], array.step[2]]), turn: round3([array.turn[0], -array.turn[1], -array.turn[2]]) };
+  }
+  if (array.kind === 'circle') {
+    return { ...array, centre: round3([-array.centre[0], array.centre[1], array.centre[2]]), angle: array.axis === 0 ? array.angle : -array.angle };
+  }
+  if (array.kind === 'grid') {
+    return { ...array, counts: [...array.counts], steps: round3([-array.steps[0], array.steps[1], array.steps[2]]) };
+  }
+  if (array.kind === 'line') {
+    return { ...array, end: round3([-array.end[0], array.end[1], array.end[2]]), bend: round3([-array.bend[0], array.bend[1], array.bend[2]]) };
+  }
+  return { ...array, size: [...array.size] };
 }

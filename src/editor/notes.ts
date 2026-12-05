@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import type { Arc, Chain, Difficulty, Note, Obstacle } from '../engine/core/beatmap/types';
 import { newId } from './model';
 
@@ -537,4 +538,117 @@ export function noteRolls(notes: readonly MapNote[]): Map<string, number> {
     }
   }
   return out;
+}
+
+
+export interface AttachedArcBinding {
+  arcId: string;
+  origin: MapArc;
+  headNoteId: string | null;
+  tailNoteId: string | null;
+}
+
+const ARC_ATTACH_EPS = 1e-3;
+
+/**
+ * Finds all arcs attached (by matching colour, beat, x, y) to any of `notes`,
+ * skipping arcs already included in `explicitIds` (so moving a note + its arc together never double-moves the arc).
+ */
+export function findAttachedArcs(
+  notes: readonly MapNote[],
+  arcs: readonly MapArc[],
+  explicitIds: ReadonlySet<string>,
+): AttachedArcBinding[] {
+  if (notes.length === 0 || arcs.length === 0) return [];
+  const out: AttachedArcBinding[] = [];
+  for (const arc of arcs) {
+    if (explicitIds.has(arc.id)) continue;
+    let headNoteId: string | null = null;
+    let tailNoteId: string | null = null;
+    for (const note of notes) {
+      if (note.c !== arc.c) continue;
+      if (headNoteId === null && Math.abs(arc.b - note.b) < ARC_ATTACH_EPS && arc.x === note.x && arc.y === note.y) {
+        headNoteId = note.id;
+      }
+      if (tailNoteId === null && Math.abs(arc.tb - note.b) < ARC_ATTACH_EPS && arc.tx === note.x && arc.ty === note.y) {
+        tailNoteId = note.id;
+      }
+    }
+    if (headNoteId !== null || tailNoteId !== null) {
+      out.push({ arcId: arc.id, origin: structuredClone(arc), headNoteId, tailNoteId });
+    }
+  }
+  return out;
+}
+
+/**
+ * Updates bound arcs so their head/tail stay locked to their attached notes' beat, grid cell, cut direction (and colour when consistent).
+ * Keeps chronological order (`b <= tb`) even when a note is dragged past the other end of the arc.
+ */
+export function syncAttachedArcs(objects: MapObjects, bindings: readonly AttachedArcBinding[]): boolean {
+  if (bindings.length === 0) return false;
+  const noteById = new Map(objects.notes.map((n) => [n.id, n]));
+  const arcById = new Map(objects.arcs.map((a) => [a.id, a]));
+  let changed = false;
+  for (const binding of bindings) {
+    const arc = arcById.get(binding.arcId);
+    if (arc === undefined) continue;
+    const o = binding.origin;
+    const head = { b: o.b, x: o.x, y: o.y, d: o.d, mu: o.mu, c: o.c };
+    const tail = { b: o.tb, x: o.tx, y: o.ty, d: o.tc, mu: o.tmu, c: o.c };
+    const hn = binding.headNoteId === null ? undefined : noteById.get(binding.headNoteId);
+    const tn = binding.tailNoteId === null ? undefined : noteById.get(binding.tailNoteId);
+    if (hn !== undefined) {
+      head.b = hn.b;
+      head.x = hn.x;
+      head.y = hn.y;
+      head.d = hn.d;
+      head.c = hn.c;
+    }
+    if (tn !== undefined) {
+      tail.b = tn.b;
+      tail.x = tn.x;
+      tail.y = tn.y;
+      tail.d = tn.d;
+      tail.c = tn.c;
+    }
+    let nextColor = o.c;
+    if (hn !== undefined && tn !== undefined) {
+      if (hn.c === tn.c) nextColor = hn.c;
+    } else if (hn !== undefined && hn.c !== o.c) {
+      const otherStillOld = objects.notes.some((n) => n.id !== hn.id && n.c === o.c && Math.abs(n.b - o.tb) < ARC_ATTACH_EPS && n.x === o.tx && n.y === o.ty);
+      if (!otherStillOld) nextColor = hn.c;
+    } else if (tn !== undefined && tn.c !== o.c) {
+      const otherStillOld = objects.notes.some((n) => n.id !== tn.id && n.c === o.c && Math.abs(n.b - o.b) < ARC_ATTACH_EPS && n.x === o.x && n.y === o.y);
+      if (!otherStillOld) nextColor = tn.c;
+    }
+    const [first, second] = head.b <= tail.b ? [head, tail] : [tail, head];
+    if (
+      arc.c !== nextColor ||
+      arc.b !== first.b ||
+      arc.x !== first.x ||
+      arc.y !== first.y ||
+      arc.d !== first.d ||
+      arc.mu !== first.mu ||
+      arc.tb !== second.b ||
+      arc.tx !== second.x ||
+      arc.ty !== second.y ||
+      arc.tc !== second.d ||
+      arc.tmu !== second.mu
+    ) {
+      arc.c = nextColor;
+      arc.b = first.b;
+      arc.x = first.x;
+      arc.y = first.y;
+      arc.d = first.d;
+      arc.mu = first.mu;
+      arc.tb = second.b;
+      arc.tx = second.x;
+      arc.ty = second.y;
+      arc.tc = second.d;
+      arc.tmu = second.mu;
+      changed = true;
+    }
+  }
+  return changed;
 }

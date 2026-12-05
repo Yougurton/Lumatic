@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Derived from ChroViewer (GPL-2.0-only, © Umbranoxio), modified for Lumatic
 import { Matrix4, Object3D, Quaternion, Vector3 } from 'three';
 
 import type { NoodleTransform } from '../../core/noodle-runtime';

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Derived from ChroViewer (GPL-2.0-only, © Umbranoxio), modified for Lumatic
 import { Mesh, type Camera, type Material, type Object3D } from 'three';
 import { z } from 'zod';
 

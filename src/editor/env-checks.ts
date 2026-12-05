@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import { isPeriodic, motionParts, sortedKeys } from './env-anim';
 import { expandObjects, isLightShader, type EnvironmentMods } from './environment-mods';
 
@@ -55,7 +56,7 @@ export function checkScene(input: SceneCheckInput): { issues: SceneIssue[]; load
 
   // things the game won't find
   const missing = new Set<string>();
-  const game = (target: string) => !target.startsWith('o:') && !target.startsWith('m:') && target !== 'fog' && target !== 'player';
+  const game = (target: string) => !target.startsWith('o:') && !target.startsWith('m:') && !target.startsWith('grp:') && target !== 'fog' && target !== 'player';
   for (const edit of mods.scene ?? []) if (!knownIds.has(edit.id)) missing.add(edit.id);
   for (const anim of mods.anims ?? []) if (game(anim.target) && !knownIds.has(anim.target)) missing.add(anim.target);
   for (const motion of mods.motions ?? []) if (game(motion.target) && !knownIds.has(motion.target)) missing.add(motion.target);

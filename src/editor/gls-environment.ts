@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import type { EnvironmentData, EnvironmentObjectData, GroupEffectManagerData, ObjectReference } from '../engine/renderer/environment/types';
 import { lightGroupsOf, type LightGroupInfo } from './box-groups';
 

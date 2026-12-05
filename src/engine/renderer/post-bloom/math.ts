@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Derived from ChroViewer (GPL-2.0-only, © Umbranoxio), modified for Lumatic
 export const POST_BLOOM_TEXTURE_WIDTH = 928;
 export const POST_BLOOM_SCENE_SAMPLES = 4;
 export const POST_BLOOM_ALPHA_WEIGHTS = 3.98;

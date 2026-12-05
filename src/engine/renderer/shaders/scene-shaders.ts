@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Derived from ChroViewer (GPL-2.0-only, © Umbranoxio), modified for Lumatic
 import { ACES_CHUNK, BASE_COLOR_CHUNK, DXT5_NORMAL_CHUNK, FOG_CHUNK, noise3dAtlasChunk } from './chunks';
 
 export const PARAMETRIC_BOX_VERT = /* glsl */ `
@@ -406,6 +408,9 @@ void main() {
   albedo *= mix(vec4(1.0), dirt, _DirtIntensity);
   #endif
   albedo = applyChroFog(albedo, vScreenPos, vWorldPos, _FogStartOffset, _FogScale);
+  if (_WorkbenchShading > 0.5) {
+    albedo.rgb = mix(max(albedo.rgb, vec3(0.055, 0.062, 0.078)), vec3(0.085, 0.095, 0.118), 0.35);
+  }
   gl_FragColor = vec4(albedo.rgb, 0.0);
   #include <colorspace_fragment>
 }
@@ -422,10 +427,17 @@ void main() {
 export const SKYBOX_FRAG = /* glsl */ `
 uniform sampler2D _BloomPrePassTexture;
 uniform vec2 _CustomFogTextureToScreenRatio;
+uniform float _WorkbenchShading;
 varying vec4 vScreenPos;
 void main() {
   vec2 uv = (vScreenPos.xy / vScreenPos.w - 0.5) * _CustomFogTextureToScreenRatio + 0.5;
-  gl_FragColor = vec4(texture2D(_BloomPrePassTexture, uv).rgb, 0.0);
+  vec3 bg = texture2D(_BloomPrePassTexture, uv).rgb;
+  if (_WorkbenchShading > 0.5) {
+    float screenY = clamp(vScreenPos.y / max(vScreenPos.w, 1e-4), 0.0, 1.0);
+    vec3 studioBg = mix(vec3(0.022, 0.026, 0.034), vec3(0.044, 0.052, 0.068), screenY);
+    bg = max(studioBg, bg * 0.35 + studioBg * 0.85);
+  }
+  gl_FragColor = vec4(bg, 0.0);
   #include <colorspace_fragment>
 }
 `;

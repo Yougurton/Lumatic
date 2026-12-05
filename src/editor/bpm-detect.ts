@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 /**
  * Finding a song's tempo and where its beats fall.
  *
@@ -17,6 +18,8 @@ export interface BpmResult {
   confidence: number;
   /** Other tempos worth trying (half / double), best first. */
   alternatives: number[];
+  /** Time ranges [startSec, endSec] where the audio onsets strongly confirm this constant grid (excludes true mid-song tempo changes). */
+  steadyRanges?: [number, number][];
 }
 
 const TARGET_RATE = 11025;
@@ -234,7 +237,37 @@ export function detectBpm(channels: readonly Float32Array[], sampleRate: number,
   const round2 = (value: number) => Math.round(value * 100) / 100;
   const alternatives = [...new Set([chosen.bpm / 2, chosen.bpm * 2, ...refined.map((item) => item.bpm)].map(round2))]
     .filter((bpm) => bpm !== round2(chosen.bpm) && bpm >= 40 && bpm <= 400);
-  return { bpm: round2(chosen.bpm), firstBeat, confidence, alternatives };
+  // Per-chunk verification: find [startSec, endSec] windows where the constant (bpm, phase) grid
+  // strongly lands on actual audio onsets. True variable-BPM sections drop near ~1.0 and are excluded.
+  const steadyRanges: [number, number][] = [];
+  const periodFrames = lagOf(chosen.bpm);
+  const chunkFrames = Math.max(Math.round(8 * fps), Math.round(periodFrames * 16));
+  const stepFrames = Math.max(1, Math.round(chunkFrames / 2));
+  for (let start = 0; start < sharp.length - periodFrames * 2; start += stepFrames) {
+    const end = Math.min(sharp.length, start + chunkFrames);
+    if (end - start < periodFrames * 4) break;
+    let sumAll = 0;
+    for (let i = start; i < end; i++) sumAll += sharp[i]!;
+    const chunkMean = sumAll / (end - start);
+    if (chunkMean < mean * 0.2) continue;
+    let sumGrid = 0;
+    let countGrid = 0;
+    const k0 = Math.max(0, Math.ceil((start - chosen.phase) / periodFrames));
+    for (let at = chosen.phase + k0 * periodFrames; at < end - 1; at += periodFrames) {
+      sumGrid += sample(sharp, at);
+      countGrid++;
+    }
+    if (countGrid < 3) continue;
+    const ratio = sumGrid / countGrid / Math.max(1e-6, chunkMean);
+    if (ratio >= 1.45) {
+      const s0 = Math.max(0, start / fps + frameOffset);
+      const s1 = end / fps + frameOffset;
+      const last = steadyRanges[steadyRanges.length - 1];
+      if (last !== undefined && s0 <= last[1] + 0.5) last[1] = Math.max(last[1], s1);
+      else steadyRanges.push([s0, s1]);
+    }
+  }
+  return { bpm: round2(chosen.bpm), firstBeat, confidence, alternatives, steadyRanges };
 }
 
 /**

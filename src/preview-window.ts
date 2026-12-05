@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import { FlyCamera } from './editor/fly-camera';
 import { Preview } from './editor/preview';
 import type { PreviewSnapshot, PreviewTick, RemoteEditorSnapshot } from './editor/preview-state';

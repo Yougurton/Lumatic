@@ -1,6 +1,7 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import type { Editor } from './editor';
 import { scrubStrip } from './gls-editor';
-import { gridSelect } from './grids';
+import { gridSelect, seedControl } from './grids';
 import { ringSystemName } from './library';
 import { BANDS, pickOnsets } from './onsets';
 import { DEFAULT_GLITCH, newGlitchBlock, type RingBlock, type RingGlitch } from './rings';
@@ -51,7 +52,8 @@ export function ringGlitchDialog(editor: Editor, blockId: string | null, brush?:
     <label class="adjust-check"><input type="checkbox" data-id="back"> Put the rings back as they were at the end</label>
     <canvas class="steps-picture" data-id="picture" width="400" height="56"></canvas>
     <div class="nm-dim" data-id="summary"></div>
-    <div class="ce-dialog-buttons"><button type="button" data-id="dice" title="Other random jerks">🎲 Another variant</button><span class="adjust-gap"></span><button type="button" data-id="cancel">Cancel</button><button type="button" class="primary" data-id="apply">${old === undefined ? (brush !== undefined ? 'Place with the mouse' : 'Apply') : 'Done'}</button></div>`;
+    <div class="steps-line"><span class="adjust-head">Random seed</span><span data-id="seed-host"></span></div>
+    <div class="ce-dialog-buttons"><span class="adjust-gap"></span><button type="button" data-id="cancel">Cancel</button><button type="button" class="primary" data-id="apply">${old === undefined ? (brush !== undefined ? 'Place with the mouse' : 'Apply') : 'Done'}</button></div>`;
   shade.append(box);
   document.body.append(shade);
   const el = <T extends HTMLElement>(name: string) => box.querySelector<T>(`[data-id="${name}"]`)!;
@@ -105,10 +107,12 @@ export function ringGlitchDialog(editor: Editor, blockId: string | null, brush?:
     glitch.back = back.checked;
     update();
   });
-  el('dice').addEventListener('click', () => {
-    glitch.seed += 1;
-    update();
-  });
+  el('seed-host').replaceChildren(
+    seedControl(glitch.seed, (next) => {
+      glitch.seed = next;
+      update();
+    }, { min: 1, rerollTitle: 'Other random jerks' }),
+  );
 
   /** The song's hits in the block (beats from its start) for the band picked; null: not known yet. */
   let hits: { key: string; beats: number[] } | null = null;

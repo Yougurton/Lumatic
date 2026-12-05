@@ -1,9 +1,10 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import type { Editor } from './editor';
 import { tr } from './i18n';
 import { actionFor, comboOf } from './hotkeys';
 import { button, check, holdWhileTyping, scrubStrip, shareStripView, speedControl, type StripLane, heading, labeled, numberInput, select, textInput, toggle } from './gls-editor';
 import { easingPicker } from './easing-picker';
-import { beatDrumStep, numberDrum } from './grids';
+import { beatDrumStep, numberDrum, seedControl } from './grids';
 import { fillRingShape, ringSystemName } from './library';
 import { newId } from './model';
 import { absolutePose, dataFirstRing, poseBefore, MOTIONS, EVENT_SHAPES, firstRingFromLog, isSingleRing, isTurn, isZoom, newPose, newRingBlock, newZoomBlock, poseAngles, ringDelay, poseBase, ringObjectNames, SHAPES, zoomPositions, type PoseShape, type RingBlock, type RingPose, type RingSystemInfo, type TurnWay, type ZoomSystemInfo } from './rings';
@@ -513,7 +514,7 @@ export class RingEditor {
       col.append(labeled('Waves over the rings', numberDrum(`ring-periods:${pose.id}`, pose.periods, (value) => this.changePose((item) => (item.periods = value)), { step: 0.25, min: -8, max: 8, digits: 3 })));
       col.append(labeled('Wave shift, °', numberDrum(`ring-phase:${pose.id}`, pose.phase, (value) => this.changePose((item) => (item.phase = value)), { step: 5, min: -360, max: 360, digits: 2 })));
     }
-    if (shape === 'random') col.append(button('🎲 Another roll', 'Other random angles', () => this.changePose((item) => (item.seed = Math.floor(Math.random() * 1e6)))));
+    if (shape === 'random') col.append(labeled('Random seed', seedControl(pose.seed, (next) => this.changePose((item) => (item.seed = next)), { min: 0, rerollTitle: 'Other random angles' })));
     col.append(button('Delete pose', 'Delete', () => this.deletePose(), block.poses.length <= 1));
     return col;
   }

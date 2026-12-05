@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Derived from ChroViewer (GPL-2.0-only, © Umbranoxio), modified for Lumatic
 // ported from CM MirrorRendererSO.cs + Unity CalculateObliqueMatrix
 import { Matrix4, Vector3, Vector4 } from 'three';
 

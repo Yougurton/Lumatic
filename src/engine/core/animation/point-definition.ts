@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Derived from ChroViewer (GPL-2.0-only, © Umbranoxio), modified for Lumatic
 import type { BeatmapCustomDataValue } from '../beatmap/types';
 import { beatSaberNumber } from '../beatmap/value-schema';
 import { easing } from './easing';

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import { volumeControl, withGain } from './song-volume';
 import { DEFAULT_NJS } from './jump';
 import { difficultyPanel } from './difficulty-panel';
@@ -314,8 +315,8 @@ export function newMapDialog(defaultMapper: string): Promise<{ folder: MapFolder
             </div>
             <div class="nm-section">Song volume</div>
             <div data-id="volume"></div>
-            <div class="nm-section">Environment</div>
-            <div class="env-plate" data-id="env"></div>
+
+
             <div class="nm-section">Preview in the song list</div>
             <div class="nm-grid">
               <label>Preview from, s<input type="number" data-id="preview" step="any" min="0"></label>
@@ -326,6 +327,8 @@ export function newMapDialog(defaultMapper: string): Promise<{ folder: MapFolder
           <section class="nm-col">
             <div class="nm-section">Difficulties</div>
             <div data-id="diffs"></div>
+            <div class="nm-section">Environment</div>
+            <div class="env-plate" data-id="env"></div>
           </section>
         </div>
       </div>
@@ -453,7 +456,13 @@ export function newMapDialog(defaultMapper: string): Promise<{ folder: MapFolder
     };
     box.addEventListener('input', refresh);
     for (const control of [align, bpmInput, barInput, unit]) control.addEventListener('change', () => void findStrong());
-    box.addEventListener('keydown', (event) => event.stopPropagation());
+    box.addEventListener('keydown', (event) => {
+      event.stopPropagation();
+      if (event.key === 'Enter' && event.target instanceof HTMLInputElement) {
+        event.preventDefault();
+        if (event.target.type !== 'checkbox' && event.target.type !== 'radio') event.target.blur();
+      }
+    });
 
     const detect = async () => {
       if (audio === null) return;

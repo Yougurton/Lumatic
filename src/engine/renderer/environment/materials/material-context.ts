@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Derived from ChroViewer (GPL-2.0-only, © Umbranoxio), modified for Lumatic
 import { DataTexture, SRGBColorSpace, type CubeTexture, type Texture } from 'three';
 
 import type { Rgb } from '../../../core/colors';

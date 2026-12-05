@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-only
+import { tr } from './i18n';
 /** The grids beats are put on: halves down to 1/64, then the triplets (and none at all). */
 export const GRIDS: [number, string][] = [
   [1, '1'],
@@ -159,23 +161,25 @@ export function gridSelect(value: number, change: (value: number) => void, longe
 /** Beats as people write them: 3/4, 1 1/2, 0.3 (a fraction when it is one of the grid's) —
  *  `denominator`: in that many parts of a beat, not reduced (eighths: 2/8, 4/8, 1 6/8). */
 export function beatsLabel(beats: number, denominator?: number) {
+  const sign = beats < -1e-9 ? '−' : '';
+  const abs = Math.abs(beats);
   if (denominator !== undefined && denominator > 1) {
-    const parts = Math.round(beats * denominator);
-    if (Math.abs(beats * denominator - parts) < 1e-6) {
+    const parts = Math.round(abs * denominator);
+    if (Math.abs(abs * denominator - parts) < 1e-5) {
       const whole = Math.floor(parts / denominator);
       const rest = parts - whole * denominator;
-      if (rest === 0) return String(whole);
-      return `${whole > 0 ? `${String(whole)} ` : ''}${String(rest)}/${String(denominator)}`;
+      if (rest === 0) return `${sign}${String(whole)}`;
+      return `${sign}${whole > 0 ? `${String(whole)} ` : ''}${String(rest)}/${String(denominator)}`;
     }
   }
-  const whole = Math.floor(beats + 1e-9);
-  const rest = beats - whole;
-  if (rest < 1e-6) return String(whole);
-  for (const denominator of [2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64]) {
-    const numerator = Math.round(rest * denominator);
-    if (Math.abs(rest * denominator - numerator) < 1e-6) return `${whole > 0 ? `${String(whole)} ` : ''}${String(numerator)}/${String(denominator)}`;
+  const whole = Math.floor(abs + 1e-9);
+  const rest = abs - whole;
+  if (rest < 1e-5) return `${sign}${String(whole)}`;
+  for (const denom of [2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64]) {
+    const numerator = Math.round(rest * denom);
+    if (Math.abs(rest * denom - numerator) < 1e-5) return `${sign}${whole > 0 ? `${String(whole)} ` : ''}${String(numerator)}/${String(denom)}`;
   }
-  return String(Math.round(beats * 1000) / 1000).replace('.', ',');
+  return `${sign}${String(Math.round(abs * 10000) / 10000).replace('.', ',')}`;
 }
 
 export function numberDrum(name: string, value: number, change: (value: number) => void, options: { step: number; min?: number; max?: number; digits?: number; beats?: boolean } = { step: 1 }): HTMLElement {
@@ -447,5 +451,77 @@ export function oggQualitySlider(value: number, change: (value: number) => void)
   input.addEventListener('input', label);
   input.addEventListener('change', () => change(Number(input.value)));
   wrap.append(input, shown);
+  return wrap;
+}
+
+/**
+ * Editable, copyable random seed control: direct number input + copy to clipboard + reroll button.
+ * Works consistently across every random feature (Scene shake/order/scatter, Lights fire/twinkle/sound, GLS, Rings, Flutter).
+ */
+export function seedControl(
+  value: number,
+  change: (next: number) => void,
+  options: { min?: number; max?: number; rerollTitle?: string; reroll?: () => number } = {},
+): HTMLElement {
+  const min = options.min ?? 0;
+  const max = options.max ?? 999999999;
+  const wrap = document.createElement('span');
+  wrap.className = 'seed-control';
+  const input = document.createElement('input');
+  input.type = 'number';
+  input.className = 'seed-input';
+  input.min = String(min);
+  input.max = String(max);
+  input.step = '1';
+  input.value = String(Math.round(value));
+  input.title = tr('Random seed number: type, paste, or copy');
+  const commit = () => {
+    const parsed = Math.round(Number(input.value));
+    if (!Number.isFinite(parsed)) {
+      input.value = String(Math.round(value));
+      return;
+    }
+    const clamped = Math.max(min, Math.min(max, parsed));
+    input.value = String(clamped);
+    change(clamped);
+  };
+  input.addEventListener('change', commit);
+  input.addEventListener('keydown', (event) => {
+    event.stopPropagation();
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      commit();
+      input.blur();
+    } else if (event.key === 'Escape') {
+      input.value = String(Math.round(value));
+      input.blur();
+    }
+  });
+  const copyBtn = Object.assign(document.createElement('button'), {
+    type: 'button',
+    className: 'seed-btn',
+    textContent: '📋',
+    title: tr('Copy seed'),
+  });
+  copyBtn.addEventListener('click', () => {
+    const text = input.value.trim() || String(Math.round(value));
+    void navigator.clipboard?.writeText(text).catch(() => {});
+    copyBtn.textContent = '✓';
+    window.setTimeout(() => {
+      if (copyBtn.isConnected) copyBtn.textContent = '📋';
+    }, 900);
+  });
+  const rollBtn = Object.assign(document.createElement('button'), {
+    type: 'button',
+    className: 'seed-btn',
+    textContent: '🎲',
+    title: tr(options.rerollTitle ?? 'Another random seed'),
+  });
+  rollBtn.addEventListener('click', () => {
+    const next = options.reroll ? options.reroll() : Math.max(min, Math.min(max, Math.floor(Math.random() * 999999) + 1));
+    input.value = String(next);
+    change(next);
+  });
+  wrap.append(input, copyBtn, rollBtn);
   return wrap;
 }

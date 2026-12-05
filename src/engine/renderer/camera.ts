@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Derived from ChroViewer (GPL-2.0-only, © Umbranoxio), modified for Lumatic
 import { Z_OFFSET } from '../core/placement/grid';
 
 export const GAMEPLAY_CAMERA_FAR = 5000;

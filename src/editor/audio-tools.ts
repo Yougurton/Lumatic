@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import { settings } from './settings';
 import type { AudioReply, AudioRequest } from './audio-worker';
 import type { BpmResult } from './bpm-detect';

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import { resolveRgb, type SchemeColors } from './bake';
 import { easingFromName } from '../engine/core/easing';
 import { newId, type ClipColor, type LightClip, type Rgb } from './model';

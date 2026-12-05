@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 /**
  * The song as a picture under the timeline: a mel spectrogram (low notes at the bottom), worked out
  * once when the song loads (in a worker) and drawn into an offscreen canvas one column per frame;

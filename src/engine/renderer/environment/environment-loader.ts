@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Derived from ChroViewer (GPL-2.0-only, © Umbranoxio), modified for Lumatic
 import { Mesh, ShaderMaterial } from 'three';
 import { BLOOMFOG_BACKGROUND_LAYER } from '../bloomfog/pipeline';
 import { setSdfPoints } from '../materials/sdf-points';
@@ -143,6 +145,7 @@ export function buildEnvironment(
       ]),
     ),
     applyChromaRemoval: scene.applyChromaRemoval,
+    nodes: scene.nodes,
     enforceChromaRemoval: scene.enforceChromaRemoval,
     applyConstraints: scene.applyConstraints,
     syncInstancedMeshes: scene.syncInstancedMeshes,

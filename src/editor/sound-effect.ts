@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 /**
  * The light following the song: how loud it is (in a stretch of frequencies) at each moment of an
  * effect, from the song's spectrogram — the effects "by sound": an equaliser (each item a stretch of

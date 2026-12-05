@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import type { Editor } from './editor';
 import { matchObjects, type NoteCriteria } from './note-filter';
 import { allObjects, objectSpan, type ObjectKind } from './notes';

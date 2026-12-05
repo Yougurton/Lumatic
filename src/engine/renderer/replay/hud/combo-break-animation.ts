@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Derived from ChroViewer (GPL-2.0-only, © Umbranoxio), modified for Lumatic
 import { evaluateAnimationCurve, type AnimationCurveData } from '../../environment/animation-curve';
 
 export const COMBO_BREAK_ANIMATION_DURATION = 1.05;

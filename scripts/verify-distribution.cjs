@@ -1,33 +1,46 @@
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
+const zlib = require('node:zlib');
 const asar = require('@electron/asar');
 
 const root = path.resolve(__dirname, '..');
 const unpacked = path.join(root, 'release', 'win-unpacked');
+const onlinePayload = path.join(root, 'release', 'online-payload');
 const failures = [];
 
 function check(condition, message) {
   if (!condition) failures.push(message);
 }
 
-function sameFile(relative, source) {
-  const target = path.join(unpacked, relative);
-  check(fs.existsSync(target), `Missing ${relative}`);
-  if (fs.existsSync(target)) check(fs.readFileSync(target).equals(fs.readFileSync(path.join(root, source))), `${relative} differs from ${source}`);
+function sameFile(baseDir, labelPrefix, relative, source) {
+  const target = path.join(baseDir, relative);
+  check(fs.existsSync(target), `Missing ${labelPrefix}${relative}`);
+  if (fs.existsSync(target)) check(fs.readFileSync(target).equals(fs.readFileSync(path.join(root, source))), `${labelPrefix}${relative} differs from ${source}`);
 }
 
-for (const file of ['LICENSE.txt', 'THIRD_PARTY_NOTICES.md', 'LICENSE.electron.txt', 'LICENSES.chromium.html', 'ffmpeg.dll', 'resources/app.asar']) {
+for (const file of ['LICENSE.txt', 'THIRD_PARTY_NOTICES.md', 'AGENTS.md', 'mcp/lumatic-mcp.mjs', 'LICENSE.electron.txt', 'LICENSES.chromium.html', 'ffmpeg.dll', 'resources/app.asar']) {
   check(fs.existsSync(path.join(unpacked, file)), `Missing ${file}`);
 }
-sameFile('LICENSE.txt', 'LICENSE');
-sameFile('THIRD_PARTY_NOTICES.md', 'THIRD_PARTY_NOTICES.md');
+sameFile(unpacked, '', 'LICENSE.txt', 'LICENSE');
+sameFile(unpacked, '', 'THIRD_PARTY_NOTICES.md', 'THIRD_PARTY_NOTICES.md');
+sameFile(unpacked, '', 'AGENTS.md', 'docs/AGENTS.md');
+sameFile(unpacked, '', 'mcp/lumatic-mcp.mjs', 'scripts/lumatic-mcp.mjs');
 // (electron 45's npm package ships its own license as LICENSE instead of LICENSE.electron.txt;
 //  the packaged app keeps the distribution zip's original name)
 const electronLicenseSource = fs.existsSync(path.join(root, 'node_modules', 'electron', 'dist', 'LICENSE.electron.txt'))
   ? 'node_modules/electron/dist/LICENSE.electron.txt'
   : 'node_modules/electron/dist/LICENSE';
-sameFile('LICENSE.electron.txt', electronLicenseSource);
-sameFile('LICENSES.chromium.html', 'node_modules/electron/dist/LICENSES.chromium.html');
+sameFile(unpacked, '', 'LICENSE.electron.txt', electronLicenseSource);
+sameFile(unpacked, '', 'LICENSES.chromium.html', 'node_modules/electron/dist/LICENSES.chromium.html');
+
+if (fs.existsSync(onlinePayload)) {
+  check(fs.existsSync(path.join(onlinePayload, 'resources/app.asar')), 'Missing online-payload/resources/app.asar');
+  sameFile(onlinePayload, 'online-payload/', 'LICENSE.txt', 'LICENSE');
+  sameFile(onlinePayload, 'online-payload/', 'THIRD_PARTY_NOTICES.md', 'THIRD_PARTY_NOTICES.md');
+  sameFile(onlinePayload, 'online-payload/', 'AGENTS.md', 'docs/AGENTS.md');
+  sameFile(onlinePayload, 'online-payload/', 'mcp/lumatic-mcp.mjs', 'scripts/lumatic-mcp.mjs');
+}
 
 const archive = path.join(unpacked, 'resources', 'app.asar');
 if (fs.existsSync(archive)) {
@@ -64,9 +77,132 @@ for (const required of [
   check(notices.includes(required), `THIRD_PARTY_NOTICES.md is missing ${required}`);
 }
 
+function paethPredictor(a, b, c) {
+  const p = a + b - c;
+  const pa = Math.abs(p - a);
+  const pb = Math.abs(p - b);
+  const pc = Math.abs(p - c);
+  return pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+}
+
+function decodePngPixels(filePath) {
+  const buf = fs.readFileSync(filePath);
+  if (buf.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a') {
+    throw new Error(`Not a PNG file: ${filePath}`);
+  }
+  let width = 0;
+  let height = 0;
+  let bitDepth = 0;
+  let colorType = 0;
+  let interlace = 0;
+  let palette = null;
+  let trns = null;
+  const idatChunks = [];
+  for (let offset = 8; offset + 12 <= buf.length;) {
+    const length = buf.readUInt32BE(offset);
+    const type = buf.toString('ascii', offset + 4, offset + 8);
+    const data = buf.subarray(offset + 8, offset + 8 + length);
+    offset += 12 + length;
+    if (type === 'IHDR') {
+      width = data.readUInt32BE(0);
+      height = data.readUInt32BE(4);
+      bitDepth = data[8];
+      colorType = data[9];
+      interlace = data[12];
+    } else if (type === 'PLTE') {
+      palette = data;
+    } else if (type === 'tRNS') {
+      trns = data;
+    } else if (type === 'IDAT') {
+      idatChunks.push(data);
+    } else if (type === 'IEND') {
+      break;
+    }
+  }
+  if (bitDepth !== 8 || interlace !== 0) {
+    throw new Error(`Unsupported PNG format (bitDepth=${bitDepth}, interlace=${interlace}) in ${filePath}`);
+  }
+  const channels = colorType === 0 ? 1 : colorType === 2 ? 3 : colorType === 3 ? 1 : colorType === 4 ? 2 : colorType === 6 ? 4 : 0;
+  if (!channels) throw new Error(`Unsupported PNG colorType=${colorType} in ${filePath}`);
+
+  const raw = zlib.inflateSync(Buffer.concat(idatChunks));
+  const stride = width * channels;
+  const pixels = Buffer.alloc(height * stride);
+  for (let y = 0; y < height; y++) {
+    const filter = raw[y * (stride + 1)];
+    const rowStart = y * (stride + 1) + 1;
+    const outStart = y * stride;
+    for (let i = 0; i < stride; i++) {
+      const x = raw[rowStart + i];
+      const a = i >= channels ? pixels[outStart + i - channels] : 0;
+      const b = y > 0 ? pixels[outStart - stride + i] : 0;
+      const c = y > 0 && i >= channels ? pixels[outStart - stride + i - channels] : 0;
+      let val = x;
+      if (filter === 1) val = (x + a) & 0xff;
+      else if (filter === 2) val = (x + b) & 0xff;
+      else if (filter === 3) val = (x + ((a + b) >> 1)) & 0xff;
+      else if (filter === 4) val = (x + paethPredictor(a, b, c)) & 0xff;
+      pixels[outStart + i] = val;
+    }
+  }
+
+  const count = width * height;
+  const rgba = Buffer.alloc(count * 4);
+  const rgb = Buffer.alloc(count * 3);
+  const l = Buffer.alloc(count);
+  for (let i = 0; i < count; i++) {
+    let r = 0;
+    let g = 0;
+    let b = 0;
+    let a = 255;
+    if (colorType === 6) {
+      r = pixels[i * 4];
+      g = pixels[i * 4 + 1];
+      b = pixels[i * 4 + 2];
+      a = pixels[i * 4 + 3];
+    } else if (colorType === 2) {
+      r = pixels[i * 3];
+      g = pixels[i * 3 + 1];
+      b = pixels[i * 3 + 2];
+    } else if (colorType === 0) {
+      r = g = b = pixels[i];
+    } else if (colorType === 4) {
+      r = g = b = pixels[i * 2];
+      a = pixels[i * 2 + 1];
+    } else if (colorType === 3 && palette) {
+      const idx = pixels[i];
+      r = palette[idx * 3] ?? 0;
+      g = palette[idx * 3 + 1] ?? 0;
+      b = palette[idx * 3 + 2] ?? 0;
+      a = trns && idx < trns.length ? trns[idx] : 255;
+    }
+    rgba[i * 4] = r;
+    rgba[i * 4 + 1] = g;
+    rgba[i * 4 + 2] = b;
+    rgba[i * 4 + 3] = a;
+    rgb[i * 3] = r;
+    rgb[i * 3 + 1] = g;
+    rgb[i * 3 + 2] = b;
+    l[i] = Math.floor((r * 299 + g * 587 + b * 114 + 500) / 1000);
+  }
+  return { RGBA: rgba, RGB: rgb, L: l };
+}
+
+const texturesDir = path.join(root, 'public', 'environments', 'textures');
+for (const entry of fs.readdirSync(texturesDir)) {
+  const match = /^game-([0-9a-f]{8,40})\.png$/iu.exec(entry);
+  if (!match) continue;
+  const expectedDigest = match[1].toLowerCase();
+  const modes = decodePngPixels(path.join(texturesDir, entry));
+  for (const [mode, bytes] of Object.entries(modes)) {
+    const actualDigest = crypto.createHash('sha1').update(bytes).digest('hex').slice(0, expectedDigest.length);
+    check(actualDigest !== expectedDigest, `Texture ${entry} matches original game pixel SHA1 (${mode}: ${actualDigest})`);
+  }
+}
+
 if (failures.length) {
   console.error(`Distribution verification failed (${failures.length}):\n- ${failures.join('\n- ')}`);
   process.exitCode = 1;
 } else {
-  console.log('Distribution verification passed: notices present; app.asar has no node_modules, Apache SWC helpers or MP3/LAME; only Ogg WASM is bundled.');
+  console.log('Distribution verification passed: notices present; app.asar has no node_modules, Apache SWC helpers or MP3/LAME; only Ogg WASM is bundled; no game texture digests matched.');
 }

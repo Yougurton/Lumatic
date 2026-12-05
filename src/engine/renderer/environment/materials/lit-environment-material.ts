@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Derived from ChroViewer (GPL-2.0-only, © Umbranoxio), modified for Lumatic
 import { CubeTexture, SRGBColorSpace, type ShaderMaterial } from 'three';
 import { liveReflectionTarget } from '../live-reflections';
 import type { Rgb } from '../../../core/colors';

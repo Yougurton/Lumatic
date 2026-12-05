@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import { allObjects, objectSpan, placeOf, wallFootprint, type MapObjects, type MapWall, type ObjectKind } from './notes';
 
 /**

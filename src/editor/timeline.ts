@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import { adjustDialog, selectByDialog } from './adjust-dialog';
 import { noteSelectDialog } from './note-select-dialog';
 import { soundDialog } from './sound-dialog';
@@ -12,11 +13,13 @@ import { cloneClip, findGroup, groupLights, lightKey, newId, type ClipColor, typ
 import { classicGroupName, groupHue, lightGroupName, otherEventName } from './names';
 import { tr } from './i18n';
 import { chromaMoveBeats, fitRingBlock, isBarRing, isLasers, isSingleRing, isTurn, isZoom, laserBlockMove, newLaserBlock, newPose, newRingBlock, newZoomBlock, placeRingTemplate, poseBase, ringDelay, type RingBlock, type RingPose } from './rings';
-import { canMoveByLightId, clampLightIdShift } from './light-id-move';
+import { buildLightRowDrag, clampLightRowShift, type LightRowDragPlan } from './light-id-move';
 import { ringSpeedFor } from '../engine/core/lighting/ring-motion';
 import { settings } from './settings';
 import { GRIDS, nextGrid } from './grids';
-import { AnimLanes } from './anim-lanes';
+import { layerDrum } from './layer-drum';
+import { AnimLanes, MOTION_NAMES, type AnimHost, type SceneTimelineLine } from './anim-lanes';
+import { MOTION_KINDS } from './env-anim';
 import { BoxGroupLanes } from './box-group-lanes';
 import { colorBlockClips } from './box-group-clips';
 import { splitGroupName, stackBlocks, type BoxGroupBlock, type BoxGroupRow, type GroupNameParts } from './box-groups';
@@ -98,7 +101,7 @@ interface EffectOrigin {
 type Drag =
   /** Drawing a new event: it is made only when the mouse has moved (a click alone makes nothing). */
   | { kind: 'create'; row: Row; from: number; to: number; x0: number; moved: boolean }
-  | { kind: 'move'; origin: Map<string, LightClip>; rawOrigin: Map<string, number>; effectOrigin: Map<string, EffectOrigin>; blockOrigin: Map<string, { start: number; end: number }>; grabBeat: number; anchor: number; moved: boolean; rowKey: string; axis: 'pending' | 'time' | 'lights'; grabX: number; grabY: number; availableIds: readonly number[] | null; idShift: number }
+  | { kind: 'move'; origin: Map<string, LightClip>; rawOrigin: Map<string, { beat: number; type: number }>; effectOrigin: Map<string, EffectOrigin>; blockOrigin: Map<string, { start: number; end: number; sides?: 'left' | 'right' | 'both' }>; grabBeat: number; anchor: number; moved: boolean; rowKey: string; lightDrag: LightRowDragPlan | null; rowShift: number }
   | { kind: 'resize'; edge: 'start' | 'end'; origin: Map<string, { start: number; end: number }>; effectOrigin: Map<string, EffectOrigin>; blockOrigin: Map<string, { start: number; end: number; poses: Map<string, number> }>; anchor: number }
   | { kind: 'box'; x0: number; y0: number; x1: number; y1: number; additive: boolean }
   | { kind: 'seek' }
@@ -195,6 +198,11 @@ export class Timeline {
 
   private get boxMode() {
     return this.boxView && this.animMode;
+  }
+
+  /** Scene animation mode using Lights-style #track-headers and shared vertical scrollbar. */
+  private get animTree() {
+    return this.animMode && !this.boxMode;
   }
 
   /** The groups' lanes for the tab that is open (made when first asked for: the 3D view is there by then). */
@@ -341,12 +349,19 @@ export class Timeline {
     return this.boxMerged!.rows;
   }
 
+  /** Offscreen sketches of detailed GLS colour blocks (w >= 16), cleared on boxGroupsVersion change. */
+  private readonly boxPictures = new Map<string, { key: string; canvas: HTMLCanvasElement }>();
+  /** Sorted block index with prefixMaxEnd for O(log N) horizontal range culling on GLS rows. */
+  private boxRowIndexCache = new WeakMap<readonly BoxGroupBlock[], { sorted: readonly BoxGroupBlock[]; ends: Float64Array; prefixMaxEnd: Float64Array }>();
+
   /** A GLS colour block's clips — or those of one of its elements. */
   private boxClips(block: BoxGroupBlock, count: number, element: number | null): LightClip[] {
     const version = this.editor.preview.boxGroupsVersion;
     if (version !== this.boxClipVersion) {
       this.boxClipCache.clear();
       this.boxEnds.clear();
+      this.boxPictures.clear();
+      this.boxRowIndexCache = new WeakMap();
       this.boxClipVersion = version;
     }
     let all = this.boxClipCache.get(block.id);
@@ -366,7 +381,6 @@ export class Timeline {
 
   /** Where a block ends on the song: its last event on any element, and what lasts after it. */
   private boxEnd(block: BoxGroupBlock, count: number): number {
-    this.boxClips(block, count, null);
     let end = this.boxEnds.get(block.id);
     if (end === undefined) {
       end = block.beat + block.length;
@@ -376,50 +390,140 @@ export class Timeline {
     return end;
   }
 
-  /** A GLS group's row: its blocks as effects are drawn — inside each, what every element of the group gets. */
+  private boxRowIndex(row: Extract<Row, { kind: 'box' }>) {
+    const version = this.editor.preview.boxGroupsVersion;
+    if (version !== this.boxClipVersion) {
+      this.boxClipCache.clear();
+      this.boxEnds.clear();
+      this.boxPictures.clear();
+      this.boxRowIndexCache = new WeakMap();
+      this.boxClipVersion = version;
+    }
+    let idx = this.boxRowIndexCache.get(row.blocks);
+    if (idx === undefined) {
+      let alreadySorted = true;
+      for (let i = 1; i < row.blocks.length; i++) {
+        if (row.blocks[i]!.beat < row.blocks[i - 1]!.beat) {
+          alreadySorted = false;
+          break;
+        }
+      }
+      const sorted = alreadySorted ? row.blocks : [...row.blocks].sort((a, b) => a.beat - b.beat);
+      const n = sorted.length;
+      const ends = new Float64Array(n);
+      const prefixMaxEnd = new Float64Array(n);
+      let maxEnd = -Infinity;
+      for (let i = 0; i < n; i++) {
+        const end = this.boxEnd(sorted[i]!, row.count);
+        ends[i] = end;
+        if (end > maxEnd) maxEnd = end;
+        prefixMaxEnd[i] = maxEnd;
+      }
+      idx = { sorted, ends, prefixMaxEnd };
+      this.boxRowIndexCache.set(row.blocks, idx);
+    }
+    return idx;
+  }
+
+  /** A GLS group's row: O(log N) binary-searched range culling, pixel-column dedup when zoomed out, and offscreen sketch caching when zoomed in. */
   private drawBoxRow(row: Extract<Row, { kind: 'box' }>, top: number, height: number) {
+    const { sorted, ends, prefixMaxEnd } = this.boxRowIndex(row);
+    const n = sorted.length;
+    if (n === 0) return;
     const stacks = this.boxStacks.get(`box:${String(row.group)}`);
     const from = this.xToBeat(GUTTER);
     const to = this.xToBeat(this.width);
-    for (const block of row.blocks) {
-      if (block.beat > to) continue;
-      const end = this.boxEnd(block, row.count);
+    // Binary search for first index i where prefixMaxEnd[i] >= from
+    let lo = 0;
+    let hi = n;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (prefixMaxEnd[mid]! < from) lo = mid + 1;
+      else hi = mid;
+    }
+    const pickedId = this.boxData.picked();
+    const pxPerBeat = this.pxPerBeat;
+    const tinyCols = new Map<number, number>();
+    for (let i = lo; i < n; i++) {
+      const block = sorted[i]!;
+      if (block.beat > to) break;
+      const end = ends[i]!;
       if (end < from) continue;
       const lane = row.element === null ? (stacks?.get(block.id) ?? { index: 0, of: 1 }) : { index: 0, of: 1 };
-      this.drawBoxBlock(row, block, this.beatToX(block.beat), top + (height * lane.index) / lane.of + 2, Math.max(2, (end - block.beat) * this.pxPerBeat), height / lane.of - 4);
+      const x = this.beatToX(block.beat);
+      const w = Math.max(2, (end - block.beat) * pxPerBeat);
+      const y = top + (height * lane.index) / lane.of + 2;
+      const h = height / lane.of - 4;
+      const picked = pickedId === block.id;
+      if (w < 4 && !picked) {
+        const col = Math.floor(x);
+        if (tinyCols.get(lane.index) === col) continue;
+        tinyCols.set(lane.index, col);
+      }
+      this.drawBoxBlock(row, block, x, y, w, h, picked);
     }
   }
 
-  private drawBoxBlock(row: Extract<Row, { kind: 'box' }>, block: BoxGroupBlock, x: number, y: number, w: number, h: number) {
+  private drawBoxBlock(row: Extract<Row, { kind: 'box' }>, block: BoxGroupBlock, x: number, y: number, w: number, h: number, picked = this.boxData.picked() === block.id) {
     const ctx = this.context;
     const clips = this.boxClips(block, row.count, row.element);
     const first = clips[0];
-    const picked = this.boxData.picked() === block.id;
     if (w < 16) {
       // (too narrow to make out its events: a plain block in its colour)
       this.boosted = this.editor.boostAt(block.beat);
       ctx.fillStyle = first === undefined ? '#6a7080' : this.colorCss(first.color, 0.85);
       this.boosted = false;
       ctx.fillRect(x, y, Math.max(1.5, w), h);
+      if (picked) {
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(x + 0.5, y + 0.5, Math.max(1.5, w) - 1, h - 1);
+      }
       return;
     }
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(x, y, w, h);
-    ctx.clip();
-    ctx.fillStyle = '#14151b';
-    ctx.fillRect(x, y, w, h);
-    if (first !== undefined) {
-      ctx.fillStyle = this.colorCss(first.color, 0.1);
-      ctx.fillRect(x, y, w, h);
-      this.effectLeft = x;
-      this.drawEffectChildren(ctx, clips, x, y, w, h, true);
+    const rw = Math.max(1, Math.round(w));
+    const rh = Math.max(1, Math.round(h));
+    const ratio = window.devicePixelRatio || 1;
+    if (rw * ratio <= 4096 && rh * ratio <= 512 && first !== undefined) {
+      const slotKey = `${block.id}|${String(row.element ?? -1)}|${String(rh)}`;
+      const picKey = `${String(this.boxClipVersion)}|${String(rw)}|${String(rh)}|${this.cssScheme}|${String(ratio)}`;
+      let picture = this.boxPictures.get(slotKey);
+      if (picture === undefined || picture.key !== picKey) {
+        if (this.boxPictures.size > 500) this.boxPictures.clear();
+        const canvas = picture?.canvas ?? document.createElement('canvas');
+        canvas.width = Math.max(1, Math.ceil(rw * ratio));
+        canvas.height = Math.max(1, Math.ceil(rh * ratio));
+        const own = canvas.getContext('2d')!;
+        own.setTransform(ratio, 0, 0, ratio, 0, 0);
+        own.fillStyle = '#14151b';
+        own.fillRect(0, 0, rw, rh);
+        own.fillStyle = this.colorCss(first.color, 0.1);
+        own.fillRect(0, 0, rw, rh);
+        this.effectLeft = x;
+        this.drawEffectChildren(own, clips, 0, 0, rw, rh, false);
+        picture = { key: picKey, canvas };
+        this.boxPictures.set(slotKey, picture);
+      }
+      ctx.drawImage(picture.canvas, x, y, w, h);
     } else {
-      // (the group's number of elements is not known, or the block lights nothing: no sketch of it)
-      ctx.fillStyle = 'rgba(160,170,190,0.25)';
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(x, y, w, h);
+      ctx.clip();
+      ctx.fillStyle = '#14151b';
       ctx.fillRect(x, y, w, h);
+      if (first !== undefined) {
+        ctx.fillStyle = this.colorCss(first.color, 0.1);
+        ctx.fillRect(x, y, w, h);
+        this.effectLeft = x;
+        this.drawEffectChildren(ctx, clips, x, y, w, h, true);
+      } else {
+        // (the group's number of elements is not known, or the block lights nothing: no sketch of it)
+        ctx.fillStyle = 'rgba(160,170,190,0.25)';
+        ctx.fillRect(x, y, w, h);
+      }
+      ctx.restore();
     }
-    ctx.restore();
     ctx.strokeStyle = picked ? '#ffffff' : first === undefined ? '#6a7080' : this.colorCss(first.color, 0.9);
     ctx.lineWidth = picked ? 2 : 1.2;
     ctx.strokeRect(x + 0.5, y + 0.5, Math.max(1, w - 1), h - 1);
@@ -446,7 +550,21 @@ export class Timeline {
   private pickBox(row: Extract<Row, { kind: 'box' }>, x: number) {
     const beat = this.xToBeat(x);
     const slack = 3 / this.pxPerBeat;
-    const hit = [...row.blocks].reverse().find((block) => beat >= block.beat - slack && beat <= this.boxEnd(block, row.count) + slack) ?? null;
+    const { sorted, ends, prefixMaxEnd } = this.boxRowIndex(row);
+    const n = sorted.length;
+    let lo = 0;
+    let hi = n;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (prefixMaxEnd[mid]! < beat - slack) lo = mid + 1;
+      else hi = mid;
+    }
+    let hit: BoxGroupBlock | null = null;
+    for (let i = lo; i < n; i++) {
+      const block = sorted[i]!;
+      if (block.beat > beat + slack) break;
+      if (ends[i]! >= beat - slack) hit = block;
+    }
     this.boxData.pick(hit?.id ?? null, hit?.beat ?? null);
   }
 
@@ -472,8 +590,40 @@ export class Timeline {
       redraw: () => this.redraw(),
     };
     this.laneHost = laneHost;
+    const animHost: AnimHost = {
+      editor,
+      beatToX: (beat: number) => this.beatToX(beat),
+      xToBeat: (x: number) => this.xToBeat(x),
+      get lanesTop() {
+        return timeline.rowsTop;
+      },
+      get lanesBottom() {
+        return timeline.rowsBottom;
+      },
+      get left() {
+        return GUTTER;
+      },
+      get width() {
+        return timeline.width;
+      },
+      get pxPerBeat() {
+        return timeline.pxPerBeat;
+      },
+      get scrollY() {
+        return timeline.scrollY;
+      },
+      get rowScale() {
+        return timeline.rowScale;
+      },
+      redraw: () => {
+        timeline.needsDraw = true;
+      },
+      renderHeaders: (force?: boolean) => timeline.renderHeaders(force),
+      snapView: (beat: number) => timeline.snapView(beat),
+      gridStep: () => Math.max(1 / 64, timeline.editor.viewSnap ?? (timeline.editor.snap || 0.25)),
+    };
     this.lanes = new NotesLanes(laneHost);
-    this.anim = new AnimLanes(laneHost);
+    this.anim = new AnimLanes(animHost);
     this.headers = root.querySelector<HTMLElement>('#track-headers')!;
     this.canvas = root.querySelector<HTMLCanvasElement>('#tracks')!;
     this.context = this.canvas.getContext('2d')!;
@@ -486,6 +636,31 @@ export class Timeline {
       this.needsDraw = true;
     });
     this.bindMouse();
+    // Accept dragged Scene effect / custom preset cards dropped directly onto a Scene timeline row
+    this.canvas.addEventListener('dragover', (event) => {
+      if (!this.animTree || !event.dataTransfer?.types.includes('text/scene-tool')) return;
+      event.preventDefault();
+      if (event.dataTransfer !== null) event.dataTransfer.dropEffect = 'copy';
+    });
+    this.canvas.addEventListener('drop', (event) => {
+      if (!this.animTree) return;
+      const raw = event.dataTransfer?.getData('text/scene-tool');
+      if (!raw) return;
+      event.preventDefault();
+      try {
+        const tool = JSON.parse(raw) as NonNullable<Editor['sceneTool']>;
+        const rect = this.canvas.getBoundingClientRect();
+        const x = event.clientX - rect.left;
+        const y = event.clientY - rect.top;
+        const rowKey = this.anim.dropTargetAt(y) ?? (editor.selectedSceneGroupId !== null ? `grp:${editor.selectedSceneGroupId}` : editor.envSelection[0]);
+        if (rowKey !== undefined) {
+          const beat = Math.max(0, this.snapView(this.xToBeat(x)));
+          editor.applySceneTool(rowKey, beat, undefined, tool);
+        }
+      } catch {
+        /* ignore invalid drag payload */
+      }
+    });
     let lastPlayhead = 0;
     const loop = () => {
       // (the song cursor moved by something else — the notes grid's wheel, a jump to a beat: brought
@@ -576,8 +751,9 @@ export class Timeline {
    *  the nearer, and the drag goes on as if the mouse moved. */
   private autoScroll() {
     const drag = this.drag;
+    const animDrag = this.animTree && this.anim.isDragging();
     const event = this.lastMove;
-    if (drag === null || event === null || !['box', 'move', 'create', 'resize', 'range'].includes(drag.kind)) return;
+    if (event === null || (!animDrag && (drag === null || !['box', 'move', 'create', 'resize', 'range'].includes(drag.kind)))) return;
     const rect = this.canvas.getBoundingClientRect();
     const x = event.clientX - rect.left;
     const y = event.clientY - rect.top;
@@ -586,7 +762,7 @@ export class Timeline {
     const right = x - (this.width - EDGE);
     const push = left > 0 ? -Math.min(1.5, left / EDGE) : right > 0 ? Math.min(1.5, right / EDGE) : 0;
     let dy = 0;
-    if (drag.kind === 'box' || drag.kind === 'move') {
+    if (animDrag || drag?.kind === 'box' || drag?.kind === 'move') {
       const up = this.rowsTop + EDGE * 0.6 - y;
       const down = y - (this.rowsBottom - EDGE * 0.6);
       dy = up > 0 ? -Math.min(1.5, up / (EDGE * 0.6)) * 10 : down > 0 ? Math.min(1.5, down / (EDGE * 0.6)) * 10 : 0;
@@ -598,13 +774,13 @@ export class Timeline {
       this.viewStart = Math.max(-1, this.viewStart + pixels / this.pxPerBeat);
       const moved = (this.viewStart - before) * this.pxPerBeat;
       // (the box keeps its first corner where it was on the song)
-      if (drag.kind === 'box') drag.x0 -= moved;
+      if (drag?.kind === 'box') drag.x0 -= moved;
       this.followPlayhead = false;
     }
     if (dy !== 0) {
       const before = this.scrollY;
       this.scrollRows(dy);
-      if (drag.kind === 'box') drag.y0 -= this.scrollY - before;
+      if (drag?.kind === 'box') drag.y0 -= this.scrollY - before;
     }
     this.needsDraw = true;
     // (the drag updated for where the mouse now is on the song)
@@ -731,6 +907,7 @@ export class Timeline {
   }
 
   private rowsHeight() {
+    if (this.animTree) return this.anim.totalHeight();
     return this.allRows().reduce((sum, row) => sum + this.rowHeight(row), 0);
   }
 
@@ -767,7 +944,7 @@ export class Timeline {
 
   /** The scroll that puts the next row's edge at the top of the rows (a wheel step's target). */
   private rowStepScroll(down: boolean) {
-    const rows = this.layout();
+    const rows = this.animTree ? this.anim.lines() : this.layout();
     // (a row's top on the canvas already has the scroll taken out: its place in the rows is
     //  top + scrollY − rowsTop, which is what the scroll must be set to)
     if (down) {
@@ -825,7 +1002,8 @@ export class Timeline {
 
   private clipRect(shown: ShownClip, top: number, height: number) {
     const clip = shown.clip;
-    const factor = LAYER_FACTOR[Math.min(shown.level, LAYER_FACTOR.length - 1)]!;
+    const focusedFull = this.editor.activeLightLayer !== null && shown.dimmed !== true;
+    const factor = focusedFull ? 1 : LAYER_FACTOR[Math.min(shown.level, LAYER_FACTOR.length - 1)]!;
     const inner = height - 4;
     const h = Math.max(6, inner * factor);
     return { x: this.beatToX(clip.start), y: top + 2 + (inner - h), w: (clip.end - clip.start) * this.pxPerBeat, h };
@@ -866,11 +1044,13 @@ export class Timeline {
         return { block, edge, row };
       }
       for (const bar of bars) {
-        if (bar.block === null || isSingleRing(bar.block)) continue;
+        if (bar.block === null) continue;
         const x0 = this.beatToX(bar.from);
         const x1 = this.beatToX(bar.to);
-        if (x < x0 - 3 || x > x1 + 3) continue;
-        if (Math.abs(this.barY(top, height, bar.lane, bar.of) - y) > 6 && Math.abs(x - x0) > 4) continue;
+        const single = isSingleRing(bar.block);
+        const onIcon = single && Math.abs(x - x0) <= 7;
+        if (!onIcon && (x < x0 - 3 || x > x1 + 3)) continue;
+        if (!onIcon && Math.abs(this.barY(top, height, bar.lane, bar.of) - y) > 7 && Math.abs(x - x0) > 6) continue;
         return { block: bar.block, edge: null, row };
       }
       return null;
@@ -879,7 +1059,7 @@ export class Timeline {
     // (the top layer wins; within its height)
     for (let i = clips.length - 1; i >= 0; i--) {
       const shown = clips[i]!;
-      if (shown.role === 'background') continue;
+      if (shown.role === 'background' || shown.dimmed === true) continue;
       const clip = shown.clip;
       const rect = this.clipRect(shown, top, height);
       if (x < rect.x - 2 || x > rect.x + rect.w + 2 || y < rect.y || y > rect.y + rect.h) continue;
@@ -984,18 +1164,20 @@ export class Timeline {
     if (alt === null) {
       // rows
       this.scrollY = Math.min(this.scrollY, this.maxScroll());
+      let rowsLayout = this.layout();
       if (editor.reveal !== null) {
-        const wanted = this.layout().find((item) => item.row.key === editor.reveal);
+        const wanted = rowsLayout.find((item) => item.row.key === editor.reveal);
         editor.reveal = null;
         if (wanted !== undefined && (wanted.top < this.rowsTop || wanted.top + wanted.height > this.rowsBottom)) {
           this.scrollY = Math.min(this.maxScroll(), Math.max(0, this.scrollY + wanted.top - (this.rowsTop + this.rowsBottom) / 2));
+          rowsLayout = this.layout();
         }
       }
       ctx.save();
       ctx.beginPath();
       ctx.rect(0, this.rowsTop, width, this.rowsBottom - this.rowsTop);
       ctx.clip();
-      for (const { row, top, height: h } of this.layout()) {
+      for (const { row, top, height: h } of rowsLayout) {
         if (top + h < this.rowsTop || top > this.rowsBottom) continue;
         ctx.fillStyle = row.kind === 'group' || (row.kind === 'box' && row.element === null) ? '#1b1d24' : row.kind === 'custom' ? '#1a1c26' : row.kind === 'light' || row.kind === 'box' ? '#17181e' : '#191a1f';
         ctx.fillRect(0, top, width, h);
@@ -1014,7 +1196,9 @@ export class Timeline {
       this.drawGrid(first, last, this.rowsTop, this.rowsBottom);
       this.drawBoostLines(first, last, this.rowsTop, this.rowsBottom);
       // clips and events
-      for (const { row, top, height: h } of this.layout()) {
+      const visibleFrom = this.xToBeat(GUTTER);
+      const visibleTo = this.xToBeat(width);
+      for (const { row, top, height: h } of rowsLayout) {
         if (top + h < this.rowsTop || top > this.rowsBottom) continue;
         if (row.kind === 'box') {
           this.drawBoxRow(row, top, h);
@@ -1024,16 +1208,17 @@ export class Timeline {
         else if (row.kind === 'poses') {
           const lanes = this.blockLanes(row);
           for (const block of this.blocksOf(row)) {
+            if (block.end < visibleFrom || block.start > visibleTo) continue;
             const lane = lanes.get(block.id) ?? { index: 0, of: 1 };
             this.drawRingBlock(block, top + (h * lane.index) / lane.of, h / lane.of, lane.of > 1);
           }
         }
-        for (const shown of this.clipsOf(row)) this.drawClip(shown, top, h);
+        this.drawVisibleClips(this.clipsOf(row), visibleFrom, visibleTo, top, h);
       }
       // the clip being drawn
       const creating = this.drag?.kind === 'create' && this.drag.moved ? this.drag : null;
       if (creating !== null) {
-        const item = this.layout().find((entry) => entry.row.key === creating.row.key);
+        const item = rowsLayout.find((entry) => entry.row.key === creating.row.key);
         if (item !== undefined && item.row.kind === 'raw') {
           // (a Lumatic event being drawn along a ring row: its bar)
           const [a, b] = [Math.min(creating.from, creating.to), Math.max(creating.from, creating.to)];
@@ -1139,7 +1324,7 @@ export class Timeline {
     const list = this.headers.querySelector<HTMLElement>('.th-rows');
     if (list !== null) {
       list.style.height = `${String(Math.max(0, this.rowsBottom - this.rowsTop))}px`;
-      list.scrollTop = this.alt !== null ? 0 : this.scrollY;
+      list.scrollTop = this.alt === null || this.animTree ? this.scrollY : 0;
       const spectro = this.headers.querySelector<HTMLElement>('.th-spectro');
       if (spectro !== null) spectro.style.height = `${String(this.spectroHeight)}px`;
       // (the grid and speed: moved when the spectrogram grows or shrinks past their room)
@@ -1194,7 +1379,7 @@ export class Timeline {
     const ctx = this.context;
     ctx.fillStyle = '#121318';
     ctx.fillRect(0, 0, GUTTER, this.navTop);
-    if (this.alt !== null) return;
+    if (this.alt !== null && !this.animTree) return;
     ctx.fillStyle = '#2a2c34';
     ctx.fillRect(GUTTER - 1, this.rowsTop, 1, this.rowsBottom - this.rowsTop);
     const bar = this.vbar();
@@ -1260,15 +1445,76 @@ export class Timeline {
   /** A clip too narrow to show its look (the whole song in view): one plain column a pixel wide, and
    *  only one per pixel per row — so thousands of them draw quickly. */
   private readonly tinyColumns = new Map<number, number>();
+  private readonly clipRangeCache = new WeakMap<readonly ShownClip[], { sorted: readonly ShownClip[]; prefixMaxEnd: Float64Array }>();
+
+  /** Binary-searched horizontal culling for row clips (skips offscreen clips in O(log N)). */
+  private drawVisibleClips(clips: readonly ShownClip[], from: number, to: number, top: number, height: number) {
+    const n = clips.length;
+    if (n === 0) return;
+    if (n <= 24) {
+      for (const shown of clips) this.drawClip(shown, top, height);
+      return;
+    }
+    let idx = this.clipRangeCache.get(clips);
+    if (idx === undefined) {
+      let sortedFlag = true;
+      for (let i = 1; i < n; i++) {
+        if (clips[i]!.clip.start < clips[i - 1]!.clip.start) {
+          sortedFlag = false;
+          break;
+        }
+      }
+      const sorted = sortedFlag ? clips : [...clips].sort((a, b) => a.clip.start - b.clip.start);
+      const prefixMaxEnd = new Float64Array(n);
+      let maxEnd = -Infinity;
+      for (let i = 0; i < n; i++) {
+        const end = sorted[i]!.clip.end;
+        if (end > maxEnd) maxEnd = end;
+        prefixMaxEnd[i] = maxEnd;
+      }
+      idx = { sorted, prefixMaxEnd };
+      this.clipRangeCache.set(clips, idx);
+    }
+    const { sorted, prefixMaxEnd } = idx;
+    let lo = 0;
+    let hi = n;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (prefixMaxEnd[mid]! < from) lo = mid + 1;
+      else hi = mid;
+    }
+    if (this.editor.activeLightLayer !== null) {
+      // Draw dimmed (non-active layer) clips behind active-layer clips while keeping binary-search culling
+      for (let i = lo; i < n; i++) {
+        const shown = sorted[i]!;
+        if (shown.clip.start > to) break;
+        if (shown.clip.end < from || shown.dimmed !== true) continue;
+        this.drawClip(shown, top, height);
+      }
+      for (let i = lo; i < n; i++) {
+        const shown = sorted[i]!;
+        if (shown.clip.start > to) break;
+        if (shown.clip.end < from || shown.dimmed === true) continue;
+        this.drawClip(shown, top, height);
+      }
+      return;
+    }
+    for (let i = lo; i < n; i++) {
+      const shown = sorted[i]!;
+      if (shown.clip.start > to) break;
+      if (shown.clip.end < from) continue;
+      this.drawClip(shown, top, height);
+    }
+  }
 
   private drawTinyClip(shown: ShownClip, x: number, y: number, h: number) {
     const column = Math.floor(x);
     if (this.tinyColumns.get(y) === column) return;
     this.tinyColumns.set(y, column);
     const ctx = this.context;
-    ctx.globalAlpha = shown.role === 'background' ? 0.28 : 1;
+    ctx.globalAlpha = (shown.role === 'background' ? 0.28 : 1) * (shown.dimmed === true ? 0.22 : 1);
     this.boosted = this.editor.boostAt(shown.clip.start);
-    ctx.fillStyle = this.colorCss(shown.clip.color, 1);
+    ctx.fillStyle = this.colorCss(shown.effect !== undefined ? shown.effect.params.color : shown.clip.color, 1);
     this.boosted = false;
     ctx.fillRect(column, y, 1.5, h);
     ctx.globalAlpha = 1;
@@ -1279,7 +1525,7 @@ export class Timeline {
     const clip = shown.clip;
     const { x, y, w, h } = this.clipRect(shown, top, height);
     if (x > this.width || x + w < GUTTER) return;
-    if (w < 2.5 && !ghost && shown.effect === undefined && !this.editor.selection.has(clip.id)) {
+    if (w < 2.5 && !ghost && !this.editor.selection.has(clip.id)) {
       this.drawTinyClip(shown, x, y, h);
       return;
     }
@@ -1305,7 +1551,7 @@ export class Timeline {
     // drawn fully would take tens of milliseconds a frame)
     if (w < 8 && !ghost && !this.editor.selection.has(clip.id)) {
       // (some lights of the group: paler, not striped)
-      ctx.globalAlpha = (shown.role === 'background' ? 0.28 : 1) * (partial ? 0.6 : 1);
+      ctx.globalAlpha = (shown.role === 'background' ? 0.28 : 1) * (partial ? 0.6 : 1) * (shown.dimmed === true ? 0.22 : 1);
       ctx.fillStyle = this.colorCss(clip.color, clip.startMode === 'fadeIn' ? 0.5 : 1);
       ctx.fillRect(x, y, w, h);
       if ((clip.startMode === 'flash' || clip.startMode === 'fade') && w >= 3) {
@@ -1335,7 +1581,8 @@ export class Timeline {
       gradient.addColorStop(1, clip.endMode === 'fade' ? this.colorCss(clip.endColor ?? clip.color, 0.08) : endColor);
     }
     const background = shown.role === 'background';
-    ctx.globalAlpha = ghost ? 0.6 : background ? 0.28 : 1;
+    const dimFactor = shown.dimmed === true ? 0.22 : 1;
+    ctx.globalAlpha = (ghost ? 0.6 : background ? 0.28 : 1) * dimFactor;
     ctx.fillStyle = gradient;
     ctx.fillRect(x, y, w, h);
     if (partial) {
@@ -1439,9 +1686,10 @@ export class Timeline {
     const background = shown.role === 'background';
     // (an effect of a group inside this one: dimmer, and striped when it lights only some of it)
     const inner = shown.role === 'inner';
+    const dimFactor = shown.dimmed === true ? 0.22 : 1;
     if (w < 16 && !ghost) {
       // (too narrow to make out its events: a plain block in its colour)
-      ctx.globalAlpha = background ? 0.3 : inner ? 0.6 : 1;
+      ctx.globalAlpha = (background ? 0.3 : inner ? 0.6 : 1) * dimFactor;
       this.boosted = this.editor.boostAt(effect.start);
       ctx.fillStyle = this.colorCss(effect.params.color, 0.85);
       this.boosted = false;
@@ -1450,7 +1698,7 @@ export class Timeline {
       return;
     }
     ctx.save();
-    ctx.globalAlpha = ghost ? 0.6 : background ? 0.3 : inner ? 0.6 : 1;
+    ctx.globalAlpha = (ghost ? 0.6 : background ? 0.3 : inner ? 0.6 : 1) * dimFactor;
     ctx.beginPath();
     ctx.rect(x, y, w, h);
     ctx.clip();
@@ -1463,10 +1711,12 @@ export class Timeline {
     // vibrato over many lamps is thousands of events: drawn anew each frame, they cost the frame
     // rate); too wide a picture (zoomed far in) — drawn straight, only what's in view
     const ratio = window.devicePixelRatio || 1;
-    if (!ghost && w * ratio <= 8192 && h * ratio <= 1024 && children.length > 0) {
-      const key = `${String(this.editor.version)}|${String(this.pxPerBeat)}|${String(w)}|${String(h)}|${this.cssScheme}|${String(ratio)}|${String(children.length)}`;
+    const rw = Math.max(1, Math.round(w));
+    const rh = Math.max(1, Math.round(h));
+    if (!ghost && rw * ratio <= 8192 && rh * ratio <= 1024 && children.length > 0) {
+      const key = `${String(this.editor.version)}|${String(rw)}|${String(rh)}|${this.cssScheme}|${String(ratio)}|${String(children.length)}`;
       // (one picture for each height it's drawn at: the same effect shows on several rows)
-      const slotKey = `${effect.id}|${String(h)}`;
+      const slotKey = `${effect.id}|${String(rh)}`;
       let picture = this.effectPictures.get(slotKey);
       if (picture === undefined || picture.key !== key) {
         if (this.effectPictures.size > 400) this.effectPictures.clear();
@@ -1993,6 +2243,7 @@ export class Timeline {
   private placeRaw(type: number, beat: number) {
     const project = this.editor.project;
     if (project === null) return;
+    if (type === BPM_EVENT_TYPE && !this.editor.guardBpmChange(() => this.placeRaw(type, beat))) return;
     this.editor.checkpoint();
     const at = this.snapView(beat);
     // (the boost: switched the other way from how it is just before; a tempo change: the tempo there
@@ -2074,6 +2325,7 @@ export class Timeline {
     let best: ReturnType<Timeline['poseMarks']>[number] | null = null;
     let bestD = 7;
     for (const mark of this.poseMarks(item.row.type)) {
+      if (isSingleRing(mark.block)) continue;
       const d = Math.abs(this.beatToX(mark.beat) - x);
       if (d < bestD) {
         bestD = d;
@@ -2194,18 +2446,37 @@ export class Timeline {
       const b1 = Math.min(spectrogram.bands - 0.5, bandOfHz(spectrogram, look.highHz));
       const sy = spectrogram.bands - 0.5 - b1;
       const sh = Math.max(0.5, b1 - b0);
-      // (chunks of 8 px: each drawn with the time it covers — exact also where the BPM changes)
-      for (let x = GUTTER; x < this.width; x += 8) {
-        const s0 = this.editor.beatToSeconds(this.xToBeat(x));
-        const s1 = this.editor.beatToSeconds(this.xToBeat(x + 8));
-        const f0 = s0 / spectrogram.secondsPerFrame;
-        const f1 = s1 / spectrogram.secondsPerFrame;
-        if (f1 <= 0 || f0 >= spectrogram.frames) continue;
-        const a = Math.max(0, f0);
-        const b = Math.min(spectrogram.frames, f1);
-        const dx = x + ((a - f0) / (f1 - f0)) * 8;
-        const dw = ((b - a) / (f1 - f0)) * 8;
-        ctx.drawImage(spectrogram.image, a, sy, Math.max(0.01, b - a), sh, dx, top, dw + 0.5, height);
+      // Fast path: constant BPM draws the entire spectrogram in 1 drawImage() call instead of ~200 slices
+      const bStart = this.xToBeat(GUTTER);
+      const bEnd = this.xToBeat(this.width);
+      const sStart = this.editor.beatToSeconds(bStart);
+      const sEnd = this.editor.beatToSeconds(bEnd);
+      const hasBpmChanges = this.visibleRaw(BPM_EVENT_TYPE).length > 0 || (this.editor.row?.difficulty?.bpmEvents?.length ?? 0) > 1;
+      if (!hasBpmChanges && sEnd > sStart) {
+        const f0 = sStart / spectrogram.secondsPerFrame;
+        const f1 = sEnd / spectrogram.secondsPerFrame;
+        if (f1 > 0 && f0 < spectrogram.frames) {
+          const a = Math.max(0, f0);
+          const b = Math.min(spectrogram.frames, f1);
+          const span = this.width - GUTTER;
+          const dx = GUTTER + ((a - f0) / (f1 - f0)) * span;
+          const dw = ((b - a) / (f1 - f0)) * span;
+          ctx.drawImage(spectrogram.image, a, sy, Math.max(0.01, b - a), sh, dx, top, dw, height);
+        }
+      } else {
+        // (chunks of 8 px: each drawn with the time it covers — exact also where the BPM changes)
+        for (let x = GUTTER; x < this.width; x += 8) {
+          const s0 = this.editor.beatToSeconds(this.xToBeat(x));
+          const s1 = this.editor.beatToSeconds(this.xToBeat(x + 8));
+          const f0 = s0 / spectrogram.secondsPerFrame;
+          const f1 = s1 / spectrogram.secondsPerFrame;
+          if (f1 <= 0 || f0 >= spectrogram.frames) continue;
+          const a = Math.max(0, f0);
+          const b = Math.min(spectrogram.frames, f1);
+          const dx = x + ((a - f0) / (f1 - f0)) * 8;
+          const dw = ((b - a) / (f1 - f0)) * 8;
+          ctx.drawImage(spectrogram.image, a, sy, Math.max(0.01, b - a), sh, dx, top, dw + 0.5, height);
+        }
       }
       // frequencies at the left
       if (height >= 46) {
@@ -2239,11 +2510,18 @@ export class Timeline {
     }
   }
 
-  /** Where the bookmarks' flags are on the ruler (name cut to fit). */
+  private bookmarkCache: { key: string; flags: { bookmark: Editor['bookmarks'][number]; x: number; w: number; label: string }[] } | null = null;
+
+  /** Where the bookmarks' flags are on the ruler (name cut to fit, cached per view). */
   private bookmarkFlags() {
+    const key = `${String(this.editor.version)}|${String(this.editor.bookmarks.length)}|${String(this.viewStart)}|${String(this.pxPerBeat)}|${String(this.width)}`;
+    if (this.bookmarkCache?.key === key) return this.bookmarkCache.flags;
     const ctx = this.context;
     ctx.font = '600 10px system-ui, sans-serif';
-    return [...this.editor.bookmarks]
+    const fromBeat = this.xToBeat(GUTTER - 130);
+    const toBeat = this.xToBeat(this.width + 10);
+    const flags = this.editor.bookmarks
+      .filter((b) => b.beat >= fromBeat && b.beat <= toBeat)
       .sort((a, b) => a.beat - b.beat)
       .map((bookmark) => {
         let label = bookmark.name;
@@ -2252,6 +2530,8 @@ export class Timeline {
         return { bookmark, x: Math.round(this.beatToX(bookmark.beat)), w: ctx.measureText(label).width + 8, label };
       })
       .filter((flag) => flag.x + flag.w > GUTTER && flag.x < this.width);
+    this.bookmarkCache = { key, flags };
+    return flags;
   }
 
   /** The bookmark whose flag is under a point of the ruler. */
@@ -2432,12 +2712,31 @@ export class Timeline {
       wrap.append(Object.assign(document.createElement('span'), { className: 'th-play-name', textContent: text }), ...items);
       return wrap;
     };
-    box.append(label('Grid', grid), label(compact ? '' : 'Speed', speed, value));
+    if (!this.notesMode) {
+      const layerRow = document.createElement('div');
+      layerRow.className = 'th-layer-row';
+      const sceneSide = this.animMode;
+      const layers = sceneSide ? editor.sceneLayers() : editor.lightLayers();
+      const active = sceneSide ? editor.activeSceneLayer : editor.activeLightLayer;
+      layerRow.dataset.layerKey = `${sceneSide ? 'scene' : 'lights'}|${layers.join(',')}|${String(active)}`;
+      layerRow.append(
+        Object.assign(document.createElement('span'), { className: 'th-play-name', textContent: tr('Layer') }),
+        layerDrum({
+          key: sceneSide ? 'scene' : 'lights',
+          layers,
+          active,
+          onSelect: (layer) => (sceneSide ? editor.setActiveSceneLayer(layer) : editor.setActiveLightLayer(layer)),
+          onCreate: () => (sceneSide ? editor.createSceneLayer() : editor.createLightLayer()),
+        }),
+      );
+      box.append(layerRow);
+    }
+    box.append(label(tr('Grid'), grid), label(compact ? '' : tr('Speed'), speed, value));
     queueMicrotask(() => this.syncPlayControls());
     return box;
   }
 
-  /** The grid and speed controls showing what the editor has. */
+  /** The grid, speed and layer drum controls showing what the editor has. */
   syncPlayControls() {
     const editor = this.editor;
     const grid = this.headers.querySelector<HTMLSelectElement>('.th-grid');
@@ -2449,6 +2748,29 @@ export class Timeline {
     if (speed !== null && document.activeElement !== speed) speed.value = String(editor.rate);
     const value = this.headers.querySelector<HTMLElement>('.th-speed-value');
     if (value !== null) value.textContent = `${String(Math.round(editor.rate * 100) / 100)}×`;
+    const layerRow = this.headers.querySelector<HTMLElement>('.th-layer-row');
+    if (layerRow !== null) {
+      layerRow.hidden = this.notesMode;
+      if (!this.notesMode) {
+        const sceneSide = this.animMode;
+        const layers = sceneSide ? editor.sceneLayers() : editor.lightLayers();
+        const active = sceneSide ? editor.activeSceneLayer : editor.activeLightLayer;
+        const nextKey = `${sceneSide ? 'scene' : 'lights'}|${layers.join(',')}|${String(active)}`;
+        if (layerRow.dataset.layerKey !== nextKey) {
+          layerRow.dataset.layerKey = nextKey;
+          const oldDrum = layerRow.querySelector('.layer-drum');
+          const fresh = layerDrum({
+            key: sceneSide ? 'scene' : 'lights',
+            layers,
+            active,
+            onSelect: (layer) => (sceneSide ? editor.setActiveSceneLayer(layer) : editor.setActiveLightLayer(layer)),
+            onCreate: () => (sceneSide ? editor.createSceneLayer() : editor.createLightLayer()),
+          });
+          if (oldDrum !== null) oldDrum.replaceWith(fresh);
+          else layerRow.append(fresh);
+        }
+      }
+    }
   }
 
   /** The spectrogram's settings: height, frequencies, level floor, contrast. */
@@ -2531,7 +2853,7 @@ export class Timeline {
     this.fitRows();
     const editor = this.editor;
     const rows = this.allRows();
-    const key = `${editor.tab}|${[...this.boxOpen].join(',')}|${[...this.boxCats].join(',')}|${rows.map((row) => row.key + (row.kind === 'group' || row.kind === 'custom' ? (row.expanded ? '+' : '-') + row.label : '')).join(',')}|${String(editor.pickedLight?.type)}:${String(editor.pickedLight?.id)}|${[...editor.lightSelection].join(',')}|${String(editor.focus)}|${String(editor.project !== null)}|${String(this.boxView)}`;
+    const key = `${editor.tab}|${String(this.animTree)}|${String(editor.activeLightLayer)}:${editor.lightLayers().join(',')}|${String(editor.activeSceneLayer)}:${editor.sceneLayers().join(',')}|${this.animTree ? this.anim.layoutKey() : ''}|${[...this.boxOpen].join(',')}|${[...this.boxCats].join(',')}|${rows.map((row) => row.key + (row.kind === 'group' || row.kind === 'custom' ? (row.expanded ? '+' : '-') + row.label : '')).join(',')}|${String(editor.pickedLight?.type)}:${String(editor.pickedLight?.id)}|${[...editor.lightSelection].join(',')}|${String(editor.focus)}|${String(editor.project !== null)}|${String(this.boxView)}`;
     if (!force && key === this.headerKey) return;
     this.headerKey = key;
     const box = this.headers;
@@ -2568,19 +2890,25 @@ export class Timeline {
       hint.textContent = this.animMode ? 'Game rotation, translation and light-effect blocks. Read-only: click a block to jump to it. Shift + wheel scrolls groups.' : 'Game light-colour blocks. Read-only: click a block to jump to it. Shift + wheel scrolls groups.';
       list.append(hint);
     } else if (this.animMode) {
-      // (the scene side: the animation's lines are named on the timeline itself)
-      const tools = document.createElement('div');
-      tools.className = 'th-ruler';
-      tools.style.height = `${String(RULER_H)}px`;
-      tools.style.lineHeight = `${String(RULER_H)}px`;
-      tools.textContent = 'Scene animation';
-      tools.append(this.boxToggle());
-      box.append(tools);
-      const hint = document.createElement('div');
-      hint.className = 'nm-dim';
-      hint.style.cssText = 'padding:8px 10px;font-size:11px;line-height:1.5;white-space:normal';
-      hint.textContent = 'Diamonds are keys: click — select and go to it, drag — move, double-click a line — a new key, right-click — easing and repeat, Delete — remove. ▸ left of a line — curves: drag points up and down (Shift — value only), the line\'s lower edge — its height. The “motions” line: double-click or right-click — add; blocks are dragged and stretched. Shift + wheel — scroll the lines.';
-      list.append(hint);
+      box.append(this.sceneHeaderTools());
+      list.addEventListener('wheel', (event) => {
+        event.preventDefault();
+        if (event.ctrlKey || event.metaKey) return;
+        this.wheelRows(event.deltaY !== 0 ? event.deltaY : event.deltaX);
+      }, { passive: false });
+      const lines = this.anim.lines();
+      if (lines.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'nm-dim';
+        empty.style.cssText = 'padding:10px;font-size:11.5px;line-height:1.45;white-space:normal';
+        empty.textContent = tr('No rows shown. Select an object in 3D/tree, create a group (＋ Group), or switch the filter to “All”.');
+        list.append(empty);
+      } else {
+        for (const line of lines) list.append(this.sceneHeaderRow(line));
+        const tail = document.createElement('div');
+        tail.style.height = this.fillSpace ? '0px' : '400px';
+        list.append(tail);
+      }
     } else box.append(this.headerTools());
     if (this.alt === null) {
       list.addEventListener('wheel', (event) => {
@@ -2642,6 +2970,290 @@ export class Timeline {
     nav.title = 'Song overview: drag the frame to scroll, its edges to zoom; click — go there. The red line is the cursor';
     box.append(list, spectro, nav);
     this.needsDraw = true;
+  }
+
+  /** Toolbar over Scene timeline row names (mirrors Lights headerTools). */
+  private sceneHeaderTools() {
+    const editor = this.editor;
+    const tools = document.createElement('div');
+    tools.className = 'th-ruler th-scene-ruler';
+    tools.style.height = `${String(RULER_H)}px`;
+    const btn = (label: string, title: string, action: (event: MouseEvent) => void, disabled = false) => {
+      const item = document.createElement('button');
+      item.className = 'th-tool';
+      item.textContent = label;
+      item.title = title;
+      item.disabled = disabled;
+      item.addEventListener('click', action);
+      return item;
+    };
+    const filterNames = { animated: 'Active', selected: 'Picked', all: 'All' } as const;
+    if (editor.sceneFocusPath.length > 0) {
+      tools.append(btn('←', tr('Back to all groups and objects'), () => editor.leaveSceneGroup(editor.sceneFocusPath.length - 1)));
+      const curGroup = editor.sceneGroupById(editor.sceneFocusPath.at(-1)!);
+      const crumb = Object.assign(document.createElement('span'), { className: 'th-crumb', textContent: curGroup?.name ?? tr('Group') });
+      crumb.style.cssText = 'flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;font-weight:600;padding:0 4px';
+      crumb.title = editor.sceneFocusPath.map((id) => editor.sceneGroupById(id)?.name ?? id).join(' / ');
+      tools.append(crumb);
+    } else {
+      tools.append(
+        btn(`${tr(filterNames[editor.sceneFilter])} ▾`, tr('Which Scene rows to show on the timeline'), (event) => {
+          const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+          showMenu(rect.left, rect.bottom + 2, [
+            { label: `${editor.sceneFilter === 'animated' ? '● ' : ''}${tr('Animated & picked')}`, action: () => editor.setSceneFilter('animated') },
+            { label: `${editor.sceneFilter === 'selected' ? '● ' : ''}${tr('Selected only')}`, action: () => editor.setSceneFilter('selected') },
+            { label: `${editor.sceneFilter === 'all' ? '● ' : ''}${tr('All objects & groups')}`, action: () => editor.setSceneFilter('all') },
+          ]);
+        }),
+      );
+    }
+    const selCount = editor.envSelection.filter((k) => k.startsWith('o:') || k.startsWith('g:') || k.startsWith('m:')).length;
+    tools.append(
+      btn(selCount > 0 ? `＋ Group (${String(selCount)})` : '＋ Group', tr('Create a group or nested subgroup from selected objects (Ctrl+G)'), () => {
+        editor.groupSelectedScene();
+      }, editor.project === null),
+    );
+    // Allow dropping a dragged subgroup onto the ruler bar to move it back to top-level root
+    tools.addEventListener('dragover', (event) => {
+      if (!event.dataTransfer?.types.includes('text/scene-group')) return;
+      event.preventDefault();
+      tools.classList.add('drop-target');
+    });
+    tools.addEventListener('dragleave', () => tools.classList.remove('drop-target'));
+    tools.addEventListener('drop', (event) => {
+      tools.classList.remove('drop-target');
+      const dragged = event.dataTransfer?.getData('text/scene-group');
+      if (!dragged) return;
+      event.preventDefault();
+      editor.moveSceneGroup(dragged, null);
+    });
+    tools.append(
+      btn('⋯', tr('Timeline channels, grouping templates, GLS groups and shortcuts'), (event) => {
+        const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+        const prefs = editor.sceneTimelinePrefs;
+        const hidden = new Set(prefs.hiddenChannels);
+        const chanItem = (id: 'position' | 'rotation' | 'scale' | 'color' | 'motions', label: string) => ({
+          label: `${hidden.has(id) ? '   ' : '● '}${tr(label)}`,
+          action: () => editor.toggleSceneChannelHidden(id),
+        });
+        showMenu(rect.left, rect.bottom + 2, [
+          { label: tr('Visible timeline channels'), heading: true },
+          chanItem('position', 'Position'),
+          chanItem('rotation', 'Turn'),
+          chanItem('scale', 'Scale'),
+          chanItem('color', 'Color'),
+          chanItem('motions', 'Effects / motions'),
+          ...(hidden.size > 0 ? [{ label: tr('Show all channels'), action: () => editor.setSceneTimelinePrefs({ hiddenChannels: [] }) }] : []),
+          null,
+          { label: `${prefs.hideEmptyChannels ? '● ' : '   '}${tr('Hide empty channels')}`, action: () => editor.setSceneTimelinePrefs({ hideEmptyChannels: !prefs.hideEmptyChannels }) },
+          { label: `${prefs.compactRows ? '● ' : '   '}${tr('Compact rows')}`, action: () => editor.setSceneTimelinePrefs({ compactRows: !prefs.compactRows }) },
+          { label: `${prefs.showArrayCopies ? '● ' : '   '}${tr('Show array copies')}`, action: () => editor.setSceneTimelinePrefs({ showArrayCopies: !prefs.showArrayCopies }) },
+          null,
+          { label: tr('Auto-group templates'), heading: true },
+          { label: tr('By base name'), hint: tr('same-name objects'), action: () => editor.createSceneGroupsFromTemplate('byName') },
+          { label: tr('Left / Right sides'), hint: 'X < 0 / X > 0', action: () => editor.createSceneGroupsFromTemplate('sides') },
+          { label: tr('All custom shapes'), action: () => editor.createSceneGroupsFromTemplate('shapes') },
+          { label: tr('All scene lights'), action: () => editor.createSceneGroupsFromTemplate('lamps') },
+          null,
+          { label: this.boxView ? tr('◂ Back to Scene rows') : tr('GLS groups (read-only)'), action: () => { this.boxView = !this.boxView; this.scrollY = 0; this.renderHeaders(true); } },
+          null,
+          { label: tr('? Timeline tips'), action: () => editor.setStatus(tr('▸ expands groups, channels & curves · Alt+drag copies motion blocks · Double-click adds key/motion · Ctrl+G groups selected')) },
+        ]);
+      }, editor.project === null),
+    );
+    return tools;
+  }
+
+  /** One DOM row inside #track-headers for the Scene timeline (pixel-aligned with AnimLanes). */
+  private sceneHeaderRow(line: SceneTimelineLine) {
+    const editor = this.editor;
+    const item = document.createElement('div');
+    const isGroup = line.kind === 'group';
+    const isObj = line.kind === 'object';
+    const isPart = line.kind === 'part';
+    const selected = isGroup ? editor.selectedSceneGroupId === line.group?.id : isObj ? editor.envSelection.includes(line.key) : false;
+    item.className = `th-row ${isGroup ? 'th-custom' : isObj ? 'th-group' : 'th-light'}${line.height < 25 ? ' compact' : ''}${selected ? ' selected' : ''}${line.open === true ? ' th-curve-open' : ''}`;
+    item.style.height = `${String(line.height)}px`;
+    item.style.paddingLeft = `${String(6 + line.depth * 14)}px`;
+    if (line.expandable) {
+      const toggle = document.createElement('button');
+      toggle.type = 'button';
+      toggle.className = 'th-toggle';
+      toggle.textContent = line.expanded ? '▾' : '▸';
+      toggle.title = isPart ? tr('Show or hide value curves') : tr('Expand or collapse');
+      toggle.addEventListener('click', (event) => {
+        event.stopPropagation();
+        if (isPart && line.part !== undefined) editor.toggleCurve(line.key, line.part);
+        else editor.toggleSceneRow(line.key);
+        this.renderHeaders(true);
+      });
+      item.append(toggle);
+    } else {
+      const spacer = document.createElement('span');
+      spacer.style.cssText = 'width:16px;flex-shrink:0';
+      item.append(spacer);
+    }
+    const swatch = document.createElement('span');
+    swatch.className = 'th-swatch';
+    swatch.style.background = line.color;
+    item.append(swatch);
+    const label = document.createElement('span');
+    label.className = 'th-name';
+    label.textContent = line.name;
+    label.title = line.name;
+    item.append(label);
+    if (line.rig === true) {
+      const badge = document.createElement('span');
+      badge.className = 'th-rig-badge';
+      badge.textContent = 'NE';
+      badge.title = tr('Pivot rig (AssignTrackParent — requires Noodle Extensions)');
+      item.append(badge);
+    }
+    if (line.count !== undefined) {
+      const count = document.createElement('span');
+      count.className = 'th-count';
+      count.textContent = String(line.count);
+      item.append(count);
+    }
+    if (isGroup && line.group !== undefined) {
+      const gid = line.group.id;
+      const enter = document.createElement('button');
+      enter.type = 'button';
+      enter.className = 'th-enter';
+      enter.textContent = '⤵';
+      enter.title = tr('Focus on this group and its subgroups');
+      enter.addEventListener('click', (event) => {
+        event.stopPropagation();
+        editor.enterSceneGroup(gid);
+        this.renderHeaders(true);
+      });
+      item.append(enter);
+    }
+    item.addEventListener('click', (event) => {
+      if (isGroup && line.group !== undefined) {
+        editor.selectSceneGroup(line.group.id);
+      } else if (line.key.startsWith('m:')) {
+        editor.showMaterial(line.key.slice(2));
+      } else if (line.key.startsWith('grp:')) {
+        editor.selectSceneGroup(line.key.slice(4));
+      } else {
+        editor.selectEnv([line.key], event.ctrlKey || event.metaKey ? 'toggle' : 'replace');
+      }
+    });
+    item.addEventListener('dblclick', () => {
+      if (isPart && line.part !== undefined) editor.toggleCurve(line.key, line.part);
+      else if (line.expandable) editor.toggleSceneRow(line.key);
+      this.renderHeaders(true);
+    });
+    item.addEventListener('contextmenu', (event) => {
+      event.preventDefault();
+      if (isGroup && line.group !== undefined) {
+        const g = line.group;
+        const picked = editor.envSelection.filter((k) => k.startsWith('o:') || k.startsWith('g:') || k.startsWith('m:'));
+        const parentId = editor.sceneGroupParentId(g.id);
+        const canSplit = editor.sceneGroupElementCount(g.id) >= 2 && g.members.length > 0;
+        showMenu(event.clientX, event.clientY, [
+          { label: g.name, heading: true },
+          { label: tr('Select members'), action: () => editor.selectSceneGroup(g.id) },
+          { label: tr('⤵ Enter group'), action: () => { editor.enterSceneGroup(g.id); this.renderHeaders(true); } },
+          { label: tr('Rename…'), action: () => void ask(tr('Group name'), g.name).then((next) => next !== null && editor.updateSceneGroup(g.id, { name: next })) },
+          null,
+          { label: picked.length > 0 ? tr('＋ Subgroup from selected ({0})', picked.length) : tr('＋ New subgroup'), action: () => editor.addSceneGroup('', picked, { parentId: g.id }) },
+          { label: tr('＋ Add selected to group'), disabled: picked.length === 0, action: () => editor.setSceneGroupMembers(g.id, picked, 'add') },
+          ...(canSplit
+            ? [
+                null,
+                { label: tr('Split into subgroups'), heading: true },
+                { label: tr('Left / Right'), hint: 'X < 0 / X ≥ 0', action: () => editor.splitSceneGroup(g.id, 'sides') },
+                { label: tr('Odd / Even'), hint: '1,3… / 2,4…', action: () => editor.splitSceneGroup(g.id, 'alternate') },
+                { label: tr('First / Second half'), action: () => editor.splitSceneGroup(g.id, 'halves') },
+                { label: tr('Equal parts'), action: () => editor.splitSceneGroup(g.id, 'chunks') },
+              ]
+            : []),
+          ...(parentId !== null ? [null, { label: tr('↖ Move to top level'), action: () => editor.moveSceneGroup(g.id, null) }] : []),
+          null,
+          { label: tr('⧉ Duplicate group (with objects)'), hint: 'Ctrl+D', action: () => editor.duplicateSceneGroup(g.id, false) },
+          { label: tr('⇋ Mirror copy of group (X)'), hint: tr('left to right'), action: () => editor.duplicateSceneGroup(g.id, true) },
+          null,
+          { label: g.rig === true ? tr('● Pivot rig (Noodle)') : tr('Enable pivot rig (Noodle)'), action: () => editor.updateSceneGroup(g.id, { rig: g.rig !== true }) },
+          null,
+          ...(editor.hasMotionClipboard() ? [{ label: tr('Paste effect'), hint: 'Ctrl+V', action: () => editor.pasteMotion(`grp:${g.id}`) }] : []),
+          { label: tr('＋ Motion from playhead'), heading: true },
+          ...MOTION_KINDS.map((kind) => ({ label: tr(MOTION_NAMES[kind]), action: () => editor.addMotion(`grp:${g.id}`, kind) })),
+          null,
+          { label: tr('Ungroup (keep members)'), action: () => editor.ungroupSceneGroup(g.id) },
+          { label: tr('🗑 Delete group'), action: () => editor.removeSceneGroup(g.id) },
+        ]);
+      } else if (isObj) {
+        const allGroups = editor.allSceneGroupsFlat();
+        const parts = editor.partsOfKey(line.key);
+        const canMotion = line.key.startsWith('o:') || line.key.startsWith('g:');
+        showMenu(event.clientX, event.clientY, [
+          { label: line.name, heading: true },
+          ...(parts.length > 0 ? [{ label: tr('◆ Key all at playhead'), action: () => editor.addAnimKeys([line.key], parts.slice(0, 3)) }] : []),
+          ...(canMotion
+            ? [
+                null,
+                ...(editor.hasMotionClipboard() ? [{ label: tr('Paste effect'), hint: 'Ctrl+V', action: () => editor.pasteMotion(line.key) }] : []),
+                { label: tr('＋ Motion from playhead'), heading: true },
+                ...MOTION_KINDS.map((kind) => ({ label: tr(MOTION_NAMES[kind]), action: () => editor.addMotion(line.key, kind) })),
+              ]
+            : []),
+          null,
+          { label: tr('＋ New group with this'), action: () => editor.addSceneGroup(line.name, [line.key]) },
+          ...(allGroups.length > 0 ? [null, { label: tr('Add to group'), heading: true }, ...allGroups.map(({ group: g, depth }) => ({ label: `${'  '.repeat(depth)}${depth > 0 ? '↳ ' : ''}${g.name}`, action: () => editor.setSceneGroupMembers(g.id, [line.key], 'add') }))] : []),
+          null,
+          { label: tr('✕ Remove animation'), disabled: editor.animOf(line.key) === undefined, action: () => editor.clearAnims([line.key]) },
+        ]);
+      } else if (line.kind === 'part' && line.part !== undefined) {
+        showMenu(event.clientX, event.clientY, [
+          { label: line.name, heading: true },
+          { label: tr('Hide “{0}” row everywhere', line.name), action: () => editor.toggleSceneChannelHidden(line.part!) },
+        ]);
+      } else if (line.kind === 'motions') {
+        showMenu(event.clientX, event.clientY, [
+          { label: line.name, heading: true },
+          { label: tr('Hide “{0}” row everywhere', line.name), action: () => editor.toggleSceneChannelHidden('motions') },
+        ]);
+      }
+    });
+    // Drag-to-reorder OR nest into any SceneGroup/subgroup (top/bottom 25% = reorder, middle 50% = nest as subgroup!)
+    if (isGroup && line.group !== undefined) {
+      const gid = line.group.id;
+      item.draggable = true;
+      item.addEventListener('dragstart', (event) => {
+        event.dataTransfer?.setData('text/scene-group', gid);
+      });
+      item.addEventListener('dragover', (event) => {
+        if (!event.dataTransfer?.types.includes('text/scene-group') && !event.dataTransfer?.types.includes('text/scene-tool')) return;
+        event.preventDefault();
+        item.classList.add('drop-target');
+      });
+      item.addEventListener('dragleave', () => item.classList.remove('drop-target'));
+      item.addEventListener('drop', (event) => {
+        item.classList.remove('drop-target');
+        const toolRaw = event.dataTransfer?.getData('text/scene-tool');
+        if (toolRaw) {
+          event.preventDefault();
+          try {
+            const tool = JSON.parse(toolRaw) as NonNullable<Editor['sceneTool']>;
+            editor.applySceneTool(`grp:${gid}`, editor.snapBeat(editor.playhead()), undefined, tool);
+          } catch {
+            /* ignore */
+          }
+          return;
+        }
+        const dragged = event.dataTransfer?.getData('text/scene-group');
+        if (!dragged || dragged === gid) return;
+        event.preventDefault();
+        const rect = item.getBoundingClientRect();
+        const ratio = (event.clientY - rect.top) / Math.max(1, rect.height);
+        if (ratio < 0.25) editor.reorderSceneGroup(dragged, gid, true);
+        else if (ratio > 0.75) editor.reorderSceneGroup(dragged, gid, false);
+        else editor.moveSceneGroup(dragged, gid);
+      });
+    }
+    return item;
   }
 
   /** Over the row names: going back out of a group, or making groups. */
@@ -3121,7 +3733,7 @@ export class Timeline {
       if (this.editor.project === null) return;
       const { x, y } = local(event);
       const beat = this.xToBeat(x);
-      if (this.alt === null && x < GUTTER && y >= this.rowsTop && y < this.rowsBottom) {
+      if ((this.alt === null || this.animTree) && x < GUTTER && y >= this.rowsTop && y < this.rowsBottom) {
         // the row scrollbar: its grips zoom the rows, its thumb scrolls, a click beside it jumps
         const bar = this.vbar();
         if (y >= bar.thumbTop && y < bar.thumbTop + GRIP) this.drag = { kind: 'rowZoom', edge: 'top', grabY: y, thumb: bar.thumb, scale: this.rowScale, scrollY: this.scrollY };
@@ -3197,8 +3809,8 @@ export class Timeline {
         if (end.rawId !== null) this.editor.select([end.rawId]);
         else if (end.blockId !== null) {
           const block = this.editor.ringBlockById(end.blockId);
+          this.editor.select([end.blockId]);
           if (block !== undefined && isSingleRing(block)) this.editor.pickPose({ blockId: block.id, poseId: block.poses[0]!.id });
-          else this.editor.select([end.blockId]);
         }
         this.needsDraw = true;
         return;
@@ -3258,6 +3870,9 @@ export class Timeline {
       const id = hitId(hit);
       if (event.shiftKey || event.ctrlKey || event.metaKey) this.editor.select([id], 'toggle');
       else if (!this.editor.selection.has(id)) this.editor.select([id]);
+      if ('block' in hit && isSingleRing(hit.block) && this.editor.selection.size === 1 && this.editor.selection.has(hit.block.id)) {
+        this.editor.pickPose({ blockId: hit.block.id, poseId: hit.block.poses[0]!.id });
+      }
       const edged = 'clip' in hit ? { edge: hit.edge, start: hit.clip.start, end: hit.clip.end } : 'block' in hit ? { edge: hit.edge, start: hit.block.start, end: hit.block.end } : null;
       if (edged !== null && edged.edge !== null) {
         const origin = new Map<string, { start: number; end: number }>();
@@ -3280,12 +3895,16 @@ export class Timeline {
       }
       const origin = new Map<string, LightClip>();
       for (const clip of this.editor.selectedClips()) origin.set(clip.id, cloneClip(clip, { id: clip.id }));
-      const rawOrigin = new Map<string, number>();
-      for (const raw of this.editor.project.raw) if (this.editor.selection.has(raw.id)) rawOrigin.set(raw.id, raw.beat);
+      const rawOrigin = new Map<string, { beat: number; type: number }>();
+      for (const raw of this.editor.project.raw) if (this.editor.selection.has(raw.id)) rawOrigin.set(raw.id, { beat: raw.beat, type: raw.type });
+      const effectOrigin = this.effectOrigins();
+      const blockOrigin = this.blockOrigins(false);
       const grabbed = 'clip' in hit ? hit.clip.start : 'block' in hit ? hit.block.start : hit.raw.beat;
-      const clips = [...origin.values()];
-      const availableIds = canMoveByLightId(clips, this.editor.selection.size, this.editor.lightsByType) ? (this.editor.lightsByType.get(clips[0]!.type) ?? null) : null;
-      this.drag = { kind: 'move', origin, rawOrigin, effectOrigin: this.effectOrigins(), blockOrigin: this.blockOrigins(false), grabBeat: beat, anchor: grabbed, moved: false, rowKey: hit.row.key, axis: 'pending', grabX: x, grabY: y, availableIds, idShift: 0 };
+      const visibleLights = this.editor.rows.filter((row): row is Extract<Row, { kind: 'light' }> => row.kind === 'light');
+      const lightDrag = hit.row.kind === 'light' && rawOrigin.size === 0 && blockOrigin.size === 0
+        ? buildLightRowDrag(visibleLights, hit.row.key, [...origin.values()], effectOrigin, this.editor.openEffect)
+        : null;
+      this.drag = { kind: 'move', origin, rawOrigin, effectOrigin, blockOrigin, grabBeat: beat, anchor: grabbed, moved: false, rowKey: hit.row.key, lightDrag, rowShift: 0 };
     });
 
     canvas.addEventListener('mouseleave', () => this.lanes.leave());
@@ -3440,27 +4059,8 @@ export class Timeline {
         }
         this.editor.changed();
       } else {
-        if (drag.axis === 'pending') {
-          const dx = x - drag.grabX;
-          const dy = y - drag.grabY;
-          if (Math.max(Math.abs(dx), Math.abs(dy)) >= 4) drag.axis = drag.availableIds !== null && Math.abs(dy) > Math.abs(dx) ? 'lights' : 'time';
-        }
-        if (drag.axis === 'lights') {
-          const shift = clampLightIdShift([...drag.origin.values()], drag.availableIds ?? [], Math.trunc((y - drag.grabY) / LIGHT_H));
-          if (shift !== drag.idShift) {
-            for (const [id, origin] of drag.origin) {
-              const clip = this.editor.clipById(id);
-              if (clip !== undefined && origin.ids !== null) clip.ids = origin.ids.map((lightId) => lightId + shift);
-            }
-            drag.idShift = shift;
-            drag.moved = shift !== 0;
-          }
-          this.needsDraw = true;
-          return;
-        }
-        if (drag.axis === 'pending') return;
         const delta = (event.shiftKey ? this.xToBeat(x) : snap(drag.anchor + (beat - drag.grabBeat))) - drag.anchor;
-        if (Math.abs(beat - drag.grabBeat) * this.pxPerBeat > 2) drag.moved = true;
+        if (Math.abs(delta) > 1e-6 || Math.abs(beat - drag.grabBeat) * this.pxPerBeat > 2) drag.moved = true;
         for (const [id, origin] of drag.origin) {
           const clip = this.editor.clipById(id);
           if (clip === undefined) continue;
@@ -3469,7 +4069,7 @@ export class Timeline {
         }
         for (const [id, origin] of drag.rawOrigin) {
           const raw = this.editor.rawById(id);
-          if (raw !== undefined) raw.beat = origin + delta;
+          if (raw !== undefined) raw.beat = Math.max(0, origin.beat + delta);
         }
         for (const [id, origin] of drag.effectOrigin) {
           const effect = this.editor.effectById(id);
@@ -3478,41 +4078,122 @@ export class Timeline {
         for (const [id, origin] of drag.blockOrigin) {
           const block = this.editor.ringBlockById(id);
           if (block === undefined) continue;
-          block.start = origin.start + delta;
-          block.end = origin.end + delta;
+          const shift = Math.max(-origin.start, delta);
+          block.start = origin.start + shift;
+          block.end = origin.end + Math.max(-origin.start, delta);
         }
-        // one effect dragged onto another row: it runs over that row's lights now
-        if (drag.effectOrigin.size === 1 && drag.origin.size === 0 && drag.rawOrigin.size === 0) {
-          const target = this.rowAt(y)?.row;
-          const [[id, origin]] = [...drag.effectOrigin];
-          const effect = this.editor.effectById(id!);
-          if (effect !== undefined && origin !== undefined && target !== undefined && isLightRow(target)) {
-            if (target.key === drag.rowKey) {
-              if (effect.target !== origin.target.target || effect.type !== origin.target.type) {
-                delete effect.target;
-                Object.assign(effect, structuredClone(origin.target));
-                this.editor.retargetEffect(effect, target);
-              }
-            } else this.editor.retargetEffect(effect, target);
-            // (made anew: the events' starting places follow the effect)
-            origin.children = new Map(this.editor.effectChildren(effect.id).map((clip) => [clip.id, { start: clip.start - (effect.start - origin.start), end: clip.end - (effect.start - origin.start) }]));
+        const target = this.rowAt(y)?.row;
+        // laser speed events & laser blocks dragged between left (12) and right (13) rows
+        if (drag.origin.size === 0 && drag.effectOrigin.size === 0 && target !== undefined && target.kind === 'raw' && (target.type === 12 || target.type === 13)) {
+          for (const [id, origin] of drag.rawOrigin) {
+            if (origin.type !== 12 && origin.type !== 13) continue;
+            const raw = this.editor.rawById(id);
+            if (raw === undefined) continue;
+            const nextType = target.key === drag.rowKey ? origin.type : target.type;
+            if (raw.type !== nextType) {
+              raw.type = nextType;
+              drag.moved = true;
+            }
+          }
+          for (const [id, origin] of drag.blockOrigin) {
+            const block = this.editor.ringBlockById(id);
+            if (block === undefined || !isLasers(block) || block.lasers === undefined) continue;
+            const nextSides = target.key === drag.rowKey ? (origin.sides ?? block.lasers.sides) : target.type === 12 ? 'left' : 'right';
+            if (block.lasers.sides !== nextSides) {
+              block.lasers = { ...block.lasers, sides: nextSides };
+              drag.moved = true;
+            }
           }
         }
-        // one clip dragged onto another row: it goes there (it lights what that row stands for);
-        // back on its own row: as it was
-        if (drag.origin.size === 1 && drag.rawOrigin.size === 0) {
-          const target = this.rowAt(y)?.row;
-          const [[id, origin]] = [...drag.origin];
-          const clip = this.editor.clipById(id!);
-          if (clip !== undefined && origin !== undefined && target !== undefined && isLightRow(target)) {
-            if (target.key === drag.rowKey) {
-              clip.type = origin.type;
-              clip.ids = origin.ids === null ? null : [...origin.ids];
-              if (origin.target === undefined) delete clip.target;
-              else clip.target = origin.target;
-              if (origin.scope === undefined) delete clip.scope;
-              else clip.scope = origin.scope;
-            } else this.editor.retarget(clip, target);
+        // light clips & single-light effects dragged across visible Light ID rows (e.g. IDs 1–3 -> IDs 8–10)
+        let handledLightVertical = false;
+        if (drag.lightDrag !== null && drag.rawOrigin.size === 0 && drag.blockOrigin.size === 0 && target?.kind === 'light') {
+          const overIdx = drag.lightDrag.rows.findIndex((row) => row.key === target.key);
+          if (overIdx >= 0) {
+            handledLightVertical = true;
+            const shift = clampLightRowShift(drag.lightDrag, overIdx - drag.lightDrag.grabIndex);
+            if (shift !== drag.rowShift) {
+              for (const [id, indices] of drag.lightDrag.clipIndices) {
+                const clip = this.editor.clipById(id);
+                const origin = drag.origin.get(id);
+                if (clip === undefined || origin === undefined) continue;
+                if (shift === 0) {
+                  clip.type = origin.type;
+                  clip.ids = origin.ids === null ? null : [...origin.ids];
+                  if (origin.target === undefined) delete clip.target;
+                  else clip.target = origin.target;
+                  if (origin.scope === undefined) delete clip.scope;
+                  else clip.scope = origin.scope;
+                } else {
+                  const mapped = indices.map((i) => drag.lightDrag!.rows[i + shift]!);
+                  clip.type = mapped[0]!.type;
+                  clip.ids = mapped.map((row) => row.id);
+                  delete clip.target;
+                  if (origin.scope === undefined) delete clip.scope;
+                  else clip.scope = origin.scope;
+                }
+              }
+              for (const [id, idx] of drag.lightDrag.effectIndices) {
+                const effect = this.editor.effectById(id);
+                const origin = drag.effectOrigin.get(id);
+                if (effect === undefined || origin === undefined) continue;
+                const destRef = drag.lightDrag.rows[idx + shift]!;
+                const destRow = this.editor.rows.find((row) => row.key === destRef.key);
+                if (destRow === undefined || !isLightRow(destRow)) continue;
+                if (shift === 0) {
+                  delete effect.target;
+                  Object.assign(effect, structuredClone(origin.target));
+                }
+                this.editor.retargetEffect(effect, destRow);
+                origin.children = new Map(this.editor.effectChildren(effect.id).map((clip) => [clip.id, { start: clip.start - (effect.start - origin.start), end: clip.end - (effect.start - origin.start) }]));
+              }
+              drag.rowShift = shift;
+              if (shift !== 0) drag.moved = true;
+            }
+          }
+        }
+        if (!handledLightVertical) {
+          const sameIds = (a: readonly number[] | null, b: readonly number[] | null) =>
+            a === b || (a !== null && b !== null && a.length === b.length && a.every((v, i) => v === b[i]));
+          // one effect dragged onto another row: it runs over that row's lights now
+          if (drag.effectOrigin.size === 1 && drag.origin.size === 0 && drag.rawOrigin.size === 0 && drag.blockOrigin.size === 0) {
+            const [[id, origin]] = [...drag.effectOrigin];
+            const effect = this.editor.effectById(id!);
+            if (effect !== undefined && origin !== undefined && target !== undefined && isLightRow(target)) {
+              if (target.key === drag.rowKey) {
+                if (effect.target !== origin.target.target || effect.type !== origin.target.type || !sameIds(effect.ids, origin.target.ids)) {
+                  delete effect.target;
+                  Object.assign(effect, structuredClone(origin.target));
+                  this.editor.retargetEffect(effect, target);
+                }
+              } else {
+                this.editor.retargetEffect(effect, target);
+                drag.moved = true;
+                drag.rowShift = Number.NaN;
+              }
+              // (made anew: the events' starting places follow the effect)
+              origin.children = new Map(this.editor.effectChildren(effect.id).map((clip) => [clip.id, { start: clip.start - (effect.start - origin.start), end: clip.end - (effect.start - origin.start) }]));
+            }
+          }
+          // one clip dragged onto another row: it goes there (it lights what that row stands for);
+          // back on its own row: as it was
+          if (drag.origin.size === 1 && drag.effectOrigin.size === 0 && drag.rawOrigin.size === 0 && drag.blockOrigin.size === 0) {
+            const [[id, origin]] = [...drag.origin];
+            const clip = this.editor.clipById(id!);
+            if (clip !== undefined && origin !== undefined && target !== undefined && isLightRow(target)) {
+              if (target.key === drag.rowKey) {
+                clip.type = origin.type;
+                clip.ids = origin.ids === null ? null : [...origin.ids];
+                if (origin.target === undefined) delete clip.target;
+                else clip.target = origin.target;
+                if (origin.scope === undefined) delete clip.scope;
+                else clip.scope = origin.scope;
+              } else {
+                this.editor.retarget(clip, target);
+                drag.moved = true;
+                drag.rowShift = Number.NaN;
+              }
+            }
           }
         }
         this.editor.changed();
@@ -3635,16 +4316,16 @@ export class Timeline {
             if (isRingRow(row.type)) for (const block of this.blocksOnRow(row.type)) if (block.end > beats[0]! && block.start < beats[1]!) picked.push(block.id);
           } else if (row.kind === 'poses') {
             for (const block of this.blocksOf(row)) if (block.end > beats[0]! && block.start < beats[1]!) picked.push(block.id);
-          } else for (const { clip, role } of this.clipsOf(row)) if (role !== 'background' && clip.end > beats[0]! && clip.start < beats[1]!) picked.push(clip.id);
+          } else for (const { clip, role, dimmed } of this.clipsOf(row)) if (role !== 'background' && dimmed !== true && clip.end > beats[0]! && clip.start < beats[1]!) picked.push(clip.id);
         }
         this.editor.select(picked, drag.additive ? 'add' : 'replace');
       } else if (drag.kind === 'move' && !drag.moved) {
         // just a click: nothing moved — no undo step for it
         this.editor.undoDiscard();
       } else if (drag.kind === 'move') {
-        if (drag.idShift !== 0) {
+        if (Number.isFinite(drag.rowShift) && drag.rowShift !== 0) {
           this.editor.changed(true);
-          this.editor.setStatus(`Light-ID shift: ${drag.idShift > 0 ? '+' : ''}${String(drag.idShift)}`);
+          this.editor.setStatus(`Light-ID shift: ${drag.rowShift > 0 ? '+' : ''}${String(drag.rowShift)}`);
         }
         // (effects by sound: made anew from the song where they are now)
         this.editor.remakeSoundEffects([...drag.effectOrigin.keys()]);
@@ -3653,10 +4334,23 @@ export class Timeline {
     });
   }
 
-  /** The other events of a type shown on its row (a block's ring events only while it is gone into). */
+  private rawCache: { version: number; open: string | null; byType: Map<number, RawEvent[]> } | null = null;
+
+  /** The other events of a type shown on its row (cached per editor version). */
   private visibleRaw(type: number) {
+    const version = this.editor.version;
     const open = this.editor.openEffect;
-    return this.editor.project?.raw.filter((event) => event.type === type && (event.group === undefined || event.group === open)) ?? [];
+    if (this.rawCache === null || this.rawCache.version !== version || this.rawCache.open !== open) {
+      const byType = new Map<number, RawEvent[]>();
+      for (const event of this.editor.project?.raw ?? []) {
+        if (event.group !== undefined && event.group !== open) continue;
+        let list = byType.get(event.type);
+        if (list === undefined) byType.set(event.type, (list = []));
+        list.push(event);
+      }
+      this.rawCache = { version, open, byType };
+    }
+    return this.rawCache.byType.get(type) ?? [];
   }
 
   /** Where the selected effects (and their events) are now — before a drag. */
@@ -3678,8 +4372,15 @@ export class Timeline {
 
   /** Where the selected ring pose blocks are now — before a drag (`poses`: their poses too). */
   private blockOrigins(poses: boolean) {
-    const out = new Map<string, { start: number; end: number; poses: Map<string, number> }>();
-    for (const block of this.editor.selectedRingBlocks()) out.set(block.id, { start: block.start, end: block.end, poses: new Map(poses ? block.poses.map((pose) => [pose.id, pose.beat]) : []) });
+    const out = new Map<string, { start: number; end: number; sides?: 'left' | 'right' | 'both'; poses: Map<string, number> }>();
+    for (const block of this.editor.selectedRingBlocks()) {
+      out.set(block.id, {
+        start: block.start,
+        end: block.end,
+        ...(block.lasers === undefined ? {} : { sides: block.lasers.sides }),
+        poses: new Map(poses ? block.poses.map((pose) => [pose.id, pose.beat]) : []),
+      });
+    }
     return out;
   }
 

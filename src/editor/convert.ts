@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 /**
  * A whole map from one format to the other: v3 (Info 2.1, a difficulty file with everything in it)
  * ↔ v4 (Info 4, each difficulty's notes in one file and its lights in a lightshow file, the tempo in
@@ -249,6 +250,7 @@ const fromHex = (value: unknown) => {
   return { r: part(0), g: part(2), b: part(4), a: part(6, 1) };
 };
 const SCHEME_COLORS = ['saberAColor', 'saberBColor', 'obstaclesColor', 'environmentColor0', 'environmentColor1', 'environmentColorW', 'environmentColor0Boost', 'environmentColor1Boost', 'environmentColorWBoost'];
+const V2_SCHEME_COLORS = ['saberAColor', 'saberBColor', 'obstaclesColor', 'environmentColor0', 'environmentColor1', 'environmentColor0Boost', 'environmentColor1Boost'];
 
 function toV4(input: ConvertInput): ConvertResult {
   const info = JSON.parse(input.texts[input.infoName]!) as Json;
@@ -563,7 +565,7 @@ function toV3(input: ConvertInput): ConvertResult {
     _environmentNames: environmentNames,
     _colorSchemes: list(info.colorSchemes).map((scheme) => ({
       useOverride: scheme.useOverride === true,
-      colorScheme: { colorSchemeId: scheme.colorSchemeName ?? '', ...Object.fromEntries(SCHEME_COLORS.filter((key) => scheme[key] !== undefined).map((key) => [key, fromHex(scheme[key])])) },
+      colorScheme: { colorSchemeId: scheme.colorSchemeName ?? '', ...Object.fromEntries(V2_SCHEME_COLORS.filter((key) => scheme[key] !== undefined).map((key) => [key, fromHex(scheme[key])])) },
     })),
     _difficultyBeatmapSets: [...sets].map(([characteristic, difficulties]) => ({ _beatmapCharacteristicName: characteristic, _difficultyBeatmaps: difficulties })),
   };

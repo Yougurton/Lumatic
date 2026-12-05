@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import type { Editor } from './editor';
 import { colorsOf, paletteOf, readMapColors, schemeOf, suggestColors, type MapColors, type PaletteColor } from './map-colors';
 import type { Rgb } from './model';

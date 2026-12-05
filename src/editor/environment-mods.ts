@@ -1,11 +1,13 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import type { EnvironmentData } from '../engine/renderer/environment/types';
 import catalog from './custom-environments.json';
 import { Matrix4 } from 'three';
 import { environmentLookupIds } from '../engine/renderer/environment/chroma-environment';
-import { animEvents, animTrack, baseMotionEvents, hasKeys, linkEvents, linkTrack, motionEvents, offsetAnim, type Placing, type SceneAnim, type SceneMotion } from './env-anim';
+import { animEvents, animTrack, baseMotionEvents, hasKeys, linkEvents, linkTrack, motionEvents, offsetAnim, pivotMemberEvents, rigMotionEvents, usesGroupPivot, type Placing, type SceneAnim, type SceneMotion } from './env-anim';
 import { localOf, worldMatrix } from './env-scene';
 import { arrayPlacings, type SceneArray } from './env-array';
 import { GEOMETRY_RING_MATERIALS, geometryRingFragment } from './geometry-rings';
+import { memberWindow, optimizeHeckFragment, orderMembers, scheduleMotionForMember, tempParentEvents, type AudioSampler } from './scene-clips';
 
 /**
  * Changes to the environment a map carries in its custom data (Chroma environment enhancements):
@@ -33,6 +35,8 @@ export interface EnvironmentMods {
   motions?: SceneMotion[];
   /** Objects hung on others: they go along with their parent's motion. */
   links?: SceneLink[];
+  /** Nested scene groups for organizing, collapsing, selecting and rigging large sets of objects. */
+  groups?: SceneGroup[];
   /** The fog, as the scene editor sets it (what's not set: as the environment has it). */
   fog?: FogValues;
   /** The player: whether its turns and uneven moves are allowed (they make people sick). */
@@ -43,6 +47,9 @@ export interface EnvironmentMods {
 
 export const SHAPES = ['Cube', 'Sphere', 'Cylinder', 'Capsule', 'Plane', 'Quad', 'Triangle'] as const;
 export type Shape = (typeof SHAPES)[number];
+
+export const LOOKUP_METHODS = ['Exact', 'Regex', 'Contains', 'StartsWith', 'EndsWith'] as const;
+export type LookupMethod = (typeof LOOKUP_METHODS)[number];
 
 /** Chroma's shaders for a shape's material; the two "light" ones make it a lamp the lights' events
  *  drive. */
@@ -80,6 +87,10 @@ export interface SceneObject {
   kind: 'copy' | 'shape';
   /** A copy: the original's Chroma id. */
   source?: string;
+  /** Optional manual override for Chroma lookup id (copies). */
+  lookupId?: string;
+  /** Optional manual override for Chroma lookupMethod (copies). */
+  lookupMethod?: LookupMethod;
   shape?: Shape;
   material?: string;
   position: [number, number, number];
@@ -143,7 +154,9 @@ export function objectCommand(object: SceneObject, materials: Record<string, Sce
   const command: Record<string, unknown> = {};
   if (object.kind === 'copy') {
     if (object.source === undefined) return null;
-    Object.assign(command, { id: object.source, lookupMethod: 'Exact', duplicate: 1, [object.space === 'world' ? 'position' : 'localPosition']: object.position.map(round), [object.space === 'world' ? 'rotation' : 'localRotation']: object.rotation.map(round), scale: object.scale.map(round) });
+    const id = object.lookupId?.trim() ? object.lookupId.trim() : object.source;
+    const lookupMethod = object.lookupMethod ?? 'Exact';
+    Object.assign(command, { id, lookupMethod, duplicate: 1, [object.space === 'world' ? 'position' : 'localPosition']: object.position.map(round), [object.space === 'world' ? 'rotation' : 'localRotation']: object.rotation.map(round), scale: object.scale.map(round) });
   } else {
     const material = object.material === undefined ? undefined : materials[object.material];
     if (object.shape === undefined || object.material === undefined || material === undefined) return null;
@@ -166,8 +179,8 @@ export function objectsFragment(mods: EnvironmentMods): { environment: Record<st
   for (const object of expandObjects(mods.objects ?? [])) {
     const command = objectCommand(object, materials);
     if (command === null) continue;
-    // (an animated or hung object: on a track of its own — its array's others too, each its own)
-    if (tracked.has(`o:${object.of ?? object.uid}`)) command.track = animTrack(`o:${object.uid}`);
+    // (an animated or hung object: on a track of its own — its array's others too, individually or via parent)
+    if (tracked.has(`o:${object.uid}`) || tracked.has(`o:${object.of ?? object.uid}`) || (object.of === undefined && tracked.has(`o:${object.uid}#0`))) command.track = animTrack(`o:${object.uid}`);
     environment.push(command);
     if (object.kind === 'shape' && object.material !== undefined) used.add(object.material);
   }
@@ -186,6 +199,15 @@ export function trackedTargets(mods: EnvironmentMods): Set<string> {
   for (const link of mods.links ?? []) out.add(link.child);
   for (const motion of mods.motions ?? []) out.add(motion.target);
   for (const [name, material] of Object.entries(mods.materials ?? {})) if (material.playerColor !== undefined) out.add(`m:${name}`);
+  const groupAnims = new Set([...out].filter((t) => t.startsWith('grp:')).map((t) => t.slice(4)));
+  const objects = mods.objects ?? [];
+  walkSceneGroups(mods.groups, (group) => {
+    if (group.rig === true || groupAnims.has(group.id)) {
+      for (const member of expandGroupTargets(sceneGroupMembers(group), objects)) {
+        if (!member.startsWith('m:')) out.add(member);
+      }
+    }
+  });
   return out;
 }
 
@@ -197,6 +219,126 @@ export function trackedTargets(mods: EnvironmentMods): Set<string> {
 export interface SceneLink {
   child: string;
   parent: string;
+}
+
+export type ScenePivot = 'center' | 'origin' | [number, number, number];
+
+/** A collapsible, nestable group of scene targets ("o:<uid>", game Chroma id, "m:<name>"). */
+export interface SceneGroup {
+  id: string;
+  name: string;
+  color?: string;
+  members: string[];
+  children?: SceneGroup[];
+  /** Pivot for group transforms/rigs: auto bbox center, world origin, or explicit [x,y,z] (Chroma m). */
+  pivot?: ScenePivot;
+  /** true: animate as a single AssignTrackParent rig around pivot (requires Noodle Extensions). */
+  rig?: boolean;
+}
+
+export const SCENE_GROUP_COLORS = ['#6aa6ff', '#ffb45a', '#7fdc9a', '#e58cff', '#ffe27a', '#ff7a8a', '#6ad8e8'] as const;
+
+/** The parent track name for a SceneGroup operating as an AssignTrackParent rig. */
+export const rigTrack = (groupId: string) => `lumaticRig_${groupId.replace(/[^a-zA-Z0-9_]/gu, '_')}`;
+
+/** Finds a SceneGroup anywhere in a nested group tree. */
+export function findSceneGroup(groups: readonly SceneGroup[] | undefined, id: string): SceneGroup | undefined {
+  if (groups === undefined) return undefined;
+  for (const group of groups) {
+    if (group.id === id) return group;
+    const inside = findSceneGroup(group.children, id);
+    if (inside !== undefined) return inside;
+  }
+  return undefined;
+}
+
+/** Walks all SceneGroups depth-first with their nesting depth and parent id. */
+export function walkSceneGroups(groups: readonly SceneGroup[] | undefined, visit: (group: SceneGroup, depth: number, parentId: string | null) => void, depth = 0, parentId: string | null = null) {
+  if (groups === undefined) return;
+  for (const group of groups) {
+    visit(group, depth, parentId);
+    walkSceneGroups(group.children, visit, depth + 1, group.id);
+  }
+}
+
+/** Expands any SceneArray root ("o:<uid>" without "#") inside a target list into all of its rendered elements. */
+export function expandGroupTargets(targets: readonly string[], objects: readonly SceneObject[]): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  const push = (t: string) => {
+    if (!seen.has(t)) {
+      seen.add(t);
+      out.push(t);
+    }
+  };
+  for (const target of targets) {
+    if (target.startsWith('o:') && target.endsWith('#0')) {
+      push(target.slice(0, -2));
+      continue;
+    }
+    if (target.startsWith('o:') && !target.includes('#')) {
+      const obj = objects.find((o) => `o:${o.uid}` === target);
+      if (obj?.array !== undefined) {
+        for (const expanded of expandObjects([obj])) push(`o:${expanded.uid}`);
+        continue;
+      }
+    }
+    push(target);
+  }
+  return out;
+}
+
+/** Flattens all unique member targets inside a SceneGroup and its nested children. */
+export function sceneGroupMembers(group: SceneGroup): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  const walk = (item: SceneGroup) => {
+    for (const member of item.members) {
+      if (!seen.has(member)) {
+        seen.add(member);
+        out.push(member);
+      }
+    }
+    for (const child of item.children ?? []) walk(child);
+  };
+  walk(group);
+  return out;
+}
+
+/** Finds the parent group, containing sibling list, and index of a SceneGroup by id. */
+export function parentOfSceneGroup(groups: SceneGroup[], id: string, parent: SceneGroup | null = null): { parent: SceneGroup | null; list: SceneGroup[]; index: number } | null {
+  const index = groups.findIndex((item) => item.id === id);
+  if (index >= 0) return { parent, list: groups, index };
+  for (const group of groups) {
+    if (group.children !== undefined) {
+      const found = parentOfSceneGroup(group.children, id, group);
+      if (found !== null) return found;
+    }
+  }
+  return null;
+}
+
+/** True when `targetId` is `ancestorId` itself or nested inside `ancestorId`. */
+export function isDescendantSceneGroup(groups: readonly SceneGroup[] | undefined, ancestorId: string, targetId: string): boolean {
+  if (ancestorId === targetId) return true;
+  const ancestor = findSceneGroup(groups, ancestorId);
+  return ancestor !== undefined && findSceneGroup(ancestor.children, targetId) !== undefined;
+}
+
+/** Removes a SceneGroup by id from a nested tree (returns true if removed). */
+export function removeSceneGroupById(groups: SceneGroup[], id: string): boolean {
+  const idx = groups.findIndex((item) => item.id === id);
+  if (idx >= 0) {
+    groups.splice(idx, 1);
+    return true;
+  }
+  for (const group of groups) {
+    if (group.children !== undefined && removeSceneGroupById(group.children, id)) {
+      if (group.children.length === 0) delete group.children;
+      return true;
+    }
+  }
+  return false;
 }
 
 export interface FogValues {
@@ -223,6 +365,10 @@ export const FOG_ID = '^[^.\\[]+\\.\\[0\\]Environment$';
 
 export interface SceneEdit {
   id: string;
+  /** Optional manual override for Chroma lookup id. */
+  lookupId?: string;
+  /** Optional manual override for Chroma lookupMethod. */
+  lookupMethod?: LookupMethod;
   hidden?: boolean;
   space?: 'world' | 'local';
   locked?: boolean;
@@ -235,7 +381,9 @@ export interface SceneEdit {
 
 /** A scene edit as Chroma's environment command (null: it changes nothing). */
 export function sceneCommand(edit: SceneEdit): Record<string, unknown> | null {
-  const command: Record<string, unknown> = { id: edit.id, lookupMethod: 'Exact' };
+  const id = edit.lookupId?.trim() ? edit.lookupId.trim() : edit.id;
+  const lookupMethod = edit.lookupMethod ?? 'Exact';
+  const command: Record<string, unknown> = { id, lookupMethod };
   if (edit.hidden === true) command.active = false;
   if (edit.position !== undefined) command[edit.space === 'world' ? 'position' : 'localPosition'] = edit.position.map(round);
   if (edit.rotation !== undefined) command[edit.space === 'world' ? 'rotation' : 'localRotation'] = edit.rotation.map(round);
@@ -243,6 +391,61 @@ export function sceneCommand(edit: SceneEdit): Record<string, unknown> | null {
   const tube = tubeComponent(edit.tube);
   if (tube !== null) command.components = { TubeBloomPrePassLight: tube };
   return Object.keys(command).length > 2 ? command : null;
+}
+
+export interface SceneTrackInfo {
+  track: string;
+  kind: 'object' | 'link' | 'material' | 'player' | 'fog';
+  /** Scene targets ("o:<uid>", game Chroma id, "m:<name>", "player", "fog") attached to or driving this track. */
+  targets: string[];
+}
+
+/** Active tracks generated or referenced by the scene (for the Scene tree "Tracks" section). */
+export function collectSceneTracks(mods: EnvironmentMods | undefined): SceneTrackInfo[] {
+  if (mods === undefined) return [];
+  const out: SceneTrackInfo[] = [];
+  const seen = new Map<string, SceneTrackInfo>();
+  const add = (track: string, kind: SceneTrackInfo['kind'], target: string) => {
+    const existing = seen.get(track);
+    if (existing !== undefined) {
+      if (!existing.targets.includes(target)) existing.targets.push(target);
+      return;
+    }
+    const item: SceneTrackInfo = { track, kind, targets: [target] };
+    seen.set(track, item);
+    out.push(item);
+  };
+  const tracked = trackedTargets(mods);
+  const objects = mods.objects ?? [];
+  for (const object of objects) {
+    const key = `o:${object.uid}`;
+    if (tracked.has(key)) add(animTrack(key), 'object', key);
+  }
+  for (const target of tracked) {
+    if (target.startsWith('o:') || target.startsWith('m:')) continue;
+    if (target === 'player') add(animTrack('player'), 'player', 'player');
+    else if (target === 'fog') add(animTrack('fog'), 'fog', 'fog');
+    else add(animTrack(target), 'object', target);
+  }
+  for (const [name, material] of Object.entries(mods.materials ?? {})) {
+    const key = `m:${name}`;
+    if (material.track !== undefined || tracked.has(key)) add(materialTrack(name, material), 'material', key);
+  }
+  const byParent = new Map<string, string[]>();
+  for (const link of mods.links ?? []) byParent.set(link.parent, [...(byParent.get(link.parent) ?? []), link.child]);
+  for (const [parent, children] of byParent) {
+    const track = linkTrack(parent);
+    add(track, 'link', parent);
+    for (const child of children) add(track, 'link', child);
+  }
+  walkSceneGroups(mods.groups, (group) => {
+    if (group.rig !== true) return;
+    const members = sceneGroupMembers(group).filter((m) => !m.startsWith('m:'));
+    if (members.length === 0) return;
+    const track = rigTrack(group.id);
+    for (const member of members) add(track, 'link', member);
+  });
+  return out;
 }
 
 export interface RingLook {
@@ -438,7 +641,7 @@ function ringLightId(environment: string, ring: string, light: string) {
 }
 
 /** What the changes write into the difficulty (v3 keys). `preset`: the ready-made environment's data. */
-export function modsFragment(mods: EnvironmentMods | undefined, data: EnvironmentData | null, preset?: EnvironmentFragment): EnvironmentFragment {
+export function modsFragment(mods: EnvironmentMods | undefined, data: EnvironmentData | null, preset?: EnvironmentFragment, audio: AudioSampler | null = null): EnvironmentFragment {
   const fragment: EnvironmentFragment = { environment: [], materials: {}, customEvents: [], pointDefinitions: {} };
   if (mods === undefined) return fragment;
   if (preset !== undefined) {
@@ -453,7 +656,7 @@ export function modsFragment(mods: EnvironmentMods | undefined, data: Environmen
     if (command !== null) fragment.environment.push(command);
   }
   // the animations and the links: a track on each such thing of the game, their events
-  sceneMotion(fragment, mods, data);
+  sceneMotion(fragment, mods, data, audio);
   if (data === null) {
     addObjects(fragment, mods);
     return fragment;
@@ -491,8 +694,9 @@ export function modsFragment(mods: EnvironmentMods | undefined, data: Environmen
  * lamps' settings; the events — animations (an array's others each as far aside), the player, the
  * links (a parent's motion onto the track its children hang on).
  */
-function sceneMotion(fragment: EnvironmentFragment, mods: EnvironmentMods, data: EnvironmentData | null) {
+function sceneMotion(fragment: EnvironmentFragment, mods: EnvironmentMods, data: EnvironmentData | null, audio: AudioSampler | null = null) {
   const objects = mods.objects ?? [];
+  const expandedAll = expandObjects(objects);
   const tracked = trackedTargets(mods);
   const anims = new Map((mods.anims ?? []).filter((anim) => hasKeys(anim)).map((anim) => [anim.target, anim]));
   // (where the game's things stand: their own values, and the space those are in)
@@ -500,7 +704,8 @@ function sceneMotion(fragment: EnvironmentFragment, mods: EnvironmentMods, data:
   if (data !== null) for (const [index, list] of environmentLookupIds(data)) for (const id of list) if (!ids.has(id)) ids.set(id, index);
   const placeOf = (target: string): { base: Placing; outer?: Matrix4; world: boolean } | null => {
     if (target.startsWith('o:')) {
-      const object = objects.find((item) => `o:${item.uid}` === target);
+      const clean = target.endsWith('#0') ? target.slice(0, -2) : target;
+      const object = expandedAll.find((item) => `o:${item.uid}` === clean) ?? objects.find((item) => `o:${item.uid}` === clean);
       if (object === undefined) return null;
       if (object.kind === 'shape') return { base: object, world: true };
       const index = object.source === undefined ? undefined : ids.get(object.source);
@@ -518,10 +723,13 @@ function sceneMotion(fragment: EnvironmentFragment, mods: EnvironmentMods, data:
   };
   // the game's things on tracks
   for (const target of tracked) {
-    if (target.startsWith('o:') || target.startsWith('m:') || target === 'fog' || target === 'player') continue;
-    const own = fragment.environment.find((entry) => entry.id === target && entry.lookupMethod === 'Exact' && entry.duplicate === undefined && entry.track === undefined);
+    if (target.startsWith('o:') || target.startsWith('m:') || target.startsWith('grp:') || target === 'fog' || target === 'player') continue;
+    const edit = (mods.scene ?? []).find((item) => item.id === target);
+    const id = edit?.lookupId?.trim() ? edit.lookupId.trim() : target;
+    const lookupMethod = edit?.lookupMethod ?? 'Exact';
+    const own = fragment.environment.find((entry) => entry.id === id && entry.lookupMethod === lookupMethod && entry.duplicate === undefined && entry.track === undefined);
     if (own !== undefined) own.track = animTrack(target);
-    else fragment.environment.push({ id: target, lookupMethod: 'Exact', track: animTrack(target) });
+    else fragment.environment.push({ id, lookupMethod, track: animTrack(target) });
   }
   // the fog
   const fog = Object.fromEntries(Object.entries(mods.fog ?? {}).filter(([, value]) => value !== undefined).map(([key, value]) => [key, round(value)]));
@@ -531,6 +739,23 @@ function sceneMotion(fragment: EnvironmentFragment, mods: EnvironmentMods, data:
     if (material.playerColor === undefined) continue;
     fragment.customEvents.push({ b: 0, t: 'AnimateTrack', d: { track: materialTrack(name, material), duration: 0, color: [material.playerColor, [1, 1, 1, round(material.color[3]), 'opMul']] } });
   }
+  // SceneGroup rigs: parent all group members to a single rig track BEFORE emitting rig AnimateTrack events at b:0
+  const rigTracksOf = (target: string): string[] => {
+    if (target.startsWith('o:') && target.endsWith('#0')) return [animTrack(target.slice(0, -2))];
+    const object = target.startsWith('o:') ? objects.find((item) => `o:${item.uid}` === target) : undefined;
+    if (object === undefined) return [animTrack(target)];
+    return expandObjects([object]).map((item) => animTrack(`o:${item.uid}`));
+  };
+  walkSceneGroups(mods.groups, (group) => {
+    if (group.rig !== true) return;
+    const members = group.members.filter((m) => !m.startsWith('m:'));
+    const childRigTracks = (group.children ?? []).filter((c) => c.rig === true).map((c) => rigTrack(c.id));
+    const nonRigChildMembers = (group.children ?? []).filter((c) => c.rig !== true).flatMap((c) => sceneGroupMembers(c).filter((m) => !m.startsWith('m:')));
+    const childrenTracks = [...new Set([...members.flatMap(rigTracksOf), ...nonRigChildMembers.flatMap(rigTracksOf), ...childRigTracks])];
+    if (childrenTracks.length === 0) return;
+    const track = rigTrack(group.id);
+    fragment.customEvents.push({ b: 0, t: 'AssignTrackParent', d: { childrenTracks, parentTrack: track, worldPositionStays: true } });
+  });
   // the animations
   const motions = mods.motions ?? [];
   for (const motion of motions) if (!anims.has(motion.target)) anims.set(motion.target, { target: motion.target, keys: {} });
@@ -549,18 +774,108 @@ function sceneMotion(fragment: EnvironmentFragment, mods: EnvironmentMods, data:
       fragment.customEvents.push({ b: 0, t: 'AssignPlayerToTrack', d: { track: animTrack('player'), target: 'Root' } }, ...animEvents(anim, true));
       continue;
     }
+    const resolveParentTrack = (parentTarget: string): string | null => {
+      if (parentTarget === 'player') return animTrack('player');
+      if (parentTarget.startsWith('grp:')) return rigTrack(parentTarget.slice(4));
+      return linkTrack(parentTarget);
+    };
+    const resolveGroupPivot = (group: SceneGroup): [number, number, number] => {
+      if (group.pivot === 'origin') return [0, 0, 0];
+      if (Array.isArray(group.pivot)) return [...group.pivot];
+      const expanded = expandGroupTargets(sceneGroupMembers(group), objects).filter((m) => !m.startsWith('m:'));
+      let sx = 0, sy = 0, sz = 0, n = 0;
+      for (const member of expanded) {
+        const mp = placeOf(member);
+        if (mp === null) continue;
+        sx += mp.base.position[0]!;
+        sy += mp.base.position[1]!;
+        sz += mp.base.position[2]!;
+        n++;
+      }
+      return n === 0 ? [0, 0, 0] : [round(sx / n), round(sy / n), round(sz / n)];
+    };
+    if (anim.target.startsWith('grp:')) {
+      const group = findSceneGroup(mods.groups, anim.target.slice(4));
+      if (group === undefined) continue;
+      const own = motions.filter((motion) => motion.target === anim.target);
+      const pivotPos = resolveGroupPivot(group);
+      const base: Placing = { position: pivotPos, rotation: [0, 0, 0], scale: [1, 1, 1] };
+      if (group.rig === true) {
+        const track = rigTrack(group.id);
+        fragment.customEvents.push(...rigMotionEvents(anim, own, base, track, audio), ...baseMotionEvents(own, base, true, track));
+        fragment.customEvents.push(...tempParentEvents(own, [track], resolveParentTrack));
+      } else {
+        // Non-rig group: expand any SceneArray members + MoGraph spatial ordering + stagger/falloff + Pivot anchor support!
+        const rawMembers = expandGroupTargets(sceneGroupMembers(group), objects)
+          .filter((member) => !member.startsWith('m:'))
+          .map((member) => {
+            const mp = placeOf(member);
+            return mp === null ? null : { target: member, position: mp.base.position as [number, number, number], mp };
+          })
+          .filter((item): item is { target: string; position: [number, number, number]; mp: { base: Placing; outer?: Matrix4; world: boolean } } => item !== null);
+        const byMember = new Map<string, SceneMotion[]>();
+        for (const m of rawMembers) byMember.set(m.target, []);
+        for (const motion of own) {
+          if (motion.kind === 'parent') {
+            fragment.customEvents.push(...tempParentEvents([motion], rawMembers.map((m) => animTrack(m.target)), resolveParentTrack));
+            continue;
+          }
+          const ordered = orderMembers(rawMembers, motion.order ?? 'tree', motion.seed ?? 1);
+          ordered.forEach((m, idx) => {
+            const win = memberWindow(idx, ordered.length, motion.start, motion.end, motion.spread ?? 0, motion.falloff ?? 0);
+            byMember.get(m.target)!.push(scheduleMotionForMember(motion, win, idx, ordered.length));
+          });
+        }
+        for (const m of rawMembers) {
+          const memberMotions = byMember.get(m.target) ?? [];
+          const needsPivot = memberMotions.some(usesGroupPivot);
+          if (needsPivot) {
+            fragment.customEvents.push(...pivotMemberEvents(m.mp.base, pivotPos, memberMotions, m.mp.world, animTrack(m.target), audio), ...baseMotionEvents(memberMotions, m.mp.base, m.mp.world, animTrack(m.target)));
+          } else {
+            const moved = motionEvents(anim, memberMotions, m.mp.base, m.mp.world, animTrack(m.target), audio);
+            fragment.customEvents.push(...animEvents(anim, m.mp.world, animTrack(m.target), moved.parts), ...moved.events, ...baseMotionEvents(memberMotions, m.mp.base, m.mp.world, animTrack(m.target)));
+          }
+        }
+      }
+      continue;
+    }
+    // Skip individual array elements here if their parent array is ALSO in `anims` (merged in the array branch below)
+    if (anim.target.startsWith('o:') && anim.target.includes('#')) {
+      const parentTarget = anim.target.slice(0, anim.target.indexOf('#'));
+      if (anims.has(parentTarget)) continue;
+    }
     const place = placeOf(anim.target);
     if (place === null) continue;
     const object = anim.target.startsWith('o:') ? objects.find((item) => `o:${item.uid}` === anim.target) : undefined;
     const own = motions.filter((motion) => motion.target === anim.target);
-    // (keys and ready motions: the parts with motions sampled together, the rest as keys)
-    const write = (thing: SceneAnim, base: Placing, track: string) => {
-      const moved = motionEvents(thing, own, base, place.world, track);
-      fragment.customEvents.push(...animEvents(thing, place.world, track, moved.parts), ...moved.events, ...baseMotionEvents(own, base, place.world, track));
+    const write = (thing: SceneAnim, base: Placing, track: string, list: readonly SceneMotion[]) => {
+      const moved = motionEvents(thing, list, base, place.world, track, audio);
+      fragment.customEvents.push(...animEvents(thing, place.world, track, moved.parts), ...moved.events, ...baseMotionEvents(list, base, place.world, track));
+      fragment.customEvents.push(...tempParentEvents(list, [track], resolveParentTrack));
     };
-    if (object?.ghost !== true) write(anim, place.base, animTrack(anim.target));
-    // (an array's others: each its own track, as far aside as it stands)
-    if (object?.array !== undefined) for (const other of expandObjects([object]).filter((item) => item.of !== undefined)) write(offsetAnim(anim, object, other, `o:${other.uid}`), other, animTrack(`o:${other.uid}`));
+    if (object?.array !== undefined) {
+      const expanded = expandObjects([object]).map((item) => ({ target: `o:${item.uid}`, position: item.position as [number, number, number], item }));
+      const byItem = new Map<string, SceneMotion[]>();
+      for (const e of expanded) byItem.set(e.target, []);
+      for (const motion of own) {
+        const ordered = orderMembers(expanded, motion.order ?? 'tree', motion.seed ?? 1);
+        ordered.forEach((e, idx) => {
+          const win = memberWindow(idx, ordered.length, motion.start, motion.end, motion.spread ?? 0, motion.falloff ?? 0);
+          byItem.get(e.target)!.push(scheduleMotionForMember(motion, win, idx, ordered.length));
+        });
+      }
+      for (const e of expanded) {
+        const inherited = e.item.of === undefined ? anim : offsetAnim(anim, object, e.item, e.target);
+        const indivKey = e.item.of === undefined ? `${e.target}#0` : e.target;
+        const individual = anims.get(indivKey);
+        const mergedAnim: SceneAnim = individual === undefined ? inherited : { ...inherited, keys: { ...inherited.keys, ...individual.keys }, repeat: { ...inherited.repeat, ...individual.repeat }, spline: { ...inherited.spline, ...individual.spline } };
+        const individualMotions = motions.filter((m) => m.target === indivKey);
+        write(mergedAnim, e.item, animTrack(e.target), [...(byItem.get(e.target) ?? []), ...individualMotions]);
+      }
+    } else if (object?.ghost !== true) {
+      const trackKey = anim.target.startsWith('o:') && anim.target.endsWith('#0') ? anim.target.slice(0, -2) : anim.target;
+      write(anim, place.base, animTrack(trackKey), own);
+    }
   }
   // the links: each parent's children on a track of its own, that track carried by its motion
   const byParent = new Map<string, string[]>();
@@ -579,6 +894,8 @@ function sceneMotion(fragment: EnvironmentFragment, mods: EnvironmentMods, data:
     const above = (mods.links ?? []).find((link) => link.child === parent);
     if (above !== undefined) fragment.customEvents.push({ b: 0, t: 'AssignTrackParent', d: { childrenTracks: [track], parentTrack: linkTrack(above.parent), worldPositionStays: true } });
   }
+  // Stage D: merge simultaneous identical AnimateTrack events & deduplicate repeated pointDefinitions
+  optimizeHeckFragment(fragment);
 }
 
 /** The scene editor's own objects: the last of the fragment (the 3D view tells them by that). */
@@ -670,7 +987,12 @@ export function fragmentRequirements(mods: EnvironmentMods | undefined): string[
   if (preset !== undefined) for (const mod of ['Chroma', ...(preset.noodle ? ['Noodle Extensions'] : [])]) out.add(mod);
   if (geometrySystems(mods).length > 0) for (const mod of ['Chroma', 'Noodle Extensions']) out.add(mod);
   if ((mods.scene ?? []).some((edit) => sceneCommand(edit) !== null) || (mods.objects ?? []).length > 0 || (mods.anims ?? []).some((anim) => hasKeys(anim)) || Object.keys(mods.fog ?? {}).length > 0 || (mods.motions ?? []).length > 0) out.add('Chroma');
-  if ((mods.links ?? []).length > 0 || (mods.anims ?? []).some((anim) => anim.target === 'player' && hasKeys(anim))) for (const mod of ['Chroma', 'Noodle Extensions']) out.add(mod);
+  let hasRig = false;
+  walkSceneGroups(mods.groups, (group) => {
+    if (group.rig === true && sceneGroupMembers(group).length > 0) hasRig = true;
+  });
+  const hasTempParent = (mods.motions ?? []).some((motion) => motion.kind === 'parent');
+  if (hasRig || hasTempParent || (mods.links ?? []).length > 0 || (mods.anims ?? []).some((anim) => anim.target === 'player' && hasKeys(anim))) for (const mod of ['Chroma', 'Noodle Extensions']) out.add(mod);
   return [...out];
 }
 
@@ -680,6 +1002,6 @@ export function geometrySystems(mods: EnvironmentMods | undefined): string[] {
 }
 
 export function hasMods(mods: EnvironmentMods | undefined) {
-  return mods !== undefined && (mods.preset !== undefined || (mods.hidden ?? []).length > 0 || Object.keys(mods.rings ?? {}).length > 0 || (mods.scene ?? []).some((edit) => sceneCommand(edit) !== null) || (mods.objects ?? []).length > 0 || (mods.anims ?? []).some((anim) => hasKeys(anim)) || (mods.links ?? []).length > 0 || (mods.motions ?? []).length > 0 || Object.values(mods.fog ?? {}).some((value) => value !== undefined));
+  return mods !== undefined && (mods.preset !== undefined || (mods.hidden ?? []).length > 0 || Object.keys(mods.rings ?? {}).length > 0 || (mods.scene ?? []).some((edit) => sceneCommand(edit) !== null) || (mods.objects ?? []).length > 0 || (mods.groups ?? []).length > 0 || (mods.anims ?? []).some((anim) => hasKeys(anim)) || (mods.links ?? []).length > 0 || (mods.motions ?? []).length > 0 || Object.values(mods.fog ?? {}).some((value) => value !== undefined));
 }
 

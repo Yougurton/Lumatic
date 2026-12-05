@@ -1,8 +1,10 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import type { Editor } from './editor';
 import { environmentGallery } from './environment-gallery';
 import { environmentParts, findPreset, fitsV2, modsFragment, ringSystemParts, type EnvironmentMods, type RingLook } from './environment-mods';
 import { difficultyFile, difficultyVersion } from './map-io';
 import { STANDARD_ENVIRONMENTS } from './new-map';
+import { tr } from './i18n';
 
 /**
  * "Environment": a ready-made environment for the map (MadChase's, Phøenix's, Lonely's), or the environment as it is
@@ -43,21 +45,41 @@ export async function environmentDialog(editor: Editor): Promise<void> {
       <div class="env-page" data-page="presets"></div>
       <div class="env-page" data-page="parts"></div>
       <div class="nm-status" data-id="status"></div>
-      <div class="ce-dialog-buttons"><button type="button" data-id="close">Close</button><button type="button" class="primary" data-id="apply">Apply</button></div>`;
+      <div class="ce-dialog-buttons"><button type="button" data-id="render-toggle" title="Switch between uniform Workbench lighting and full map Render preview"></button><button type="button" data-id="light-events-toggle" title="Show map light events on top of Workbench lighting (when off, all lamps stay at 20%)"></button><span class="adjust-gap"></span><button type="button" data-id="close">Close</button><button type="button" class="primary" data-id="apply">Apply</button></div>`;
     shade.append(box);
     document.body.append(shade);
     const el = <T extends HTMLElement>(selector: string) => box.querySelector<T>(selector)!;
     const status = el<HTMLElement>('[data-id="status"]');
+    const renderToggle = el<HTMLButtonElement>('[data-id="render-toggle"]');
+    const lightEventsToggle = el<HTMLButtonElement>('[data-id="light-events-toggle"]');
     let busy = false;
-    // every lamp lit white while it's open: what's taken away shows
-    editor.staticLights = true;
+    editor.envDialogOpen = true;
     editor.rebuildPreview(true);
+    const syncRenderToggle = () => {
+      const rendered = !editor.workbenchMode;
+      renderToggle.classList.toggle('active', rendered);
+      renderToggle.textContent = tr(rendered ? '✨ Render preview' : '🧊 Workbench');
+      lightEventsToggle.hidden = rendered;
+      lightEventsToggle.classList.toggle('active', editor.workbenchLightEvents);
+      lightEventsToggle.textContent = tr('💡 Light events');
+    };
+    syncRenderToggle();
+    renderToggle.addEventListener('click', () => {
+      editor.setScenePreviewRender(editor.workbenchMode);
+      syncRenderToggle();
+    });
+    lightEventsToggle.addEventListener('click', () => {
+      editor.setWorkbenchLightEvents(!editor.workbenchLightEvents);
+      syncRenderToggle();
+    });
+    const offEditor = editor.onChange(syncRenderToggle);
     let applied = false;
     const finish = () => {
+      offEditor();
       shade.remove();
       window.removeEventListener('keydown', escape, true);
       if (previewTimer !== null) window.clearTimeout(previewTimer);
-      editor.staticLights = editor.envMode;
+      editor.envDialogOpen = false;
       // (not applied: the map's own again — with the scene's changes not saved yet, if there are any)
       if (!applied) void editor.previewEnvironmentMods((editor.project?.environmentMods?.scene ?? []).length > 0 ? (editor.project?.environmentMods ?? null) : null);
       editor.rebuildPreview(true);

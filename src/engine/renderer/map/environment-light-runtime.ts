@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Derived from ChroViewer (GPL-2.0-only, © Umbranoxio), modified for Lumatic
 import { referenceKey } from '../environment/environment-component-utils';
 import { Color, MathUtils, ShaderMaterial, Vector3, type Object3D } from 'three';
 

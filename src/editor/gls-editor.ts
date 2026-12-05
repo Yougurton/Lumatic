@@ -1,10 +1,11 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import { tr } from './i18n';
 import { resolveRgb } from './bake';
 import type { Editor } from './editor';
 import { actionFor, comboOf } from './hotkeys';
 import type { Effect } from './effects';
 import { easingPicker } from './easing-picker';
-import { beatDrumStep, beatsLabel, drum, GRIDS, nextGrid, numberDrum } from './grids';
+import { beatDrumStep, beatsLabel, drum, GRIDS, nextGrid, numberDrum, seedControl } from './grids';
 import { showMenu } from './menu';
 import { addPreset, presetFromSelection } from './presets';
 import { defaultFilter, ease, filterFor, filterUnits, glsNeededLength, pointsToBlocks, spreadOf, type GlsBlock, type GlsLane, newColorBox, newRotationBox, type GlsBox, type GlsColorEvent, type GlsEasing, type GlsRotationEvent, type GlsSpread, type GlsTransition } from './gls';
@@ -736,8 +737,7 @@ export class GlsEditor {
       const seed = document.createElement('div');
       seed.className = 'gls-seed';
       seed.append(
-        labeled('Random seed', numberInput(box.filter.seed, 1, (value) => this.changeBox((item) => (item.filter.seed = Math.max(0, Math.round(value)))))),
-        button('🎲', 'Another random seed', () => this.changeBox((item) => (item.filter.seed = Math.floor(Math.random() * 1e6)))),
+        labeled('Random seed', seedControl(box.filter.seed, (value) => this.changeBox((item) => (item.filter.seed = value)), { min: 0, rerollTitle: 'Another random seed' })),
       );
       col.append(seed);
     }

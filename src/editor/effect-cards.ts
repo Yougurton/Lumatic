@@ -1,5 +1,6 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import type { ClipColor } from './model';
-import type { EffectKind, EffectParams } from './effects';
+import { effectNeedsChroma, type EffectKind, type EffectParams } from './effects';
 
 export interface EffectCard {
   name: string;
@@ -45,3 +46,27 @@ export const EFFECTS: EffectCard[] = [
 /** The names the effect cards carry (the names newly placed effects get; stored-name
  *  normalization in map-io translates old localized names back to these). */
 export const EFFECT_CARD_NAMES: readonly string[] = EFFECTS.map((card) => card.name);
+
+/** Whether a library effect card inherently requires the Chroma mod (evaluated with vanilla scheme colors). */
+export function cardNeedsChroma(card: EffectCard): boolean {
+  const main: ClipColor = { ref: 'right', brightness: 1 };
+  const other: ClipColor = { ref: 'left', brightness: 1 };
+  const params: EffectParams = {
+    color: main,
+    color2: null,
+    hsv: false,
+    startMode: 'flash',
+    endMode: 'fade',
+    fadeIn: 0.25,
+    pulse: 1,
+    repeats: 1,
+    direction: 'forward',
+    rate: 0.25,
+    duty: 0.5,
+    pattern: 'all',
+    density: 0.3,
+    seed: 1,
+    ...card.params({ main, other }),
+  };
+  return effectNeedsChroma({ kind: card.kind, ids: null, params });
+}

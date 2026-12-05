@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 /**
  * The rotating lasers moved with what Chroma gives their speed events (types 12 and 13): a speed that
  * needn't be whole (`speed`), the way they turn (`direction` — 0: the left ones one way and the right
@@ -108,13 +109,18 @@ export function laserEvents(move: LaserMove, start: number, seconds: (beat: numb
     const continuous = turn >= every - 1e-6;
     if (move.fromRow) out.push(stop(start, type, false));
     for (let k = 0; k < steps; k++) {
-      const at = start + k * every + (k === 0 && move.fromRow ? AFTER : 0);
-      const time = seconds(at + turn) - seconds(at);
+      const stepStart = start + k * every;
+      const at = stepStart + (k === 0 && move.fromRow ? AFTER : 0);
+      const stepEnd = Math.min(start + (k + 1) * every, stepStart + turn);
+      const time = seconds(stepEnd) - seconds(at);
       const speed = Math.abs(move.angle) / (20 * Math.max(0.001, time));
       out.push(speedEvent(at, type, speed, { lockRotation: true, ...direction }));
-      if (!continuous || k === steps - 1) out.push(stop(at + turn, type, true));
+      if (!continuous || k === steps - 1) {
+        const isFinalReset = k === steps - 1 && move.end === 'reset';
+        out.push(stop(stepEnd, type, !isFinalReset));
+      }
     }
-    if (move.end === 'reset') out.push(stop(start + steps * every, type, false));
+    if (move.end === 'reset' && turn < every - 1e-6) out.push(stop(start + steps * every, type, false));
   }
   return out.sort((a, b) => a.beat - b.beat);
 }

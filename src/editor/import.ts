@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import type { BasicEvent } from '../engine/core/beatmap/types';
 import { customLightIds } from '../engine/core/lighting/basic-light';
 import { isLightType, newId, type ClipColor, type LightClip, type RawEvent, type Rgb } from './model';

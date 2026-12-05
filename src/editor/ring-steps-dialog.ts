@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import type { Editor } from './editor';
 import { scrubStrip } from './gls-editor';
 import { gridSelect } from './grids';

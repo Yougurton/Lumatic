@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import type { Preview } from './preview';
 
 /**
@@ -125,6 +126,42 @@ export class FlyCamera {
     this.free = true;
     this.preview.view.setFreeCamera(here);
     for (const listener of this.listeners) listener();
+  }
+
+  /** Moves the camera to an exact pose in Three.js view coordinates (enters free camera mode). */
+  setPose(pose: { position: [number, number, number]; yaw: number; pitch: number }) {
+    this.pose = { position: [...pose.position], yaw: pose.yaw, pitch: Math.max(-1.55, Math.min(1.55, pose.pitch)) };
+    this.free = true;
+    this.preview.view.setFreeCamera(this.pose);
+    for (const listener of this.listeners) listener();
+  }
+
+  /** Frames a bounding sphere (Three.js world coordinates) at a comfortable distance and viewing angle. */
+  focusOn(center: [number, number, number], radius: number) {
+    const distance = Math.max(3.2, Math.min(90, radius * 2.6 + 1.4));
+    const current = this.free ? this.pose : this.preview.view.cameraPose();
+    // Keep the current viewing direction when looking from a reasonable angle; otherwise use a clean 3/4 view.
+    let dx = current.position[0] - center[0];
+    let dy = current.position[1] - center[1];
+    let dz = current.position[2] - center[2];
+    const len = Math.hypot(dx, dy, dz);
+    if (len < 0.25) {
+      dx = 0.45;
+      dy = 0.32;
+      dz = 0.84;
+    } else {
+      dx /= len;
+      dy /= len;
+      dz /= len;
+    }
+    const pos: [number, number, number] = [center[0] + dx * distance, Math.max(0.4, center[1] + dy * distance), center[2] + dz * distance];
+    const toX = center[0] - pos[0];
+    const toY = center[1] - pos[1];
+    const toZ = center[2] - pos[2];
+    const horiz = Math.hypot(toX, toZ);
+    const yaw = Math.atan2(-toX, -toZ);
+    const pitch = Math.atan2(toY, Math.max(1e-4, horiz));
+    this.setPose({ position: pos, yaw, pitch });
   }
 
   /** Back home (where the player stands, or the notes track's view). */

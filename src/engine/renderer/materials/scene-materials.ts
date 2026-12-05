@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Derived from ChroViewer (GPL-2.0-only, © Umbranoxio), modified for Lumatic
 import { DoubleSide, ShaderMaterial, Vector2, Vector4, type Texture } from 'three';
 
 import type { Rgb } from '../../core/colors';
@@ -74,6 +76,7 @@ export function createSkyboxMaterial(fog: FogUniforms) {
     uniforms: {
       _BloomPrePassTexture: fog._BloomPrePassTexture,
       _CustomFogTextureToScreenRatio: fog._CustomFogTextureToScreenRatio,
+      _WorkbenchShading: fog._WorkbenchShading,
     },
     depthWrite: false,
     side: DoubleSide,

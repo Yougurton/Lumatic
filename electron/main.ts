@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import { canInstall, checkForUpdate, downloadUpdate, installUpdate } from './updater';
 import { startAutomationServer } from './automation';
 import { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol, shell } from 'electron';

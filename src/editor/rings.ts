@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import { easingFromName } from '../engine/core/easing';
 import type { LaserMove } from './lasers';
 import { deterministicRingRandom, firstRingTicks, matchesRingName, ringPropFor, ringSpeedFor, ringTickSeconds, RingTurnModel, type RingPositionConfig, type RingRotationConfig } from '../engine/core/lighting/ring-motion';

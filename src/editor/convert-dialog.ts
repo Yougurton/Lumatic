@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import { convertMap, mapVersion } from './convert';
 import type { Editor } from './editor';
 import { safeName } from './new-map';

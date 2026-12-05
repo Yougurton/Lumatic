@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Derived from ChroViewer (GPL-2.0-only, © Umbranoxio), modified for Lumatic
 import { ShaderMaterial, Vector2, Vector3, Vector4 } from 'three';
 
 import type { Rgb } from '../../core/colors';

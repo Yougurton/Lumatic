@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Derived from ChroViewer (GPL-2.0-only, © Umbranoxio), modified for Lumatic
 import { sdfPointUniform } from './sdf-points';
 import { ShaderMaterial, Vector2, Vector3, Vector4, type CubeTexture, type Texture } from 'three';
 

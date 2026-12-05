@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import type { EnvironmentData } from '../engine/renderer/environment/types';
 import type { Editor } from './editor';
 import type { SceneNode } from './env-scene';
@@ -7,10 +8,13 @@ import { exportEnvironmentDialog, galleryDialog, importEnvironmentFile, settings
 import { ANIM_PARTS, ALL_PARTS, animRuns, hasKeys, isPeriodic, MOTION_KINDS, type AnimPart, type SceneMotion } from './env-anim';
 import { EASINGS } from './rings';
 import { ARRAY_KINDS, arrayCount, defaultArray, mirrored, type ArrayKind, type SceneArray } from './env-array';
-import { copyName, expandObjects, isLightShader, modsFragment, materialCommand, objectCommand, sceneCommand, SHADERS, SHAPES, type SceneMaterial, type SceneObject, type Shader, type Shape } from './environment-mods';
-import { numberDrum } from './grids';
+import { collectSceneTracks, copyName, expandObjects, isLightShader, LOOKUP_METHODS, modsFragment, materialCommand, objectCommand, SCENE_GROUP_COLORS, sceneCommand, sceneGroupMembers, SHADERS, SHAPES, type LookupMethod, type SceneGroup, type SceneMaterial, type SceneObject, type ScenePivot, type Shader, type Shape } from './environment-mods';
+import { GROUP_ORDER_NAMES, GROUP_ORDERS, type AudioBand, type GroupOrder, type VisibilityMode, type VisibilityStyle } from './scene-clips';
+import { drawSceneEffectSketch, SCENE_EFFECT_CARDS, type SceneEffectCard } from './scene-effect-cards';
+import { captureScenePresetFromSelection, deleteScenePreset, loadScenePresets, openScenePresetBuilder, upsertScenePreset, type SceneEffectPreset } from './scene-presets';
+import { beatDrumStep, numberDrum, seedControl } from './grids';
 import { tr } from './i18n';
-import { showMenu } from './menu';
+import { ask, showMenu } from './menu';
 import { newId } from './model';
 import { classicGroupName } from './names';
 
@@ -72,6 +76,11 @@ export class EnvPanel {
   private data: EnvironmentData | null = null;
   private dataFor = '';
   private readonly open = new Set<number>();
+  private readonly openArrays = new Set<string>();
+  private readonly collapsedSceneGroups = new Set<string>();
+  private readonly collapsed = new Set<string>(['tracks']);
+  private dragKeys: string[] = [];
+  private dragGroupId: string | null = null;
   private search = '';
   private changedOnly = false;
   private readonly list = document.createElement('div');
@@ -88,6 +97,12 @@ export class EnvPanel {
   /** The material being looked at on the right (null: the picked objects are). */
   private material: string | null = null;
   private inspectorTab: 'object' | 'animation' | 'more' = 'object';
+  /** Top panel tabs (replacing tree space): Scene Tree | Built-in Effects | Custom Effects. */
+  private sceneTab: 'scene' | 'effects' | 'presets' = 'scene';
+  private readonly tabButtons = new Map<'scene' | 'effects' | 'presets', HTMLButtonElement>();
+  private readonly treeHead = document.createElement('div');
+  private readonly libBody = document.createElement('div');
+  private animatingCard: { draw: (t: number) => void; started: number } | null = null;
   /** "By a rule" among the like ones: every which, from which, to which (0: the last). */
   private rule = { every: 2, from: 1, to: 0 };
   /** Makes a shape in front of the camera (set by main: it knows the view). */
@@ -99,23 +114,38 @@ export class EnvPanel {
     private readonly inspectorRoot: HTMLElement,
   ) {
     sceneRoot.classList.add('env-scene');
-    const head = document.createElement('div');
+    // 3-tab strip matching Lights' #library: Scene Tree | Built-in Effects | Custom Effects
+    const tabs = document.createElement('div');
+    tabs.className = 'lib-tabs';
+    for (const [id, label] of [['scene', 'Scene'], ['effects', 'Effects'], ['presets', 'My effects']] as const) {
+      const btn = Object.assign(document.createElement('button'), { type: 'button', textContent: tr(label) });
+      btn.addEventListener('click', () => {
+        this.sceneTab = id;
+        this.animatingCard = null;
+        this.syncSceneTab();
+        this.render();
+      });
+      this.tabButtons.set(id, btn);
+      tabs.append(btn);
+    }
+
+    const head = this.treeHead;
     head.className = 'env-head';
-    const search = Object.assign(document.createElement('input'), { type: 'search', placeholder: 'Search by object name' });
+    const search = Object.assign(document.createElement('input'), { type: 'search', placeholder: tr('Search by object name') });
     search.addEventListener('input', () => {
       this.search = search.value.trim().toLowerCase();
       this.render();
     });
     const changed = document.createElement('label');
     changed.className = 'adjust-check';
-    changed.title = 'Show only the objects you changed or hid';
+    changed.title = tr('Show only the objects you changed or hid');
     const box = Object.assign(document.createElement('input'), { type: 'checkbox' });
     box.addEventListener('change', () => {
       this.changedOnly = box.checked;
       this.render();
     });
-    changed.append(box, ' Changed only');
-    const take = Object.assign(document.createElement('button'), { type: 'button', textContent: '☰ Environment ▾', title: 'Map entries, Chroma environment files, scene gallery, recommended settings' });
+    changed.append(box, ` ${tr('Changed only')}`);
+    const take = Object.assign(document.createElement('button'), { type: 'button', textContent: `☰ ${tr('Scene')} ▾`, title: tr('Map entries, Chroma environment files, scene gallery, recommended settings') });
     take.addEventListener('click', () => {
       const rect = take.getBoundingClientRect();
       setTimeout(() =>
@@ -130,12 +160,173 @@ export class EnvPanel {
         ]),
       );
     });
-    head.append(search, changed, take);
+    const headRow = document.createElement('div');
+    headRow.className = 'env-head-row';
+    headRow.append(changed, take);
+    head.append(search, headRow);
     this.list.className = 'env-tree';
     this.count.className = 'nm-dim env-count';
     this.checks.className = 'env-checks';
-    sceneRoot.append(head, this.list, this.checks);
+    this.libBody.className = 'env-lib-body';
+    sceneRoot.append(tabs, head, this.list, this.checks, this.libBody);
+    this.syncSceneTab();
     editor.onChange(() => void this.refresh());
+    window.addEventListener('lumatic-scene-presets', () => {
+      if (this.sceneTab === 'presets') this.render();
+    });
+    // Single shared rAF loop animating ONLY the currently hovered effect card (0 idle CPU!)
+    const tick = () => {
+      if (this.animatingCard !== null && this.editor.envMode) {
+        this.animatingCard.draw(((performance.now() - this.animatingCard.started) / 1000) * 2);
+      }
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+
+  private syncSceneTab() {
+    for (const [id, btn] of this.tabButtons) btn.classList.toggle('active', this.sceneTab === id);
+    const onTree = this.sceneTab === 'scene';
+    this.treeHead.hidden = !onTree;
+    this.list.hidden = !onTree;
+    this.checks.hidden = !onTree;
+    this.libBody.hidden = onTree;
+  }
+
+  /** Renders Tab 2 ("Effects") or Tab 3 ("My effects") with animated preview cards, brush-draw, double-click & drag-drop. */
+  private renderSceneLibrary() {
+    const editor = this.editor;
+    this.animatingCard = null;
+    this.libBody.replaceChildren();
+    const targetForInsert = (): string | null => {
+      if (editor.selectedSceneGroupId !== null) return `grp:${editor.selectedSceneGroupId}`;
+      const first = editor.envSelection[0];
+      if (first !== undefined && editor.animTarget(first) !== null && !first.startsWith('m:') && first !== 'f:fog' && first !== 'p:player') return first;
+      const firstGrp = editor.sceneGroups()[0];
+      if (firstGrp !== undefined) return `grp:${firstGrp.id}`;
+      const firstObj = editor.sceneObjects()[0];
+      if (firstObj !== undefined) return `o:${firstObj.uid}`;
+      return null;
+    };
+
+    const makeCard = (source: SceneEffectCard | SceneEffectPreset, tool: NonNullable<Editor['sceneTool']>, armed: boolean, onContext?: (e: MouseEvent) => void) => {
+      const card = document.createElement('div');
+      card.className = `lib-card${armed ? ' armed' : ''}`;
+      card.draggable = true;
+      card.title = 'hint' in source ? tr(source.hint) : `${source.name} (${String(source.duration)} ${tr('beats')})`;
+      const canvas = Object.assign(document.createElement('canvas'), { width: 200, height: 64 });
+      const ctx = canvas.getContext('2d')!;
+      const draw = (t: number | null) => drawSceneEffectSketch(ctx, source, t);
+      draw(null);
+      const name = Object.assign(document.createElement('div'), { className: 'lib-name', textContent: 'hint' in source ? tr(source.name) : source.name });
+      card.append(canvas, name);
+      card.addEventListener('mouseenter', () => {
+        this.animatingCard = { draw: (t) => draw(t), started: performance.now() };
+      });
+      card.addEventListener('mouseleave', () => {
+        this.animatingCard = null;
+        draw(null);
+      });
+      card.addEventListener('click', () => {
+        if (armed) {
+          editor.setSceneTool(null);
+          editor.setStatus(tr('Effect brush cleared'));
+        } else {
+          editor.setSceneTool(tool);
+          editor.setStatus(tr('Brush “{0}”: drag on any group or object row on the timeline, or double-click the card', 'hint' in source ? tr(source.name) : source.name));
+        }
+      });
+      card.addEventListener('dblclick', (event) => {
+        event.preventDefault();
+        const target = targetForInsert();
+        if (target === null) {
+          editor.setStatus(tr('Select a group or object first'));
+          return;
+        }
+        editor.applySceneTool(target, editor.snapBeat(editor.playhead()), undefined, tool);
+      });
+      card.addEventListener('dragstart', (event) => {
+        event.dataTransfer?.setData('text/scene-tool', JSON.stringify(tool));
+        if (event.dataTransfer !== null) event.dataTransfer.effectAllowed = 'copy';
+      });
+      if (onContext !== undefined) card.addEventListener('contextmenu', onContext);
+      return card;
+    };
+
+    if (this.sceneTab === 'effects') {
+      const groups: [SceneEffectCard['category'], string][] = [
+        ['sound', 'Sound & Equalizer'],
+        ['motion', 'Motion'],
+        ['events', 'Events & transitions'],
+      ];
+      for (const [cat, title] of groups) {
+        this.libBody.append(Object.assign(document.createElement('div'), { className: 'lib-head', textContent: tr(title) }));
+        const grid = document.createElement('div');
+        grid.className = 'lib-grid';
+        for (const spec of SCENE_EFFECT_CARDS.filter((c) => c.category === cat)) {
+          const tool: NonNullable<Editor['sceneTool']> = { kind: 'motion', cardId: spec.id, name: spec.name, motionKind: spec.kind, length: spec.length, patch: spec.patch };
+          const armed = editor.sceneTool?.kind === 'motion' && editor.sceneTool.cardId === spec.id;
+          grid.append(makeCard(spec, tool, armed));
+        }
+        this.libBody.append(grid);
+      }
+      this.libBody.append(Object.assign(document.createElement('div'), { className: 'env-lib-tip', textContent: tr('Click — arm brush and drag along a timeline row · Double-click — insert at playhead · Drag card onto a row or group · Esc — clear brush') }));
+      return;
+    }
+
+    // Tab 3: Custom Scene Animation Effects ("My effects")
+    const actions = document.createElement('div');
+    actions.className = 'env-lib-actions';
+    const buildBtn = Object.assign(document.createElement('button'), { type: 'button', textContent: tr('＋ Builder'), title: tr('Create a new custom animation effect from scratch') });
+    buildBtn.addEventListener('click', () => {
+      openScenePresetBuilder(editor, null, (created) => {
+        upsertScenePreset(editor, created);
+        editor.setStatus(tr('Custom effect saved: {0}', created.name));
+      });
+    });
+    const fromSelBtn = Object.assign(document.createElement('button'), { type: 'button', textContent: tr('＋ From selected'), title: tr('Save the selected group or object\'s motions & keys as a reusable effect') });
+    fromSelBtn.addEventListener('click', () => {
+      const defName = editor.selectedSceneGroupId !== null ? (editor.sceneGroupById(editor.selectedSceneGroupId)?.name ?? '') : (editor.envSelection[0] ? editor.thingName(editor.envSelection[0]!) : '');
+      void ask(tr('Custom effect name'), defName || tr('My effect')).then((name) => {
+        if (name === null) return;
+        const preset = captureScenePresetFromSelection(editor, name);
+        if (preset === null) {
+          editor.setStatus(tr('Nothing to save: add at least one motion or keyframe to the selected group or object'));
+          return;
+        }
+        upsertScenePreset(editor, preset);
+        editor.setStatus(tr('Custom effect saved: {0}', preset.name));
+      });
+    });
+    actions.append(buildBtn, fromSelBtn);
+    this.libBody.append(actions);
+
+    const presets = loadScenePresets(editor);
+    if (presets.length === 0) {
+      this.libBody.append(Object.assign(document.createElement('div'), { className: 'env-lib-tip', textContent: tr('No custom effects yet. Use “＋ Builder” to combine motions & relative key points, or “＋ From selected” to save an existing group/object animation.') }));
+      return;
+    }
+    const grid = document.createElement('div');
+    grid.className = 'lib-grid';
+    for (const preset of presets) {
+      const tool: NonNullable<Editor['sceneTool']> = { kind: 'preset', preset };
+      const armed = editor.sceneTool?.kind === 'preset' && editor.sceneTool.preset.id === preset.id;
+      grid.append(
+        makeCard(preset, tool, armed, (event) => {
+          event.preventDefault();
+          showMenu(event.clientX, event.clientY, [
+            { label: preset.name, heading: true },
+            { label: tr('Insert at playhead'), action: () => { const t = targetForInsert(); if (t !== null) editor.applySceneTool(t, editor.snapBeat(editor.playhead()), undefined, tool); } },
+            { label: tr('Edit in builder…'), action: () => openScenePresetBuilder(editor, preset, (updated) => upsertScenePreset(editor, updated)) },
+            { label: tr('Rename…'), action: () => void ask(tr('Custom effect name'), preset.name).then((next) => next !== null && upsertScenePreset(editor, { ...preset, name: next.trim() || preset.name })) },
+            { label: tr('Duplicate'), action: () => upsertScenePreset(editor, { ...structuredClone(preset), id: newId('sp'), name: `${preset.name} (2)` }) },
+            null,
+            { label: tr('🗑 Delete effect'), action: () => { if (armed) editor.setSceneTool(null); deleteScenePreset(editor, preset.id); } },
+          ]);
+        }),
+      );
+    }
+    this.libBody.append(grid);
   }
 
   private render() {
@@ -169,20 +360,24 @@ export class EnvPanel {
       this.shownKey = '';
     }
     if (this.material !== null && editor.sceneMaterials()[this.material] === undefined) this.material = null;
-    document.body.classList.toggle('env-has-selection', editor.envSelection.length > 0 || this.material !== null);
+    document.body.classList.toggle('env-has-selection', editor.envSelection.length > 0 || editor.selectedSceneGroupId !== null || this.material !== null || editor.animSelection.size > 0 || editor.motionSelection !== null);
     editor.envMaterialOpen = this.material;
     // (an animated thing picked: its numbers follow the song — when it stands still)
-    const moving = !editor.isPlaying() && [...editor.envSelection, ...(this.material === null ? [] : [`m:${this.material}`])].some((item) => editor.animOf(item) !== undefined || editor.linkParentOf(item) !== null || editor.motionsOf(item).length > 0) ? editor.playhead().toFixed(3) : '';
-    const key = `${moving}|${String(editor.motionSelection)}|${[...editor.curveRows.keys()].join(',')}|${String(editor.linkPicking)}|${[...editor.animSelection].join(',')}|${JSON.stringify(editor.envSelection)}|${JSON.stringify(editor.project.environmentMods ?? {})}|${this.search}|${String(this.changedOnly)}|${[...this.open].join(',')}|${String(this.material)}|${JSON.stringify([...editor.lightsByType.keys()])}`;
+    const moving = !editor.isPlaying() && [...editor.envSelection, ...(editor.selectedSceneGroupId === null ? [] : [`grp:${editor.selectedSceneGroupId}`]), ...(this.material === null ? [] : [`m:${this.material}`])].some((item) => editor.animOf(item) !== undefined || editor.linkParentOf(item) !== null || editor.motionsOf(item).length > 0) ? editor.playhead().toFixed(3) : '';
+    const toolKey = editor.sceneTool === null ? '' : editor.sceneTool.kind === 'motion' ? `m:${editor.sceneTool.cardId}` : `p:${editor.sceneTool.preset.id}`;
+    const key = `${this.sceneTab}|tool:${toolKey}|${moving}|snap:${String(editor.snap)}|mclip:${String(editor.hasMotionClipboard())}|${String(editor.selectedSceneGroupId)}|${String(editor.motionSelection)}|${[...editor.curveRows.keys()].join(',')}|${String(editor.linkPicking)}|${[...editor.animSelection].join(',')}|${JSON.stringify(editor.envSelection)}|${JSON.stringify(editor.project.environmentMods ?? {})}|${this.search}|${String(this.changedOnly)}|${[...this.open].join(',')}|arr:${[...this.openArrays].join(',')}|${String(this.material)}|${JSON.stringify([...editor.lightsByType.keys()])}`;
     if (key === this.shownKey) return;
     this.shownKey = key;
     // (drawn anew: left scrolled where they were)
-    const scrolled = [this.list, this.inspectorRoot].map((item) => item.scrollTop);
+    const scrolled = [this.list, this.inspectorRoot, this.libBody].map((item) => item.scrollTop);
     const shows = `${JSON.stringify(this.editor.envSelection)}|${String(this.material)}`;
-    this.renderTree();
+    this.syncSceneTab();
+    if (this.sceneTab === 'scene') this.renderTree();
+    else this.renderSceneLibrary();
     this.renderInspector();
     this.list.scrollTop = scrolled[0]!;
     if (shows === this.inspectorShows) this.inspectorRoot.scrollTop = scrolled[1]!;
+    this.libBody.scrollTop = scrolled[2]!;
     this.inspectorShows = shows;
   }
 
@@ -198,6 +393,7 @@ export class EnvPanel {
     this.anchor = key;
     const nodes = this.editor.envTree()?.nodes;
     if (key.startsWith('g:') && nodes !== undefined) for (let at = nodes.get(Number(key.slice(2)))?.parent ?? -1; at >= 0; at = nodes.get(at)?.parent ?? -1) this.open.add(at);
+    if (key.startsWith('o:') && key.includes('#')) this.openArrays.add(key.slice(2, key.indexOf('#')));
     this.shownKey = '';
     void this.refresh().then(() => this.list.querySelector('.env-node.picked')?.scrollIntoView({ block: 'nearest' }));
   }
@@ -233,10 +429,69 @@ export class EnvPanel {
     const rows: HTMLElement[] = [];
     const order: string[] = [];
     const picked = new Set(editor.envSelection);
-    const heading = (text: string, extra?: HTMLElement) => {
-      const line = Object.assign(document.createElement('div'), { className: 'env-section', textContent: text });
-      if (extra !== undefined) line.append(extra);
+    const wireDrag = (line: HTMLElement, key: string) => {
+      line.draggable = true;
+      line.addEventListener('dragstart', (event) => {
+        const selected = editor.envSelection.filter((item) => item.startsWith('o:') || item.startsWith('g:'));
+        this.dragKeys = selected.includes(key) ? selected : [key];
+        if (event.dataTransfer !== null) {
+          event.dataTransfer.effectAllowed = 'linkMove';
+          event.dataTransfer.setData('text/plain', key);
+        }
+      });
+      line.addEventListener('dragover', (event) => {
+        if (this.dragKeys.length === 0 || this.dragKeys.includes(key)) return;
+        event.preventDefault();
+        if (event.dataTransfer !== null) event.dataTransfer.dropEffect = 'link';
+        line.classList.add('drop-target');
+      });
+      line.addEventListener('dragleave', () => line.classList.remove('drop-target'));
+      line.addEventListener('drop', (event) => {
+        line.classList.remove('drop-target');
+        if (this.dragKeys.length === 0 || this.dragKeys.includes(key)) return;
+        event.preventDefault();
+        const dragged = [...this.dragKeys];
+        this.dragKeys = [];
+        editor.setLinkParent(dragged, key);
+      });
+      line.addEventListener('dragend', () => {
+        this.dragKeys = [];
+        for (const el of this.list.querySelectorAll('.drop-target')) el.classList.remove('drop-target');
+      });
+    };
+    const heading = (id: string, text: string, count?: number, detachOnDrop = false): boolean => {
+      const isOpen = this.search !== '' || !this.collapsed.has(id);
+      const line = document.createElement('div');
+      line.className = 'env-section';
+      line.append(
+        Object.assign(document.createElement('span'), { textContent: isOpen ? '▾' : '▸' }),
+        Object.assign(document.createElement('span'), { textContent: text }),
+      );
+      if (count !== undefined) line.append(Object.assign(document.createElement('span'), { className: 'env-section-count', textContent: String(count) }));
+      line.addEventListener('click', () => {
+        if (this.collapsed.has(id)) this.collapsed.delete(id);
+        else this.collapsed.add(id);
+        this.render();
+      });
+      if (detachOnDrop) {
+        line.title = tr('Drop an object here to detach it from its parent');
+        line.addEventListener('dragover', (event) => {
+          if (this.dragKeys.length === 0) return;
+          event.preventDefault();
+          line.classList.add('drop-target');
+        });
+        line.addEventListener('dragleave', () => line.classList.remove('drop-target'));
+        line.addEventListener('drop', (event) => {
+          line.classList.remove('drop-target');
+          if (this.dragKeys.length === 0) return;
+          event.preventDefault();
+          const dragged = [...this.dragKeys];
+          this.dragKeys = [];
+          editor.setLinkParent(dragged, null);
+        });
+      }
       rows.push(line);
+      return isOpen;
     };
     const eyeButton = (hidden: boolean, enabled: boolean, toggle: () => void) => {
       const eye = document.createElement('button');
@@ -265,10 +520,150 @@ export class EnvPanel {
     };
     const fits = (name: string) => this.search === '' || name.toLowerCase().includes(this.search);
 
+    // scene groups (collapsible, nested, drag objects onto a group to add, drag groups to nest/reorder)
+    const groups = editor.sceneGroups();
+    const matchesGroupTree = (group: SceneGroup): boolean => fits(group.name) || (group.children ?? []).some(matchesGroupTree);
+    if (!this.changedOnly && (groups.length > 0 || this.search === '') && heading('groups', tr('Groups'), groups.length)) {
+      const groupHeading = rows[rows.length - 1];
+      if (groupHeading !== undefined) {
+        groupHeading.addEventListener('dragover', (event) => {
+          if (this.dragGroupId === null) return;
+          event.preventDefault();
+          groupHeading.classList.add('drop-target');
+        });
+        groupHeading.addEventListener('dragleave', () => groupHeading.classList.remove('drop-target'));
+        groupHeading.addEventListener('drop', (event) => {
+          groupHeading.classList.remove('drop-target');
+          if (this.dragGroupId === null) return;
+          event.preventDefault();
+          const draggedId = this.dragGroupId;
+          this.dragGroupId = null;
+          editor.moveSceneGroup(draggedId, null);
+        });
+      }
+      const renderGroupRow = (group: SceneGroup, depth: number) => {
+        if (!matchesGroupTree(group)) return;
+        const hasChildren = (group.children?.length ?? 0) > 0;
+        const isClosed = this.search === '' && this.collapsedSceneGroups.has(group.id);
+        const totalEl = editor.sceneGroupElementCount(group.id);
+        const line = document.createElement('div');
+        line.className = 'env-node';
+        line.classList.toggle('picked', editor.selectedSceneGroupId === group.id && this.material === null);
+        line.style.paddingLeft = `${String(6 + depth * 12)}px`;
+        line.draggable = true;
+        const twist = Object.assign(document.createElement('span'), { className: 'env-twist', textContent: hasChildren ? (isClosed ? '▸' : '▾') : depth > 0 ? '↳' : '' });
+        if (hasChildren) {
+          twist.addEventListener('click', (event) => {
+            event.stopPropagation();
+            if (this.collapsedSceneGroups.has(group.id)) this.collapsedSceneGroups.delete(group.id);
+            else this.collapsedSceneGroups.add(group.id);
+            this.render();
+          });
+        }
+        const swatch = Object.assign(document.createElement('span'), { className: 'env-swatch' });
+        swatch.style.background = group.color ?? '#6aa6ff';
+        const name = Object.assign(document.createElement('span'), { className: 'env-name', textContent: group.name });
+        const marks = Object.assign(document.createElement('span'), { className: 'env-marks', textContent: `${group.rig === true ? 'NE · ' : ''}${String(totalEl)}` });
+        line.append(twist, swatch, name, marks);
+        line.addEventListener('click', () => {
+          this.material = null;
+          editor.selectSceneGroup(group.id);
+        });
+        line.addEventListener('dblclick', () => {
+          editor.enterSceneGroup(group.id);
+        });
+        line.addEventListener('contextmenu', (event) => {
+          event.preventDefault();
+          const pickedKeys = editor.envSelection.filter((k) => k.startsWith('o:') || k.startsWith('g:') || k.startsWith('m:'));
+          const parentId = editor.sceneGroupParentId(group.id);
+          const canSplit = totalEl >= 2 && group.members.length > 0;
+          showMenu(event.clientX, event.clientY, [
+            { label: group.name, heading: true },
+            { label: tr('Select members'), action: () => editor.selectSceneGroup(group.id) },
+            { label: tr('⤵ Enter group'), action: () => editor.enterSceneGroup(group.id) },
+            { label: tr('Rename…'), action: () => void ask(tr('Group name'), group.name).then((next) => next !== null && editor.updateSceneGroup(group.id, { name: next })) },
+            null,
+            { label: tr('⧉ Duplicate group (with objects)'), hint: 'Ctrl+D', action: () => editor.duplicateSceneGroup(group.id, false) },
+            { label: tr('⇋ Mirror copy of group (X)'), hint: tr('left to right'), action: () => editor.duplicateSceneGroup(group.id, true) },
+            null,
+            { label: pickedKeys.length > 0 ? tr('＋ Subgroup from selected ({0})', pickedKeys.length) : tr('＋ New subgroup'), action: () => editor.addSceneGroup('', pickedKeys, { parentId: group.id }) },
+            { label: tr('＋ Add selected to group'), disabled: pickedKeys.length === 0, action: () => editor.setSceneGroupMembers(group.id, pickedKeys, 'add') },
+            ...(canSplit
+              ? [
+                  null,
+                  { label: tr('Split into subgroups'), heading: true },
+                  { label: tr('Left / Right'), hint: 'X < 0 / X ≥ 0', action: () => editor.splitSceneGroup(group.id, 'sides') },
+                  { label: tr('Odd / Even'), hint: '1,3… / 2,4…', action: () => editor.splitSceneGroup(group.id, 'alternate') },
+                  { label: tr('First / Second half'), action: () => editor.splitSceneGroup(group.id, 'halves') },
+                  { label: tr('Equal parts'), action: () => editor.splitSceneGroup(group.id, 'chunks') },
+                ]
+              : []),
+            ...(parentId !== null ? [null, { label: tr('↖ Move to top level'), action: () => editor.moveSceneGroup(group.id, null) }] : []),
+            null,
+            { label: group.rig === true ? tr('● Pivot rig (Noodle)') : tr('Enable pivot rig (Noodle)'), action: () => editor.updateSceneGroup(group.id, { rig: group.rig !== true }) },
+            null,
+            ...(editor.hasMotionClipboard() ? [{ label: tr('Paste effect'), hint: 'Ctrl+V', action: () => editor.pasteMotion(`grp:${group.id}`) }] : []),
+            { label: tr('＋ Motion from playhead'), heading: true },
+            ...MOTION_KINDS.map((kind) => ({ label: tr(MOTION_NAMES[kind]), action: () => editor.addMotion(`grp:${group.id}`, kind) })),
+            null,
+            { label: tr('Ungroup (keep members)'), action: () => editor.ungroupSceneGroup(group.id) },
+            { label: tr('🗑 Delete group'), action: () => editor.removeSceneGroup(group.id) },
+          ]);
+        });
+        line.addEventListener('dragstart', (event) => {
+          this.dragGroupId = group.id;
+          this.dragKeys = [];
+          event.dataTransfer?.setData('text/scene-group', group.id);
+        });
+        line.addEventListener('dragend', () => {
+          this.dragGroupId = null;
+          for (const el of this.list.querySelectorAll('.drop-target')) el.classList.remove('drop-target');
+        });
+        line.addEventListener('dragover', (event) => {
+          if (this.dragKeys.length === 0 && (this.dragGroupId === null || this.dragGroupId === group.id)) return;
+          event.preventDefault();
+          line.classList.add('drop-target');
+        });
+        line.addEventListener('dragleave', () => line.classList.remove('drop-target'));
+        line.addEventListener('drop', (event) => {
+          line.classList.remove('drop-target');
+          if (this.dragGroupId !== null && this.dragGroupId !== group.id) {
+            event.preventDefault();
+            const draggedId = this.dragGroupId;
+            this.dragGroupId = null;
+            const rect = line.getBoundingClientRect();
+            const ratio = (event.clientY - rect.top) / Math.max(1, rect.height);
+            if (ratio < 0.25) editor.reorderSceneGroup(draggedId, group.id, true);
+            else if (ratio > 0.75) editor.reorderSceneGroup(draggedId, group.id, false);
+            else editor.moveSceneGroup(draggedId, group.id);
+            return;
+          }
+          if (this.dragKeys.length === 0) return;
+          event.preventDefault();
+          const dragged = [...this.dragKeys];
+          this.dragKeys = [];
+          editor.setSceneGroupMembers(group.id, dragged, 'add');
+          editor.setStatus(tr('Added to group “{0}”', group.name));
+        });
+        rows.push(line);
+        if (!isClosed) for (const child of group.children ?? []) renderGroupRow(child, depth + 1);
+      };
+      if (groups.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'env-node';
+        empty.style.color = 'var(--dim)';
+        empty.textContent = tr('＋ Create group from selection (Ctrl+G)');
+        empty.addEventListener('click', () => {
+          editor.groupSelectedScene();
+        });
+        rows.push(empty);
+      } else {
+        for (const group of groups) renderGroupRow(group, 0);
+      }
+    }
     // the added objects
     const objects = editor.sceneObjects().filter((object) => fits(object.name));
-    if (objects.length > 0) {
-      heading(tr('My objects'));
+    if (objects.length > 0 && heading('objects', tr('My objects'), objects.length, true)) {
       for (const object of objects) {
         const key = `o:${object.uid}`;
         const line = document.createElement('div');
@@ -276,20 +671,50 @@ export class EnvPanel {
         line.classList.toggle('picked', picked.has(key) && this.material === null);
         line.classList.toggle('hidden-object', object.hidden === true);
         const material = object.material === undefined ? undefined : editor.sceneMaterials()[object.material];
-        const mark = Object.assign(document.createElement('span'), { className: 'env-twist', textContent: object.kind === 'copy' ? '⧉' : material !== undefined && isLightShader(material.shader) ? '💡' : '◼' });
+        const hasArray = object.array !== undefined;
+        const arrayOpen = hasArray && this.openArrays.has(object.uid);
+        const mark = Object.assign(document.createElement('span'), { className: 'env-twist', textContent: hasArray ? (arrayOpen ? '▾' : '▸') : object.kind === 'copy' ? '⧉' : material !== undefined && isLightShader(material.shader) ? '💡' : '◼' });
+        if (hasArray) {
+          mark.title = tr('Expand array elements to select and animate them individually');
+          mark.addEventListener('click', (event) => {
+            event.stopPropagation();
+            if (this.openArrays.has(object.uid)) this.openArrays.delete(object.uid);
+            else this.openArrays.add(object.uid);
+            this.render();
+          });
+        }
         const name = Object.assign(document.createElement('span'), { className: 'env-name', textContent: object.name });
         const many = Object.assign(document.createElement('span'), { className: 'env-marks', textContent: `${this.motionMarks(key)}${object.array === undefined ? '' : ` ${tr(ARRAY_NAMES[object.array.kind])} ×${String(arrayCount(object.array))}`}` });
         line.append(mark, name, many, eyeButton(object.hidden === true, true, () => editor.applyScene([key], (_key, now) => ({ hidden: !now.hidden }))), lockButton(object.locked === true, () => editor.applyScene([key], (_key, now) => ({ locked: now.locked !== true }))));
         line.addEventListener('click', (event) => this.click(key, event));
         line.addEventListener('contextmenu', (event) => this.menu(event, key));
+        wireDrag(line, key);
         rows.push(line);
         order.push(key);
+        if (arrayOpen) {
+          const copies = expandObjects([object]).filter((item) => item.of !== undefined);
+          for (const copy of copies) {
+            const cKey = `o:${copy.uid}`;
+            const cLine = document.createElement('div');
+            cLine.className = 'env-node';
+            cLine.classList.toggle('picked', picked.has(cKey) && this.material === null);
+            cLine.style.paddingLeft = '20px';
+            const cMark = Object.assign(document.createElement('span'), { className: 'env-twist', textContent: '·' });
+            const cName = Object.assign(document.createElement('span'), { className: 'env-name', textContent: editor.thingName(cKey) });
+            const cMarks = Object.assign(document.createElement('span'), { className: 'env-marks', textContent: this.motionMarks(cKey) });
+            cLine.append(cMark, cName, cMarks);
+            cLine.addEventListener('click', (event) => this.click(cKey, event));
+            cLine.addEventListener('contextmenu', (event) => this.menu(event, cKey));
+            wireDrag(cLine, cKey);
+            rows.push(cLine);
+            order.push(cKey);
+          }
+        }
       }
     }
     // the materials
     const materials = Object.entries(editor.sceneMaterials());
-    if (materials.length > 0 && this.search === '' && !this.changedOnly) {
-      heading(tr('Materials'));
+    if (materials.length > 0 && this.search === '' && !this.changedOnly && heading('materials', tr('Materials'), materials.length)) {
       for (const [name, material] of materials) {
         const line = document.createElement('div');
         line.className = 'env-node';
@@ -305,9 +730,38 @@ export class EnvPanel {
         rows.push(line);
       }
     }
+    // active Chroma/Noodle tracks (collapsed by default)
+    const tracks = collectSceneTracks(editor.project?.environmentMods).filter((item) => this.search === '' || item.track.toLowerCase().includes(this.search));
+    if (!this.changedOnly && (tracks.length > 0 || this.search === '') && heading('tracks', tr('Tracks'), tracks.length)) {
+      if (tracks.length === 0) {
+        rows.push(Object.assign(document.createElement('div'), { className: 'nm-dim env-empty', textContent: tr('No tracks yet (created automatically for animations, links and materials)') }));
+      } else {
+        const trackIcons = { object: '🎞', link: '⛓', material: '🎨', player: '🧍', fog: '🌫' } as const;
+        for (const item of tracks) {
+          const line = document.createElement('div');
+          line.className = 'env-node';
+          const keys = item.targets.map((target) => editor.animKeyOf({ target, keys: {} })).filter((k): k is string => k !== null);
+          const labels = keys.map((k) => (k.startsWith('m:') ? k.slice(2) : editor.thingName(k)));
+          line.append(
+            Object.assign(document.createElement('span'), { className: 'env-twist', textContent: trackIcons[item.kind] }),
+            Object.assign(document.createElement('span'), { className: 'env-name env-track-name', textContent: item.track, title: `${item.track} → ${labels.join(', ')}` }),
+            Object.assign(document.createElement('span'), { className: 'env-marks', textContent: labels.length === 1 ? labels[0]! : String(labels.length) }),
+          );
+          line.addEventListener('click', () => {
+            const mat = keys.find((k) => k.startsWith('m:'));
+            if (mat !== undefined) this.openMaterial(mat.slice(2));
+            else if (keys.length > 0) {
+              this.material = null;
+              editor.selectEnv(keys);
+              this.reveal(keys[0]!);
+            }
+          });
+          rows.push(line);
+        }
+      }
+    }
     // the fog, the player
-    if (this.search === '' && !this.changedOnly) {
-      heading(tr('Special'));
+    if (this.search === '' && !this.changedOnly && heading('special', tr('Special'))) {
       for (const [key, icon, text] of [['f:fog', '🌫', 'Fog'], ['p:player', '🧍', 'Player']] as const) {
         const line = document.createElement('div');
         line.className = 'env-node';
@@ -323,8 +777,7 @@ export class EnvPanel {
       }
     }
     // the game's environment
-    heading(tr('Game environment'));
-    if (tree !== null) {
+    if (heading('game', tr('Game environment'), tree?.nodes.size, true) && tree !== null) {
       const edited = new Set(editor.sceneEdits().map((edit) => edit.id));
       const row = (node: SceneNode, depth: number, flat: boolean) => {
         const key = `g:${String(node.index)}`;
@@ -356,6 +809,7 @@ export class EnvPanel {
         line.append(twist, name, marks, eyeButton(edit?.hidden === true, node.id !== null, () => editor.applyScene([key], (_key, now) => ({ hidden: !now.hidden }))), lockButton(edit?.locked === true, () => editor.applyScene([key], (_key, now) => ({ locked: now.locked !== true }))));
         line.addEventListener('click', (event) => this.click(key, event));
         line.addEventListener('contextmenu', (event) => this.menu(event, key));
+        if (node.id !== null) wireDrag(line, key);
         rows.push(line);
         order.push(key);
       };
@@ -400,7 +854,7 @@ export class EnvPanel {
     const { issues, load } = checkScene({ mods, knownIds, gameLights: editor.lightsByType, events, environmentEntries });
     this.count.replaceChildren();
     this.count.title = tr('Scene load: green — fine, yellow — a lot, red — heavy for Quest');
-    const shortNames = ['O', 'M', 'L', 'E'];
+    const shortNames = [tr('Obj'), tr('Mat'), tr('Lamps'), tr('Ev')];
     load.forEach((item, at) => {
       if (at > 0) this.count.append(' · ');
       this.count.append(Object.assign(document.createElement('span'), { className: `env-load ${item.level}`, textContent: `${shortNames[at] ?? '?'} ${String(item.value)}` }));
@@ -471,6 +925,225 @@ export class EnvPanel {
     root.append(row);
   }
 
+  /** Inspector for a SceneGroup: name, color, pivot rig (NE) vs per-object (Chroma), members and rig transform. */
+  private renderGroup(root: HTMLElement, groupId: string) {
+    const editor = this.editor;
+    const group = editor.sceneGroupById(groupId);
+    if (group === undefined) return;
+    const gKey = `grp:${group.id}`;
+    const memberKeys = editor.sceneGroupKeys(group.id);
+
+    const head = document.createElement('div');
+    head.className = 'env-headline';
+    const nameInput = Object.assign(document.createElement('input'), { type: 'text', value: group.name, className: 'env-name-input' });
+    nameInput.addEventListener('change', () => editor.updateSceneGroup(group.id, { name: nameInput.value }));
+    const dupBtn = Object.assign(document.createElement('button'), { type: 'button', className: 'env-icon', textContent: '⧉', title: tr('Duplicate group (with new objects) (Ctrl+D)') });
+    dupBtn.addEventListener('click', () => editor.duplicateSceneGroup(group.id, false));
+    const mirBtn = Object.assign(document.createElement('button'), { type: 'button', className: 'env-icon', textContent: '⇋', title: tr('Mirror copy of group (X) with new objects') });
+    mirBtn.addEventListener('click', () => editor.duplicateSceneGroup(group.id, true));
+    const addSub = Object.assign(document.createElement('button'), { type: 'button', className: 'env-icon', textContent: '＋', title: tr('Create nested subgroup') });
+    addSub.addEventListener('click', () => editor.addSceneGroup('', [], { parentId: group.id }));
+    const ungroup = Object.assign(document.createElement('button'), { type: 'button', className: 'env-icon', textContent: '⤴', title: tr('Ungroup (keep members)') });
+    ungroup.addEventListener('click', () => editor.ungroupSceneGroup(group.id));
+    const del = Object.assign(document.createElement('button'), { type: 'button', className: 'env-icon', textContent: '🗑', title: tr('Delete group (objects stay in the scene)') });
+    del.addEventListener('click', () => editor.removeSceneGroup(group.id));
+    head.append(nameInput, dupBtn, mirBtn, addSub, ungroup, del);
+    root.append(head);
+
+    const parentId = editor.sceneGroupParentId(group.id);
+    if (parentId !== null) {
+      const parentGroup = editor.sceneGroupById(parentId);
+      if (parentGroup !== undefined) {
+        const upBtn = Object.assign(document.createElement('button'), { type: 'button', className: 'env-space', textContent: `↖ ${tr('Parent group')}: ${parentGroup.name}` });
+        upBtn.addEventListener('click', () => editor.selectSceneGroup(parentGroup.id));
+        root.append(upBtn);
+      }
+    }
+
+    // Color swatches
+    const swatches = document.createElement('div');
+    swatches.className = 'env-group-swatches';
+    for (const col of SCENE_GROUP_COLORS) {
+      const btn = Object.assign(document.createElement('button'), { type: 'button', className: 'env-group-swatch' });
+      btn.style.background = col;
+      btn.classList.toggle('active', (group.color ?? SCENE_GROUP_COLORS[0]) === col);
+      btn.addEventListener('click', () => editor.updateSceneGroup(group.id, { color: col }));
+      swatches.append(btn);
+    }
+    root.append(swatches);
+
+    // Rig mode (AssignTrackParent · NE) vs Chroma per-object
+    const rigLabel = document.createElement('label');
+    rigLabel.className = 'adjust-check';
+    const rigBox = Object.assign(document.createElement('input'), { type: 'checkbox', checked: group.rig === true });
+    rigBox.addEventListener('change', () => editor.updateSceneGroup(group.id, { rig: rigBox.checked }));
+    rigLabel.append(rigBox, ` ${tr('Pivot rig (AssignTrackParent · NE)')}`);
+    root.append(rigLabel);
+    root.append(Object.assign(document.createElement('div'), {
+      className: 'nm-dim',
+      textContent: tr(group.rig === true
+        ? 'Noodle Extensions: moves, rotates and scales the whole group around one pivot using 1 rig track.'
+        : 'Chroma-only: organizes and selects objects together; motions apply per object without Noodle.'),
+    }));
+
+    // Pivot mode
+    const pivotKind = Array.isArray(group.pivot) ? 'custom' : (group.pivot ?? 'center');
+    const pivotRow = document.createElement('label');
+    pivotRow.className = 'env-field';
+    const pivotSelect = document.createElement('select');
+    for (const [val, txt] of [['center', tr('Auto center')], ['origin', tr('World origin (0, 0, 0)')], ['custom', tr('Custom point')]] as const) {
+      pivotSelect.append(Object.assign(document.createElement('option'), { value: val, textContent: txt }));
+    }
+    pivotSelect.value = pivotKind;
+    pivotSelect.addEventListener('change', () => {
+      const next: ScenePivot = pivotSelect.value === 'origin' ? 'origin' : pivotSelect.value === 'custom' ? editor.sceneGroupPivot(group.id) : 'center';
+      editor.updateSceneGroup(group.id, { pivot: next });
+    });
+    pivotRow.append(Object.assign(document.createElement('span'), { textContent: tr('Pivot') }), pivotSelect);
+    root.append(pivotRow);
+
+    if (Array.isArray(group.pivot)) {
+      const pRow = document.createElement('div');
+      pRow.className = 'env-line env-line-wide';
+      pRow.append(Object.assign(document.createElement('span'), { className: 'env-line-name', textContent: tr('Pivot X Y Z') }));
+      const drums = document.createElement('div');
+      drums.className = 'env-drums';
+      group.pivot.forEach((val, axis) => {
+        const cell = document.createElement('label');
+        cell.append(
+          Object.assign(document.createElement('span'), { className: ['axis-x', 'axis-y', 'axis-z'][axis]!, textContent: ['X', 'Y', 'Z'][axis]! }),
+          numberDrum(`env:grp:${group.id}:piv:${String(axis)}`, val, (next) => {
+            const p = [...(Array.isArray(group.pivot) ? group.pivot : [0, 0, 0])] as [number, number, number];
+            p[axis] = Math.round(next * 1000) / 1000;
+            editor.updateSceneGroup(group.id, { pivot: p });
+          }, { step: 0.25, min: -500, max: 500, digits: 2 }),
+        );
+        drums.append(cell);
+      });
+      pRow.append(drums);
+      root.append(pRow);
+    }
+
+    // Rig transform controls when rig === true
+    if (group.rig === true) {
+      root.append(Object.assign(document.createElement('div'), { className: 'env-subhead', textContent: tr('Rig transform (keyed at playhead)') }));
+      const shown = editor.sceneShown(gKey);
+      if (shown !== null) {
+        const rigLine = (label: string, part: 'position' | 'rotation' | 'scale', step: number, min: number, max: number) => {
+          const row = document.createElement('div');
+          row.className = 'env-line';
+          row.append(Object.assign(document.createElement('span'), { className: 'env-line-name', textContent: tr(label) }));
+          const drums = document.createElement('div');
+          drums.className = 'env-drums';
+          shown[part].forEach((value, axis) => {
+            const cell = document.createElement('label');
+            cell.append(
+              Object.assign(document.createElement('span'), { className: ['axis-x', 'axis-y', 'axis-z'][axis]!, textContent: ['X', 'Y', 'Z'][axis]! }),
+              numberDrum(`env:${gKey}:${part}:${String(axis)}`, value, (next) => editor.applyScene([gKey], (_k, vals) => {
+                const list = [...vals[part]] as [number, number, number];
+                list[axis] = Math.round(next * 1000) / 1000;
+                return { [part]: list };
+              }, `env:${gKey}:${part}`), { step, min, max, digits: 3 }),
+            );
+            drums.append(cell);
+          });
+          row.append(drums, this.keyButton([gKey], part), document.createElement('span'));
+          root.append(row);
+        };
+        rigLine('Position', 'position', 0.1, -500, 500);
+        rigLine('Turn', 'rotation', 1, -360, 360);
+        rigLine('Scale', 'scale', 0.05, 0, 200);
+      }
+    }
+
+    // Group actions
+    const actions = document.createElement('div');
+    actions.className = 'env-anim-actions';
+    const addMotion = Object.assign(document.createElement('button'), { type: 'button', textContent: tr('＋ Motion ▾') });
+    addMotion.addEventListener('click', () => {
+      const rect = addMotion.getBoundingClientRect();
+      setTimeout(() => showMenu(rect.left, rect.bottom + 2, MOTION_KINDS.map((kind) => ({ label: tr(MOTION_NAMES[kind]), action: () => editor.addMotion(gKey, kind) }))));
+    });
+    const totalElements = editor.sceneGroupElementCount(group.id);
+    const pickMembers = Object.assign(document.createElement('button'), { type: 'button', textContent: tr('Select members ({0})', totalElements) });
+    pickMembers.disabled = memberKeys.length === 0;
+    pickMembers.addEventListener('click', () => editor.selectEnv(memberKeys));
+    const splitBtn = Object.assign(document.createElement('button'), { type: 'button', textContent: tr('Split ▾'), title: tr('Split group into nested subgroups') });
+    splitBtn.disabled = totalElements < 2 || group.members.length === 0;
+    splitBtn.addEventListener('click', () => {
+      const rect = splitBtn.getBoundingClientRect();
+      setTimeout(() =>
+        showMenu(rect.left, rect.bottom + 2, [
+          { label: tr('Split into subgroups'), heading: true },
+          { label: tr('Left / Right'), hint: 'X < 0 / X ≥ 0', action: () => editor.splitSceneGroup(group.id, 'sides') },
+          { label: tr('Odd / Even'), hint: '1,3… / 2,4…', action: () => editor.splitSceneGroup(group.id, 'alternate') },
+          { label: tr('First / Second half'), action: () => editor.splitSceneGroup(group.id, 'halves') },
+          { label: tr('Equal parts'), action: () => editor.splitSceneGroup(group.id, 'chunks') },
+        ]),
+      );
+    });
+    actions.append(addMotion, pickMembers, splitBtn);
+    if (editor.hasMotionClipboard()) {
+      const pasteBtn = Object.assign(document.createElement('button'), { type: 'button', textContent: tr('Paste effect'), title: tr('Paste copied effect into this group (Ctrl+V)') });
+      pasteBtn.addEventListener('click', () => editor.pasteMotion(gKey));
+      actions.append(pasteBtn);
+    }
+    root.append(actions);
+
+    this.renderKeys(root);
+    const activeMotion = editor.motionSelection === null ? undefined : editor.sceneMotions().find((item) => item.id === editor.motionSelection);
+    if (activeMotion !== undefined) this.renderMotion(root, activeMotion);
+
+    // Subgroups list
+    const children = group.children ?? [];
+    if (children.length > 0) {
+      root.append(Object.assign(document.createElement('div'), { className: 'env-subhead', textContent: tr('Subgroups ({0})', children.length) }));
+      const subList = document.createElement('div');
+      subList.className = 'env-anim-list';
+      for (const child of children) {
+        const item = document.createElement('div');
+        item.className = 'env-anim-item';
+        const sw = Object.assign(document.createElement('span'), { className: 'env-swatch' });
+        sw.style.background = child.color ?? '#6aa6ff';
+        const title = Object.assign(document.createElement('span'), { textContent: `${child.name} (${String(editor.sceneGroupElementCount(child.id))})` });
+        title.style.cssText = 'flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer';
+        title.addEventListener('click', () => editor.selectSceneGroup(child.id));
+        const un = Object.assign(document.createElement('button'), { type: 'button', className: 'env-eye', textContent: '⤴', title: tr('Ungroup (keep members)') });
+        un.addEventListener('click', () => editor.ungroupSceneGroup(child.id));
+        const rm = Object.assign(document.createElement('button'), { type: 'button', className: 'env-eye', textContent: '✕', title: tr('Delete group') });
+        rm.addEventListener('click', () => editor.removeSceneGroup(child.id));
+        item.append(sw, title, un, rm);
+        subList.append(item);
+      }
+      root.append(subList);
+    }
+
+    // Members list
+    root.append(Object.assign(document.createElement('div'), { className: 'env-subhead', textContent: tr('Members ({0})', totalElements) }));
+    if (group.members.length === 0) {
+      root.append(Object.assign(document.createElement('div'), { className: 'nm-dim', textContent: tr('Drag objects onto this group in the tree, or right-click to add selected objects.') }));
+    } else {
+      const list = document.createElement('div');
+      list.className = 'env-anim-list';
+      for (const target of group.members.slice(0, 40)) {
+        const mk = editor.animKeyOf({ target, keys: {} });
+        const item = document.createElement('div');
+        item.className = 'env-anim-item';
+        const arrObj = target.startsWith('o:') && !target.includes('#') ? editor.sceneObjects().find((o) => `o:${o.uid}` === target && o.array !== undefined) : undefined;
+        const baseTitle = mk === null ? target : editor.thingName(mk);
+        const title = Object.assign(document.createElement('span'), { textContent: arrObj?.array !== undefined ? `${baseTitle} (×${String(arrayCount(arrObj.array))})` : baseTitle });
+        title.style.cssText = 'flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap';
+        title.addEventListener('click', () => mk !== null && editor.selectEnv([mk]));
+        const rm = Object.assign(document.createElement('button'), { type: 'button', className: 'env-eye', textContent: '✕', title: tr('Remove from group') });
+        rm.addEventListener('click', () => editor.setSceneGroupMembers(group.id, [target], 'remove'));
+        item.append(title, rm);
+        list.append(item);
+      }
+      if (group.members.length > 40) list.append(Object.assign(document.createElement('div'), { className: 'nm-dim', textContent: tr('…and {0} more', group.members.length - 40) }));
+      root.append(list);
+    }
+  }
+
   /** The fog: its four numbers, a few ready ones, back as the environment has it. */
   private renderFog(root: HTMLElement) {
     const editor = this.editor;
@@ -519,7 +1192,7 @@ export class EnvPanel {
       drums.className = 'env-drums';
       now[part].forEach((value, axis) => {
         const cell = document.createElement('label');
-        cell.append(Object.assign(document.createElement('span'), { textContent: ['X', 'Y', 'Z'][axis]! }), numberDrum(`env:player:${part}:${String(axis)}`, value, (next) => editor.applyScene(['p:player'], (_key, values) => {
+        cell.append(Object.assign(document.createElement('span'), { className: ['axis-x', 'axis-y', 'axis-z'][axis]!, textContent: ['X', 'Y', 'Z'][axis]! }), numberDrum(`env:player:${part}:${String(axis)}`, value, (next) => editor.applyScene(['p:player'], (_key, values) => {
           const list = [...values[part]] as [number, number, number];
           list[axis] = Math.round((list[axis]! + next - value) * 10000) / 10000;
           return { [part]: list };
@@ -607,14 +1280,59 @@ export class EnvPanel {
     const editor = this.editor;
     if (!editor.envSelection.includes(key)) editor.selectEnv([key]);
     const keys = editor.envSelection;
+    if (key.startsWith('o:') && key.includes('#')) {
+      const parentKey = key.slice(0, key.indexOf('#'));
+      const allGroups = editor.allSceneGroupsFlat();
+      const canMotion = editor.animTarget(key) !== null;
+      setTimeout(() =>
+        showMenu(event.clientX, event.clientY, [
+          { label: keys.length > 1 ? tr('Selected: {0}', keys.length) : editor.thingName(key), heading: true },
+          { label: tr('◆ Key all at playhead'), action: () => editor.addAnimKeys(keys, ['position', 'rotation', 'scale']) },
+          { label: tr('Select parent array'), action: () => editor.selectEnv([parentKey]) },
+          ...(canMotion
+            ? [
+                null,
+                ...(editor.hasMotionClipboard() ? [{ label: tr('Paste effect'), hint: 'Ctrl+V', action: () => editor.pasteMotion(key) }] : []),
+                { label: tr('＋ Motion from playhead'), heading: true },
+                ...MOTION_KINDS.map((kind) => ({ label: tr(MOTION_NAMES[kind]), action: () => editor.addMotion(key, kind) })),
+              ]
+            : []),
+          null,
+          { label: tr('＋ New group with this'), action: () => editor.addSceneGroup(editor.thingName(key), keys) },
+          ...(allGroups.length > 0 ? [null, { label: tr('Add to group'), heading: true }, ...allGroups.map(({ group: g, depth }) => ({ label: `${'  '.repeat(depth)}${depth > 0 ? '↳ ' : ''}${g.name}`, action: () => editor.setSceneGroupMembers(g.id, keys, 'add') }))] : []),
+          null,
+          { label: tr('✕ Remove animation'), disabled: keys.every((k) => editor.animOf(k) === undefined), action: () => editor.clearAnims(keys) },
+        ]),
+      );
+      return;
+    }
     const game = key.startsWith('g:');
+    const canMotion = editor.animTarget(key) !== null;
     setTimeout(() =>
       showMenu(event.clientX, event.clientY, [
         { label: tr('Selected: {0}', keys.length), heading: true },
         { label: '⧉ Copy', hint: 'Ctrl+D', action: () => this.copy() },
         { label: '⇋ Mirrored copy', hint: 'left to right', action: () => this.mirror() },
+        ...(canMotion
+          ? [
+              null,
+              ...(editor.hasMotionClipboard() ? [{ label: tr('Paste effect'), hint: 'Ctrl+V', action: () => editor.pasteMotion(key) }] : []),
+              { label: tr('＋ Motion from playhead'), heading: true },
+              ...MOTION_KINDS.map((kind) => ({ label: tr(MOTION_NAMES[kind]), action: () => editor.addMotion(key, kind) })),
+            ]
+          : []),
+        null,
         { label: 'Multiply', heading: true },
         ...ARRAY_KINDS.map((kind) => ({ label: ARRAY_NAMES[kind], action: () => editor.setArray(keys, (base) => defaultArray(kind, base)) })),
+        ...(() => {
+          const singleArr = keys.length === 1 && key.startsWith('o:') && !key.includes('#') ? editor.sceneObjects().find((o) => `o:${o.uid}` === key && o.array !== undefined) : undefined;
+          if (singleArr?.array === undefined) return [];
+          const n = arrayCount(singleArr.array);
+          return [
+            { label: tr('Select all copies (×{0})', n), action: () => editor.selectArrayAll(singleArr.uid) },
+            { label: tr('＋ Group from array (×{0})', n), action: () => editor.addSceneGroup(singleArr.name, [`o:${singleArr.uid}`]) },
+          ];
+        })(),
         ...(game
           ? [
               { label: 'Select all alike', hint: 'neighbours with the same name', action: () => editor.selectEnv(this.alike(key)) },
@@ -668,9 +1386,17 @@ export class EnvPanel {
     root.replaceChildren();
     const first = this.editor.envSelection[0];
     if (this.material !== null) this.renderMaterial(root, this.material);
-    else if (first === 'f:fog') this.renderFog(root);
-    else if (first === 'p:player') this.renderPlayer(root);
-    else this.renderObjects(root);
+    else if (this.editor.selectedSceneGroupId !== null && this.editor.sceneGroupById(this.editor.selectedSceneGroupId) !== undefined) this.renderGroup(root, this.editor.selectedSceneGroupId);
+    else if (first === 'f:fog') {
+      this.renderFog(root);
+      this.renderKeys(root);
+    } else if (first === 'p:player') this.renderPlayer(root);
+    else if (first !== undefined && this.editor.sceneValues(first) !== null) this.renderObjects(root);
+    else if (this.editor.animSelection.size > 0 || this.editor.motionSelection !== null) {
+      this.renderKeys(root);
+      const activeMotion = this.editor.motionSelection === null ? undefined : this.editor.sceneMotions().find((item) => item.id === this.editor.motionSelection);
+      if (activeMotion !== undefined) this.renderMotion(root, activeMotion);
+    } else this.renderObjects(root);
   }
 
   /** The sections open on the right (they stay as they were left). */
@@ -712,10 +1438,13 @@ export class EnvPanel {
     // the name, and what can be done with the picked — small buttons beside it
     const head = document.createElement('div');
     head.className = 'env-headline';
-    if (object !== undefined && keys.length === 1) {
+    if (object !== undefined && object.of === undefined && keys.length === 1) {
       const name = Object.assign(document.createElement('input'), { type: 'text', value: object.name, className: 'env-name-input' });
       name.addEventListener('change', () => editor.changeObjects([object.uid], (item) => (item.name = name.value.trim() || item.name)));
       head.append(name);
+    } else if (object?.of !== undefined && keys.length === 1) {
+      const title = Object.assign(document.createElement('h3'), { textContent: editor.thingName(first) });
+      head.append(title);
     } else {
       const title = Object.assign(document.createElement('h3'), { textContent: keys.length === 1 ? (node?.name ?? '') : tr('Objects picked: {0}', keys.length) });
       title.title = keys.length === 1 ? (now.id ?? '') : tr('Several selected: the drums and the 3D handles change all of them by the same amount (the numbers shown are the first one\'s).');
@@ -727,10 +1456,13 @@ export class EnvPanel {
       head.append(item);
     };
     const game = keys.filter((key) => key.startsWith('g:'));
-    const own = keys.filter((key) => key.startsWith('o:'));
-    icon(now.hidden ? '◌' : '👁', 'Hide the picked objects in the game (with everything inside them)', () => editor.applyScene(keys, () => ({ hidden: !now.hidden })));
-    icon('⧉', 'One more such object next to it (Ctrl+D)', () => this.copy(keys));
-    icon('⇋', 'A copy on the other side: left to right', () => this.mirror(keys));
+    const own = keys.filter((key) => key.startsWith('o:') && !key.includes('#'));
+    const isArrayItem = object?.of !== undefined && keys.length === 1;
+    if (!isArrayItem) {
+      icon(now.hidden ? '◌' : '👁', 'Hide the picked objects in the game (with everything inside them)', () => editor.applyScene(keys, () => ({ hidden: !now.hidden })));
+      icon('⧉', 'One more such object next to it (Ctrl+D)', () => this.copy(keys));
+      icon('⇋', 'A copy on the other side: left to right', () => this.mirror(keys));
+    }
     if (game.length > 0) icon('↺', 'Remove all changes of the selected game objects', () => editor.applyScene(keys, () => 'reset'));
     if (own.length > 0) icon('🗑', 'Delete the selected own objects (Delete)', () => this.remove(own));
     icon('⋯', 'More', (event) => {
@@ -752,7 +1484,7 @@ export class EnvPanel {
 
     const tabs = document.createElement('div');
     tabs.className = 'env-inspector-tabs';
-    for (const [id, label] of [['object', 'Object'], ['animation', 'Animation'], ['more', 'Multiplying']] as const) {
+    for (const [id, label] of [['object', 'Object'], ['animation', 'Animation'], ['more', 'Arrays & Code']] as const) {
       const button = Object.assign(document.createElement('button'), { type: 'button', textContent: tr(label), className: this.inspectorTab === id ? 'active' : '' });
       button.addEventListener('click', () => {
         this.inspectorTab = id;
@@ -761,21 +1493,37 @@ export class EnvPanel {
       tabs.append(button);
     }
     root.append(tabs);
-    if (this.inspectorTab === 'animation') {
+    // Always show selected keyframe parameters or active motion immediately, even when on the Object tab
+    if (this.inspectorTab !== 'animation') {
       this.renderKeys(root);
-      const motion = editor.motionsOf(first).find((item) => item.id === editor.motionSelection);
-      if (motion !== undefined) this.renderMotion(root, motion);
+      const activeMotion = editor.motionSelection === null ? undefined : editor.sceneMotions().find((item) => item.id === editor.motionSelection);
+      if (activeMotion !== undefined) this.renderMotion(root, activeMotion);
+    }
+    if (this.inspectorTab === 'animation') {
+      this.renderAnimationOverview(root, first, able, anim);
+      this.renderKeys(root);
+      const activeMotion = editor.motionSelection === null ? undefined : editor.sceneMotions().find((item) => item.id === editor.motionSelection);
+      if (activeMotion !== undefined) this.renderMotion(root, activeMotion);
       return;
     }
     if (this.inspectorTab === 'more') {
-      const array = object?.array;
-      if (array !== undefined && !this.arrayShown.has(object!.uid)) {
-        this.arrayShown.add(object!.uid);
-        this.folds.add('array');
+      if (isArrayItem && object?.of !== undefined) {
+        const goParent = Object.assign(document.createElement('button'), { type: 'button', textContent: tr('Select parent array') });
+        goParent.addEventListener('click', () => editor.selectEnv([`o:${object.of!}`]));
+        root.append(goParent);
+      } else {
+        const array = object?.array;
+        if (array !== undefined && !this.arrayShown.has(object!.uid)) {
+          this.arrayShown.add(object!.uid);
+          this.folds.add('array');
+        }
+        this.renderArray(this.fold(root, 'array', tr('Multiplying'), array === undefined ? '' : `${tr(ARRAY_NAMES[array.kind])} ×${String(arrayCount(array))}`), keys, object);
       }
-      this.renderArray(this.fold(root, 'array', tr('Multiplying'), array === undefined ? '' : `${tr(ARRAY_NAMES[array.kind])} ×${String(arrayCount(array))}`), keys, object);
       if (first.startsWith('g:') && keys.length === 1) this.renderRule(root, first);
       const written = this.fold(root, 'written', tr('How it\'s written into the map'));
+      if (keys.length === 1 && (first.startsWith('g:') || object?.kind === 'copy')) {
+        this.renderLookupOverride(written, first, now.id ?? object?.source ?? '', object);
+      }
       const commands = keys.flatMap((key) => {
         const values = editor.sceneValues(key);
         if (values === null) return [];
@@ -783,19 +1531,28 @@ export class EnvPanel {
         const edit = editor.sceneEdits().find((item) => item.id === values.id);
         return [edit === undefined ? null : sceneCommand(edit)];
       }).filter((command) => command !== null);
+      const jsonText = commands.length === 0 ? '' : commands.map((command) => JSON.stringify(command, null, 2)).join(',\n');
+      const bar = document.createElement('div');
+      bar.className = 'env-code-bar';
+      bar.append(Object.assign(document.createElement('span'), { className: 'nm-dim', textContent: commands.length === 0 ? tr('No JSON output yet') : tr('Chroma JSON') }));
+      const copyBtn = Object.assign(document.createElement('button'), { type: 'button', textContent: tr('📋 Copy') });
+      copyBtn.disabled = jsonText === '';
+      copyBtn.addEventListener('click', () => this.copyJson(jsonText, copyBtn));
+      bar.append(copyBtn);
+      written.append(bar);
       const code = document.createElement('pre');
       code.className = 'env-code';
-      code.textContent = commands.length === 0 ? tr('The object is unchanged — nothing is written into the map.\nid: {0}', now.id ?? '') : commands.map((command) => JSON.stringify(command, null, 2)).join(',\n');
+      code.textContent = commands.length === 0 ? tr('The object is unchanged — nothing is written into the map.\nid: {0}', now.id ?? '') : jsonText;
       written.append(code);
       return;
     }
 
     // where it stands: a line a part — its three numbers, its key, back as the game has it
     const ownShapes = new Set(editor.sceneObjects().filter((item) => item.kind === 'shape').map((item) => `o:${item.uid}`));
-    if (keys.every((key) => !ownShapes.has(key))) {
+    if (keys.every((key) => !ownShapes.has(key.includes('#') ? key.slice(0, key.indexOf('#')) : key))) {
       const space = now.space ?? 'local';
-      const toggle = Object.assign(document.createElement('button'), { type: 'button', className: 'env-space', textContent: space === 'world' ? 'World' : 'Local axes' });
-      toggle.title = space === 'world' ? 'World position and rotation (position / rotation). Click to switch to the parent\'s axes' : 'Position and rotation relative to the game parent (localPosition / localRotation). Click to switch to world space';
+      const toggle = Object.assign(document.createElement('button'), { type: 'button', className: 'env-space', textContent: space === 'world' ? tr('Save: World') : tr('Save: Local') });
+      toggle.title = space === 'world' ? tr('World position and rotation (position / rotation). Click to switch to the parent\'s axes') : tr('Position and rotation relative to the game parent (localPosition / localRotation). Click to switch to world space');
       toggle.addEventListener('click', () => editor.setSceneSpace(keys, space === 'world' ? 'local' : 'world'));
       root.append(toggle);
     }
@@ -811,7 +1568,7 @@ export class EnvPanel {
       now[part].forEach((value, axis) => {
         const cell = document.createElement('label');
         cell.append(
-          Object.assign(document.createElement('span'), { textContent: axes[axis]! }),
+          Object.assign(document.createElement('span'), { className: ['axis-x', 'axis-y', 'axis-z'][axis]!, textContent: axes[axis]! }),
           numberDrum(`env:${first}:${part}:${String(axis)}`, value, (next) =>
             // (every picked one changed by as much as the first)
             editor.applyScene(keys, (_key, values) => {
@@ -833,6 +1590,7 @@ export class EnvPanel {
       root.append(row);
     };
     const world = object?.kind === 'shape';
+    if (object?.of !== undefined) root.append(Object.assign(document.createElement('div'), { className: 'ins-note', textContent: tr('Array element: moving, rotating or scaling it sets an individual animation key at the current beat without breaking the array.') }));
     if (object?.ghost === true) root.append(Object.assign(document.createElement('div'), { className: 'ins-note', textContent: tr('A multiplied game object: the first one is the game object itself ({0}). To move everything, move it; here are the number and step of the copies.', object.source ?? '') }));
     else {
       line('Position', 'position', 0.1, -500, 500, world ? 'Position in the world, in metres: X — right, Y — up, Z — forward' : 'The object\'s own position relative to its parent, in metres: X right, Y up, Z forward');
@@ -849,6 +1607,133 @@ export class EnvPanel {
     if (object?.kind === 'shape') this.renderShape(root, object, keys);
   }
 
+  /** Useful Animation tab overview so it is never blank when no key is currently selected. */
+  private renderAnimationOverview(root: HTMLElement, first: string, able: readonly string[], anim: ReturnType<Editor['animOf']>) {
+    const editor = this.editor;
+    const actions = document.createElement('div');
+    actions.className = 'env-anim-actions';
+    const keyAll = Object.assign(document.createElement('button'), { type: 'button', textContent: tr('◆ Key at beat'), title: tr('Set position, rotation and scale keys at the current beat') });
+    keyAll.disabled = able.length === 0;
+    keyAll.addEventListener('click', () => editor.addAnimKeys(able, ANIM_PARTS));
+    actions.append(keyAll);
+    if (able.length > 0 && !first.startsWith('p:')) {
+      const addMotion = Object.assign(document.createElement('button'), { type: 'button', textContent: tr('＋ Motion ▾'), title: tr('Add a ready-made motion block from the current beat') });
+      addMotion.addEventListener('click', () => {
+        const rect = addMotion.getBoundingClientRect();
+        setTimeout(() => showMenu(rect.left, rect.bottom + 2, MOTION_KINDS.map((kind) => ({ label: tr(MOTION_NAMES[kind]), action: () => editor.addMotion(able[0]!, kind) }))));
+      });
+      actions.append(addMotion);
+    }
+    const motions = editor.motionsOf(first);
+    if (hasKeys(anim) || motions.length > 0) {
+      const clear = Object.assign(document.createElement('button'), { type: 'button', textContent: tr('✕ Clear'), title: tr('Remove all animation keys on the selected objects') });
+      clear.disabled = !able.some((key) => editor.animOf(key) !== undefined);
+      clear.addEventListener('click', () => editor.clearAnims(able));
+      actions.append(clear);
+    }
+    root.append(actions);
+
+    const partNames: Partial<Record<AnimPart, string>> = { position: 'Position', rotation: 'Turn', scale: 'Scale', alpha: 'Brightness', bloom: 'Glow', color: 'Color' };
+    const keyedParts = ALL_PARTS.filter((part) => (anim?.keys[part]?.length ?? 0) > 0);
+    if (keyedParts.length === 0 && motions.length === 0) {
+      root.append(Object.assign(document.createElement('div'), { className: 'ins-note', textContent: tr('No keys yet — click “◆ Key at beat”, press K, or turn on Auto-key to animate this object.') }));
+      return;
+    }
+    if (keyedParts.length > 0) {
+      const list = document.createElement('div');
+      list.className = 'env-anim-list';
+      for (const part of keyedParts) {
+        const count = anim!.keys[part]!.length;
+        const firstKey = [...anim!.keys[part]!].sort((a, b) => a.beat - b.beat)[0]!;
+        const item = document.createElement('button');
+        item.type = 'button';
+        item.className = 'env-anim-item';
+        item.classList.toggle('active', anim!.keys[part]!.some((k) => editor.animSelection.has(k.id)));
+        item.append(
+          Object.assign(document.createElement('span'), { textContent: `◆ ${tr(partNames[part] ?? part)}` }),
+          Object.assign(document.createElement('span'), { className: 'nm-dim', textContent: tr('Keys: {0}', count) }),
+        );
+        item.addEventListener('click', () => {
+          editor.seek(firstKey.beat);
+          editor.selectAnimKeys([firstKey.id]);
+        });
+        list.append(item);
+      }
+      root.append(list);
+    }
+    if (motions.length > 0) {
+      const list = document.createElement('div');
+      list.className = 'env-anim-list';
+      for (const motion of motions) {
+        const item = document.createElement('button');
+        item.type = 'button';
+        item.className = 'env-anim-item';
+        item.classList.toggle('active', editor.motionSelection === motion.id);
+        item.append(
+          Object.assign(document.createElement('span'), { textContent: `▶ ${tr(MOTION_NAMES[motion.kind])}` }),
+          Object.assign(document.createElement('span'), { className: 'nm-dim', textContent: `${motion.start}–${motion.end}` }),
+        );
+        item.addEventListener('click', () => {
+          editor.motionSelection = motion.id;
+          editor.emit('selection');
+        });
+        list.append(item);
+      }
+      root.append(list);
+    }
+  }
+
+  /** Manual override for Chroma id & lookupMethod on a game object or copy. */
+  private renderLookupOverride(root: HTMLElement, key: string, defaultId: string, object: SceneObject | undefined) {
+    const editor = this.editor;
+    const edit = object === undefined ? editor.sceneEdits().find((item) => item.id === defaultId) : undefined;
+    const curId = object !== undefined ? (object.lookupId ?? defaultId) : (edit?.lookupId ?? defaultId);
+    const curMethod: LookupMethod = object !== undefined ? (object.lookupMethod ?? 'Exact') : (edit?.lookupMethod ?? 'Exact');
+    const isCustom = (object !== undefined ? object.lookupId !== undefined || object.lookupMethod !== undefined : edit?.lookupId !== undefined || edit?.lookupMethod !== undefined);
+    const box = document.createElement('div');
+    box.className = 'env-lookup-box';
+    const header = document.createElement('div');
+    header.className = 'env-code-bar';
+    header.append(Object.assign(document.createElement('span'), { className: 'nm-dim', textContent: tr('Lookup rule (advanced)') }));
+    const reset = Object.assign(document.createElement('button'), { type: 'button', textContent: tr('↺ Auto') });
+    reset.disabled = !isCustom;
+    reset.title = tr('Reset id and lookupMethod back to automatic Exact match');
+    reset.addEventListener('click', () => editor.setSceneLookup(key, undefined, undefined));
+    header.append(reset);
+    box.append(header);
+
+    const methodRow = document.createElement('label');
+    methodRow.className = 'env-lookup-row';
+    const methodSelect = document.createElement('select');
+    for (const m of LOOKUP_METHODS) methodSelect.append(Object.assign(document.createElement('option'), { value: m, textContent: m }));
+    methodSelect.value = curMethod;
+    methodSelect.addEventListener('change', () => editor.setSceneLookup(key, idInput.value, methodSelect.value as LookupMethod));
+    methodRow.append(Object.assign(document.createElement('span'), { textContent: tr('Method') }), methodSelect);
+
+    const idRow = document.createElement('label');
+    idRow.className = 'env-lookup-row';
+    const idInput = Object.assign(document.createElement('input'), { type: 'text', value: curId, placeholder: defaultId });
+    idInput.title = tr('Custom Chroma id pattern (Regex, Contains, Exact…)');
+    idInput.addEventListener('change', () => editor.setSceneLookup(key, idInput.value, methodSelect.value as LookupMethod));
+    idRow.append(Object.assign(document.createElement('span'), { textContent: tr('Lookup ID') }), idInput);
+
+    box.append(methodRow, idRow);
+    root.append(box);
+  }
+
+  private copyJson(text: string, button: HTMLButtonElement) {
+    if (text === '') return;
+    void navigator.clipboard?.writeText(text).then(
+      () => {
+        const before = button.textContent;
+        button.textContent = tr('✓ Copied');
+        this.editor.setStatus(tr('JSON copied to clipboard'));
+        window.setTimeout(() => (button.textContent = before), 1400);
+      },
+      () => this.editor.setStatus(tr('Could not copy to clipboard')),
+    );
+  }
+
   /** A ready motion's settings: when, and what it does. */
   private renderMotion(root: HTMLElement, motion: SceneMotion) {
     const editor = this.editor;
@@ -857,6 +1742,9 @@ export class EnvPanel {
     const head = document.createElement('div');
     head.className = 'env-headline';
     head.append(Object.assign(document.createElement('h3'), { textContent: `▶ ${tr(MOTION_NAMES[motion.kind])}` }));
+    const copyBtn = Object.assign(document.createElement('button'), { type: 'button', className: 'env-icon', textContent: '⧉', title: tr('Copy effect (Ctrl+C)') });
+    copyBtn.addEventListener('click', () => editor.copyMotion(motion.id));
+    head.append(copyBtn);
     if (isPeriodic(motion)) {
       const bake = Object.assign(document.createElement('button'), { type: 'button', className: 'env-icon', textContent: '◆', title: tr('Turn into keys: the motion becomes ordinary keys (every quarter beat)') });
       bake.addEventListener('click', () => editor.bakeMotion(motion.id));
@@ -878,7 +1766,8 @@ export class EnvPanel {
       line.append(name, pair);
       box.append(line);
     };
-    const drum = (name: string, value: number, put: (item: SceneMotion, next: number) => void, options: { step: number; min: number; max: number; digits: number }) => numberDrum(`motion:${motion.id}:${name}`, value, (next) => set((item) => put(item, next), name), options);
+    const drum = (name: string, value: number, put: (item: SceneMotion, next: number) => void, options: { step: number; min?: number; max?: number; digits?: number; beats?: boolean }) => numberDrum(`motion:${motion.id}:${name}`, value, (next) => set((item) => put(item, next), name), options);
+    const beatStep = beatDrumStep(editor.snap);
     const choice = (options: [string, string][], value: string, put: (item: SceneMotion, next: string) => void) => {
       const select = document.createElement('select');
       for (const [id, text] of options) select.append(Object.assign(document.createElement('option'), { value: id, textContent: tr(text) }));
@@ -894,14 +1783,111 @@ export class EnvPanel {
       label.append(input, ` ${tr(text)}`);
       return label;
     };
-    const axes: [string, string][] = [['0', 'X'], ['1', 'Y'], ['2', 'Z']];
-    row('Beats', 'From which beat and for how many beats the motion lasts', drum('start', motion.start, (item, next) => (item.start = Math.max(0, next), item.end = item.start + (motion.end - motion.start)), { step: 0.25, min: 0, max: 100000, digits: 3 }), drum('length', motion.end - motion.start, (item, next) => (item.end = item.start + Math.max(0.25, next)), { step: 0.25, min: 0.25, max: 10000, digits: 3 }));
-    const axis = (label: string, all = false) => row(label, 'Axis of the motion', choice(all ? [...axes, ['3', 'all']] : axes, String(motion.axis), (item, next) => (item.axis = Number(next))));
-    const period = (hint: string) => row('Period, beats', hint, drum('period', motion.period, (item, next) => (item.period = Math.max(0.0625, next)), { step: 0.25, min: 0.0625, max: 1000, digits: 3 }));
+    row(
+      'Beats',
+      'From which beat and for how many beats the motion lasts',
+      drum(`start:${String(beatStep)}`, motion.start, (item, next) => ((item.start = Math.max(0, next)), (item.end = item.start + (motion.end - motion.start))), { step: beatStep, min: 0, max: 100000, beats: true }),
+      drum(`length:${String(beatStep)}`, motion.end - motion.start, (item, next) => (item.end = item.start + Math.max(1 / 64, next)), { step: beatStep, min: beatStep, max: 10000, beats: true }),
+    );
+    row(
+      'Layer',
+      'Timeline layer for organizing overlapping effects (all layers combine in 3D)',
+      drum('layer', motion.layer ?? 0, (item, next) => {
+        const lv = Math.max(0, Math.round(next));
+        item.layer = lv === 0 ? undefined : lv;
+      }, { step: 1, min: 0, max: 32, digits: 0 }),
+    );
+    const axis = (label: string, all = false) => {
+      const group = document.createElement('div');
+      group.className = 'env-axis-group';
+      const choices: [number, string, string][] = [
+        [0, 'X', 'axis-x'],
+        [1, 'Y', 'axis-y'],
+        [2, 'Z', 'axis-z'],
+        ...(all ? [[3, tr('all'), 'axis-all'] as [number, string, string]] : []),
+      ];
+      for (const [val, text, cls] of choices) {
+        const btn = Object.assign(document.createElement('button'), { type: 'button', textContent: text, className: `${cls}${motion.axis === val ? ' active' : ''}` });
+        btn.addEventListener('click', () => set((item) => (item.axis = val), 'axis'));
+        group.append(btn);
+      }
+      row(label, 'Axis of the motion', group);
+    };
+    const period = (hint: string) => row('Period, beats', hint, drum(`period:${String(beatStep)}`, motion.period, (item, next) => (item.period = Math.max(1 / 64, next)), { step: beatStep, min: beatStep, max: 1000, beats: true }));
     const reverse = () => box.append(check('The other way', motion.reverse === true, (item, next) => (item.reverse = next || undefined)));
-    if (motion.kind === 'orbit') {
+    const easingOptions: [string, string][] = EASINGS.map(([id, title]) => [id, title]);
+    if (motion.kind === 'transform') {
+      row('Δ Position', 'Offset in metres (X Y Z)', ...[0, 1, 2].map((k) => drum(`dpos${String(k)}`, motion.deltaPos?.[k] ?? 0, (item, next) => {
+        const d: [number, number, number] = [...(item.deltaPos ?? [0, 0, 0])];
+        d[k] = next;
+        item.deltaPos = d;
+      }, { step: 0.25, min: -500, max: 500, digits: 2 })));
+      row('Δ Turn, °', 'Extra rotation in degrees (X Y Z)', ...[0, 1, 2].map((k) => drum(`drot${String(k)}`, motion.deltaRot?.[k] ?? 0, (item, next) => {
+        const d: [number, number, number] = [...(item.deltaRot ?? [0, 0, 0])];
+        d[k] = next;
+        item.deltaRot = d;
+      }, { step: 5, min: -1080, max: 1080, digits: 1 })));
+      row('Δ Scale, ×', 'Size multiplier (1 = unchanged)', ...[0, 1, 2].map((k) => drum(`dscl${String(k)}`, motion.deltaScale?.[k] ?? 1, (item, next) => {
+        const d: [number, number, number] = [...(item.deltaScale ?? [1, 1, 1])];
+        d[k] = next;
+        item.deltaScale = d;
+      }, { step: 0.1, min: 0, max: 50, digits: 2 })));
+      row('Easing', 'Transition curve', choice(easingOptions, motion.easing ?? 'easeInOutQuad', (item, next) => (item.easing = next)));
+      row('Repeats', 'How many times the move plays inside the block', drum('repeat', motion.repeat ?? 1, (item, next) => (item.repeat = Math.max(1, Math.round(next))), { step: 1, min: 1, max: 64, digits: 0 }));
+      box.append(check('Back and forth (ping-pong)', motion.pingPong === true, (item, next) => (item.pingPong = next || undefined)));
+    } else if (motion.kind === 'visibility') {
+      row('Mode', 'Appear, disappear, or visible only during this block (scene act)', choice([['appear', 'Appear'], ['disappear', 'Disappear'], ['showOnly', 'Show only here']], motion.visMode ?? 'appear', (item, next) => (item.visMode = next as VisibilityMode)));
+      row('Style', 'How objects enter or leave the scene', choice([['pop', 'Pop (scale)'], ['rise', 'Rise from below'], ['drop', 'Drop from above'], ['instant', 'Instant switch']], motion.visStyle ?? 'pop', (item, next) => (item.visStyle = next as VisibilityStyle)));
+      if ((motion.visStyle ?? 'pop') === 'rise' || motion.visStyle === 'drop') {
+        row('Travel, m', 'How far objects rise or drop in metres', drum('size', motion.size || 6, (item, next) => (item.size = next), { step: 0.5, min: 0, max: 200, digits: 1 }));
+      }
+      if ((motion.visStyle ?? 'pop') !== 'instant') {
+        row('Easing', 'Entrance/exit curve', choice(easingOptions, motion.easing ?? 'easeOutBack', (item, next) => (item.easing = next)));
+      }
+    } else if (motion.kind === 'shake') {
+      row('What shakes', 'Shake position or rotation', choice([['position', 'position'], ['rotation', 'rotation']], motion.part ?? 'position', (item, next) => (item.part = next as 'position' | 'rotation')));
+      axis('Axes', true);
+      row('Strength', 'Shake amplitude (metres or degrees)', drum('size', motion.size, (item, next) => (item.size = Math.max(0, next)), { step: 0.05, min: 0, max: 100, digits: 2 }));
+      row('Step, beats', 'Beat interval between shake impulses', drum(`period:${String(beatStep)}`, motion.period, (item, next) => (item.period = Math.max(1 / 64, next)), { step: beatStep, min: beatStep, max: 4, beats: true }));
+      row('Decay', 'How much the shake fades by the end (0 — steady, 1 — fades to zero)', drum('decay', motion.decay ?? 0.6, (item, next) => (item.decay = Math.max(0, Math.min(1, next))), { step: 0.1, min: 0, max: 1, digits: 2 }));
+      row('Seed', 'Deterministic shake pattern number', seedControl(motion.seed ?? 1, (next) => set((item) => (item.seed = next), 'seed'), { min: 1, rerollTitle: 'New random shake pattern' }));
+    } else if (motion.kind === 'audio') {
+      const eqMode = motion.eqMode ?? (motion.band !== undefined && motion.eqLowHz === undefined ? 'band' : 'eq');
+      row('Mode', 'Equalizer splits frequencies from low (first/lower objects) to high (last/far objects)', choice([['eq', 'Equalizer (low → high)'], ['meter', 'Level meter (VU)'], ['level', 'Loudness wave'], ['band', 'Single band']], eqMode, (item, next) => (item.eqMode = next as SceneMotion['eqMode'])));
+      if (eqMode === 'band') {
+        row('Band', 'Frequency range of the song spectrum', choice([['bass', 'Bass (kick / sub)'], ['mid', 'Mids (vocals / synth)'], ['high', 'Highs (hats / air)']], motion.band ?? 'bass', (item, next) => (item.band = next as AudioBand)));
+      }
+      row('What changes', 'Which property reacts to the audio', choice([['scale', 'scale'], ['position', 'position'], ['rotation', 'rotation']], motion.part ?? 'scale', (item, next) => (item.part = next as SceneMotion['part'])));
+      axis('Axes', (motion.part ?? 'scale') === 'scale');
+      if ((motion.part ?? 'scale') === 'scale') {
+        box.append(check('Grow from base', motion.eqAnchorBase === true, (item, next) => (item.eqAnchorBase = next || undefined)));
+      }
+      row('Strength', 'How strongly the frequency level drives this property', drum('size', motion.size, (item, next) => (item.size = next), { step: 0.1, min: -100, max: 100, digits: 2 }));
+      if (eqMode !== 'band') {
+        row('Sensitivity', 'Auto-range gain multiplier (1 — normal)', drum('eqGain', motion.eqGain ?? 1, (item, next) => (item.eqGain = Math.max(0.05, next)), { step: 0.1, min: 0.05, max: 4, digits: 2 }));
+        row('Frequency, Hz', 'Low and high frequency limits across objects',
+          drum('eqLowHz', motion.eqLowHz ?? 40, (item, next) => (item.eqLowHz = Math.max(20, Math.min((item.eqHighHz ?? 12000) - 20, Math.round(next)))), { step: 20, min: 20, max: 8000, digits: 0 }),
+          drum('eqHighHz', motion.eqHighHz ?? 12000, (item, next) => (item.eqHighHz = Math.min(16000, Math.max((item.eqLowHz ?? 40) + 20, Math.round(next)))), { step: 200, min: 100, max: 16000, digits: 0 }),
+        );
+        row('Dies down in, beats', 'Release smoothing time in beats', drum(`eqRelease:${String(beatStep)}`, motion.eqRelease ?? 0.5, (item, next) => (item.eqRelease = Math.max(0, next)), { step: beatStep, min: 0, max: 8, beats: true }));
+        row('Step, beats', 'Audio sampling resolution in beats', drum(`eqStep:${String(beatStep)}`, motion.eqStep ?? 1 / 8, (item, next) => (item.eqStep = Math.max(1 / 64, next)), { step: Math.min(beatStep, 1 / 8), min: 1 / 64, max: 1, beats: true }));
+        if (eqMode === 'level') {
+          row('Wave delay, beats', 'Time lag between neighboring objects', drum(`eqDelay:${String(beatStep)}`, motion.eqDelay ?? 0.125, (item, next) => (item.eqDelay = Math.max(0, next)), { step: Math.min(beatStep, 1 / 16), min: 0, max: 4, beats: true }));
+        }
+      }
+    } else if (motion.kind === 'parent') {
+      const parentOpts: [string, string][] = [['player', tr('Player')]];
+      for (const g of editor.sceneGroups()) if (g.rig === true && `grp:${g.id}` !== motion.target) parentOpts.push([`grp:${g.id}`, `${g.name} (NE)`]);
+      for (const o of editor.sceneObjects()) if (`o:${o.uid}` !== motion.target) parentOpts.push([`o:${o.uid}`, o.name]);
+      row('Attach to', 'Temporary parent during this block (AssignTrackParent · Noodle Extensions)', choice(parentOpts, motion.parentTarget ?? 'player', (item, next) => (item.parentTarget = next)));
+    } else if (motion.kind === 'orbit') {
       axis('Around axis');
-      row('Radius, m', 'How far the circle\'s centre is from the object (the object starts where it stands)', drum('size', motion.size, (item, next) => (item.size = next), { step: 0.25, min: 0, max: 500, digits: 2 }));
+      const orbitingGroupPivot = motion.target.startsWith('grp:') && motion.aroundPivot !== false;
+      if (orbitingGroupPivot) {
+        box.append(Object.assign(document.createElement('div'), { className: 'nm-dim', textContent: tr('Orbit radius is the distance from each object to the group pivot.') }));
+      } else {
+        row('Radius, m', 'How far the circle\'s centre is from the object (the object starts where it stands)', drum('size', motion.size, (item, next) => (item.size = next), { step: 0.25, min: 0, max: 500, digits: 2 }));
+      }
       period('Beats for a full circle');
       reverse();
     } else if (motion.kind === 'swing') {
@@ -940,7 +1926,24 @@ export class EnvPanel {
       axis('On axis', (motion.part ?? 'scale') === 'scale');
       row('How much', (motion.part ?? 'scale') === 'scale' ? 'How many times bigger at value 1' : (motion.part ?? 'scale') === 'position' ? 'How many metres it moves at value 1' : 'How many degrees it turns at value 1', drum('size', motion.size, (item, next) => (item.size = next), { step: 0.1, min: -1000, max: 1000, digits: 2 }));
     }
-    box.append(Object.assign(document.createElement('div'), { className: 'nm-dim', textContent: tr(isPeriodic(motion) ? 'The motion adds to the object\'s keys.' : 'While the block lasts it replaces this property\'s keys. The preview shows the head, hands and game values only roughly — check in the game.') }));
+    // Group pivot toggle (works on both Pivot-Rig and non-rig Chroma groups)
+    const targetGroup = motion.target.startsWith('grp:') ? editor.sceneGroupById(motion.target.slice(4)) : undefined;
+    const targetObj = motion.target.startsWith('o:') ? editor.sceneObjects().find((o) => `o:${o.uid}` === motion.target) : undefined;
+    if (targetGroup !== undefined && (motion.kind === 'orbit' || motion.kind === 'spin' || motion.kind === 'swing' || motion.kind === 'pulse' || motion.kind === 'transform' || motion.kind === 'shake' || motion.kind === 'audio')) {
+      box.append(check('Around group pivot', motion.aroundPivot !== false, (item, next) => (item.aroundPivot = next ? undefined : false)));
+    }
+    // MoGraph group / array cascade controls (Order, Spread, Falloff)
+    const canCascade = motion.kind !== 'parent' && ((targetGroup !== undefined && targetGroup.rig !== true) || targetObj?.array !== undefined);
+    if (canCascade) {
+      box.append(Object.assign(document.createElement('div'), { className: 'env-subhead', textContent: tr('Group cascade (stagger)') }));
+      row('Order', 'Spatial order of elements across the cascade', choice(GROUP_ORDERS.map((o) => [o, GROUP_ORDER_NAMES[o]]), motion.order ?? 'tree', (item, next) => (item.order = next === 'tree' ? undefined : (next as GroupOrder))));
+      row('Spread, beats', 'Time delay from first to last element (0 — all move together)', drum(`spread:${String(beatStep)}`, motion.spread ?? 0, (item, next) => (item.spread = next <= 0 ? undefined : next), { step: beatStep, min: 0, max: Math.max(beatStep, (motion.end - motion.start) * 0.9), beats: true }));
+      row('Falloff', 'Amplitude gradient from first to last (-1..+1, 0 — uniform)', drum('falloff', motion.falloff ?? 0, (item, next) => (item.falloff = Math.abs(next) < 1e-4 ? undefined : next), { step: 0.1, min: -1, max: 1, digits: 2 }));
+      if (motion.order === 'random') {
+        row('Order seed', 'Deterministic random order number', seedControl(motion.seed ?? 1, (next) => set((item) => (item.seed = next), 'seed'), { min: 1, rerollTitle: 'Shuffle order' }));
+      }
+    }
+    box.append(Object.assign(document.createElement('div'), { className: 'nm-dim', textContent: tr(motion.kind === 'parent' ? 'Attaches at block start and detaches at block end (requires Noodle Extensions).' : isPeriodic(motion) ? 'The clip adds to the object\'s keys and optimizes automatically with pointDefinitions.' : 'While the block lasts it replaces this property\'s keys. The preview shows the head, hands and game values only roughly — check in the game.') }));
     root.append(box);
   }
 
@@ -957,7 +1960,7 @@ export class EnvPanel {
     name.title = tr('What the object is attached to: it moves with it (Noodle Extensions required)');
     const pair = document.createElement('div');
     pair.className = 'env-pair';
-    const shown = Object.assign(document.createElement('button'), { type: 'button', className: 'env-link-name', textContent: parent === null ? tr('none') : editor.thingName(parent) });
+    const shown = Object.assign(document.createElement('button'), { type: 'button', className: 'env-link-name', textContent: parent === null ? tr('No parent') : editor.thingName(parent) });
     shown.disabled = parent === null;
     shown.title = tr('Select the parent');
     shown.addEventListener('click', () => parent !== null && editor.selectEnv([parent]));
@@ -1008,40 +2011,183 @@ export class EnvPanel {
     body.append(row);
   }
 
-  /** The keys picked on the timeline: how it comes to them, their beat, how many times the part plays. */
+  /** Full keyframe parameters card: beat, easing, editable X/Y/Z (or color/scalar) values per channel, runs, curves & spline. */
   private renderKeys(root: HTMLElement) {
     const editor = this.editor;
     const picked = editor.sceneAnims().flatMap((anim) => ALL_PARTS.flatMap((part) => (anim.keys[part] ?? []).filter((key) => editor.animSelection.has(key.id)).map((key) => ({ key, part, anim }))));
     const one = picked[0];
     if (one === undefined) return;
-    const row = document.createElement('div');
-    row.className = 'env-line env-line-keys';
-    const name = Object.assign(document.createElement('span'), { className: 'env-line-name', textContent: picked.length === 1 ? tr('◆ Key') : tr('◆ Keys: {0}', picked.length) });
-    const controls = document.createElement('div');
-    controls.className = 'env-pair';
+    const box = document.createElement('div');
+    box.className = 'env-motion';
+
+    const ownerKeys = [...new Set(picked.map((p) => editor.animKeyOf(p.anim)).filter((k): k is string => k !== null))];
+    const ownerLabel = ownerKeys.length === 1 ? editor.thingName(ownerKeys[0]!) : ownerKeys.length > 1 ? tr('{0} objects', ownerKeys.length) : '';
+    const head = document.createElement('div');
+    head.className = 'env-headline';
+    head.append(
+      Object.assign(document.createElement('h3'), {
+        textContent: `${picked.length === 1 ? tr('◆ Key') : tr('◆ Keys: {0}', picked.length)}${ownerLabel ? ` · ${ownerLabel}` : ''}`,
+      }),
+    );
+    const copyBtn = Object.assign(document.createElement('button'), { type: 'button', className: 'env-icon', textContent: '⧉', title: tr('Copy selected keys (Ctrl+C)') });
+    copyBtn.addEventListener('click', () => editor.copyAnimKeys());
+    const remove = Object.assign(document.createElement('button'), { type: 'button', className: 'env-icon', textContent: '🗑', title: tr('Delete the selected keys (Delete)') });
+    remove.addEventListener('click', () => editor.removeAnimKeys(new Set(picked.map((item) => item.key.id))));
+    head.append(copyBtn, remove);
+    box.append(head);
+
+    // Beat row (when all selected keys share the same beat)
+    const sameBeat = picked.every((item) => Math.abs(item.key.beat - one.key.beat) < 1e-3);
+    if (sameBeat) {
+      const beatRow = document.createElement('div');
+      beatRow.className = 'env-line env-line-wide';
+      beatRow.append(Object.assign(document.createElement('span'), { className: 'env-line-name', textContent: tr('Beat') }));
+      const beatPair = document.createElement('div');
+      beatPair.className = 'env-pair';
+      const keyStep = beatDrumStep(editor.snap);
+      const ids = new Set(picked.map((item) => item.key.id));
+      beatPair.append(
+        numberDrum(`env:keybeat:${one.key.id}:${String(picked.length)}:${String(keyStep)}`, one.key.beat, (next) => editor.changeAnimKeys(ids, (key) => (key.beat = Math.max(0, next)), 'anim:beat'), { step: keyStep, min: 0, max: 100000, beats: true }),
+      );
+      beatRow.append(beatPair);
+      box.append(beatRow);
+    }
+
+    // Easing row (full width so easing names never truncate)
+    const metaRow = document.createElement('div');
+    metaRow.className = 'env-line env-line-wide';
+    metaRow.append(Object.assign(document.createElement('span'), { className: 'env-line-name', textContent: tr('Easing') }));
+    const metaPair = document.createElement('div');
+    metaPair.className = 'env-pair';
     const easing = document.createElement('select');
-    for (const [id, title] of EASINGS) easing.append(Object.assign(document.createElement('option'), { value: id, textContent: title }));
+    for (const [id, title] of EASINGS) easing.append(Object.assign(document.createElement('option'), { value: id, textContent: tr(title) }));
     easing.value = one.key.easing ?? 'easeLinear';
-    easing.title = 'How the object arrives at this key from the previous one';
-    // (the player: even moves only, unless the risk is taken)
+    easing.title = tr('How the object arrives at this key from the previous one');
     easing.disabled = picked.some((item) => item.anim.target === 'player') && !editor.playerRisky();
     easing.addEventListener('change', () => editor.changeAnimKeys(new Set(picked.map((item) => item.key.id)), (key) => (easing.value === 'easeLinear' ? delete key.easing : (key.easing = easing.value))));
-    controls.append(easing);
-    if (picked.length === 1) {
-      const beat = document.createElement('label');
-      beat.className = 'env-mini';
-      beat.title = 'Key beat';
-      beat.append(Object.assign(document.createElement('span'), { textContent: tr('beat') }), numberDrum(`env:key:${one.key.id}`, one.key.beat, (next) => editor.changeAnimKeys(new Set([one.key.id]), (key) => (key.beat = Math.max(0, next)), 'anim:beat'), { step: 0.25, min: 0, max: 100000, digits: 3 }));
-      controls.append(beat);
+    metaPair.append(easing);
+    metaRow.append(metaPair);
+    box.append(metaRow);
+
+    // Editable value rows per selected channel (Position, Turn, Scale, Color, Fog)
+    const PART_LABELS: Record<AnimPart, string> = {
+      position: 'Position',
+      rotation: 'Turn',
+      scale: 'Scale',
+      color: 'Color',
+      attenuation: 'Density',
+      offset: 'Offset',
+      startY: 'Floor',
+      height: 'Height',
+      alpha: 'Brightness',
+      bloom: 'Glow',
+    };
+    const byPart = new Map<AnimPart, typeof picked>();
+    for (const item of picked) {
+      let list = byPart.get(item.part);
+      if (list === undefined) byPart.set(item.part, (list = []));
+      list.push(item);
     }
+    for (const [part, items] of byPart) {
+      const firstKey = items[0]!.key;
+      const partIds = new Set(items.map((i) => i.key.id));
+      if (part === 'position' || part === 'rotation' || part === 'scale') {
+        const step = part === 'rotation' ? 1 : part === 'scale' ? 0.05 : 0.1;
+        const min = part === 'rotation' ? -1080 : part === 'scale' ? 0 : -500;
+        const max = part === 'rotation' ? 1080 : part === 'scale' ? 200 : 500;
+        const line = document.createElement('div');
+        line.className = 'env-line';
+        const label = Object.assign(document.createElement('span'), { className: 'env-line-name', textContent: tr(PART_LABELS[part]) });
+        if (items.length > 1) label.title = tr('Changes all {0} selected keys by the same offset', items.length);
+        line.append(label);
+        const drums = document.createElement('div');
+        drums.className = 'env-drums';
+        for (let axis = 0; axis < 3; axis++) {
+          const val = firstKey.value[axis] ?? (part === 'scale' ? 1 : 0);
+          const cell = document.createElement('label');
+          cell.append(
+            Object.assign(document.createElement('span'), { className: ['axis-x', 'axis-y', 'axis-z'][axis]!, textContent: ['X', 'Y', 'Z'][axis]! }),
+            numberDrum(
+              `env:keyval:${firstKey.id}:${part}:${String(axis)}:${String(items.length)}`,
+              val,
+              (next) => {
+                const rounded = Math.round(next * 1000) / 1000;
+                if (items.length === 1) {
+                  editor.changeAnimKeys(partIds, (key) => (key.value[axis] = rounded), `anim:val:${part}:${String(axis)}`);
+                } else {
+                  const curFirst = editor.sceneAnims().flatMap((a) => a.keys[part] ?? []).find((k) => k.id === firstKey.id)?.value[axis] ?? val;
+                  const delta = rounded - curFirst;
+                  editor.changeAnimKeys(partIds, (key) => (key.value[axis] = Math.round(((key.value[axis] ?? 0) + delta) * 1000) / 1000), `anim:val:${part}:${String(axis)}`);
+                }
+              },
+              { step, min, max, digits: 3 },
+            ),
+          );
+          drums.append(cell);
+        }
+        line.append(drums);
+        box.append(line);
+      } else if (part === 'color') {
+        const line = document.createElement('div');
+        line.className = 'env-line env-line-wide';
+        line.append(Object.assign(document.createElement('span'), { className: 'env-line-name', textContent: tr('Color') }));
+        const pair = document.createElement('div');
+        pair.className = 'env-pair';
+        const hex = (c: number) => Math.max(0, Math.min(255, Math.round(c * 255))).toString(16).padStart(2, '0');
+        const colInput = Object.assign(document.createElement('input'), {
+          type: 'color',
+          value: `#${hex(firstKey.value[0] ?? 1)}${hex(firstKey.value[1] ?? 1)}${hex(firstKey.value[2] ?? 1)}`,
+        });
+        colInput.addEventListener('input', () => {
+          const v = colInput.value;
+          const r = parseInt(v.slice(1, 3), 16) / 255;
+          const g = parseInt(v.slice(3, 5), 16) / 255;
+          const b = parseInt(v.slice(5, 7), 16) / 255;
+          editor.changeAnimKeys(partIds, (key) => {
+            key.value[0] = Math.round(r * 1000) / 1000;
+            key.value[1] = Math.round(g * 1000) / 1000;
+            key.value[2] = Math.round(b * 1000) / 1000;
+          }, 'anim:val:color');
+        });
+        const alphaDrum = numberDrum(
+          `env:keyval:${firstKey.id}:alpha`,
+          firstKey.value[3] ?? 1,
+          (next) => editor.changeAnimKeys(partIds, (key) => (key.value[3] = Math.max(0, Math.round(next * 1000) / 1000)), 'anim:val:alpha'),
+          { step: 0.05, min: 0, max: 10, digits: 2 },
+        );
+        pair.append(colInput, alphaDrum);
+        line.append(pair);
+        box.append(line);
+      } else {
+        const line = document.createElement('div');
+        line.className = 'env-line env-line-wide';
+        line.append(Object.assign(document.createElement('span'), { className: 'env-line-name', textContent: tr(PART_LABELS[part]) }));
+        const pair = document.createElement('div');
+        pair.className = 'env-pair';
+        pair.append(
+          numberDrum(
+            `env:keyval:${firstKey.id}:${part}`,
+            firstKey.value[0] ?? 0,
+            (next) => editor.changeAnimKeys(partIds, (key) => (key.value[0] = Math.round(next * 10000) / 10000), `anim:val:${part}`),
+            { step: part === 'attenuation' ? 0.0005 : 0.25, min: -1000, max: 1000, digits: 4 },
+          ),
+        );
+        line.append(pair);
+        box.append(line);
+      }
+    }
+
+    // Runs / Curves / Spline controls
+    const toolsRow = document.createElement('div');
+    toolsRow.className = 'env-line env-line-wide';
+    toolsRow.append(Object.assign(document.createElement('span'), { className: 'env-line-name', textContent: tr('Curves') }));
+    const controls = document.createElement('div');
+    controls.className = 'env-pair';
     const runs = document.createElement('label');
     runs.className = 'env-mini';
-    runs.title = 'How many times in a row this property\'s keys play (1 — once)';
+    runs.title = tr('How many times in a row this property\'s keys play (1 — once)');
     runs.append(Object.assign(document.createElement('span'), { textContent: '↻' }), numberDrum(`env:runs:${one.anim.target}:${one.part}`, animRuns(one.anim, one.part), (next) => editor.setAnimRuns(one.anim.target, one.part, next), { step: 1, min: 1, max: 64, digits: 0 }));
     controls.append(runs);
-    const remove = Object.assign(document.createElement('button'), { type: 'button', className: 'env-icon', textContent: '🗑', title: 'Delete the selected keys (Delete)' });
-    remove.addEventListener('click', () => editor.removeAnimKeys(new Set(picked.map((item) => item.key.id))));
-    // (the curves: opened in the part's line on the timeline; the smooth curve through the keys)
     const thing = editor.animKeyOf(one.anim);
     const curve = Object.assign(document.createElement('button'), { type: 'button', className: 'env-icon', textContent: '〰', title: tr('This property\'s curves — in its line on the timeline') });
     curve.disabled = thing === null;
@@ -1054,8 +2200,10 @@ export class EnvPanel {
       smooth.addEventListener('click', () => editor.setAnimSpline(one.anim.target, one.part, one.anim.spline?.[one.part] !== true));
       controls.append(smooth);
     }
-    row.append(name, controls, remove);
-    root.append(row);
+    toolsRow.append(controls);
+    box.append(toolsRow);
+
+    root.append(box);
   }
 
 
@@ -1090,21 +2238,56 @@ export class EnvPanel {
       root.append(line);
     };
     const one = (name: string, value: number, put: (next: SceneArray, value: number) => void, options: { step: number; min: number; max: number; digits: number }) => numberDrum(`env:array:${uid}:${name}`, value, (next) => set((item) => put(item, next), name), options);
-    const three = (name: string, values: readonly number[], put: (next: SceneArray, axis: number, value: number) => void, options: { step: number; min: number; max: number; digits: number }) => values.map((value, axis) => one(`${name}:${String(axis)}`, value, (item, next) => put(item, axis, next), options));
+    const three = (name: string, values: readonly number[], put: (next: SceneArray, axis: number, value: number) => void, options: { step: number; min: number; max: number; digits: number }) =>
+      values.map((value, axis) => {
+        const cell = document.createElement('span');
+        cell.className = 'env-axis-cell';
+        cell.append(
+          Object.assign(document.createElement('span'), { className: ['axis-x', 'axis-y', 'axis-z'][axis]!, textContent: ['X', 'Y', 'Z'][axis]! }),
+          one(`${name}:${String(axis)}`, value, (item, next) => put(item, axis, next), options),
+        );
+        return cell;
+      });
     const count = { step: 1, min: 1, max: 500, digits: 0 };
     const metres = { step: 0.5, min: -500, max: 500, digits: 2 };
     const degrees = { step: 5, min: -360, max: 360, digits: 1 };
     if (array.kind === 'row') {
       field('How many in all', 'How many objects in the row, the first included', one('count', array.count, (item, next) => item.kind === 'row' && (item.count = Math.round(next)), count));
-      field('Step, m (X Y Z)', 'How far each next one is moved from the previous', ...three('step', array.step, (item, axis, next) => item.kind === 'row' && (item.step[axis] = next), metres));
+      const absStep = array.step.map((v) => Math.abs(v));
+      const activeAxis: 0 | 1 | 2 = absStep[1]! > absStep[0]! && absStep[1]! >= absStep[2]! ? 1 : absStep[2]! > absStep[0]! && absStep[2]! > absStep[1]! ? 2 : 0;
+      const axisRow = document.createElement('div');
+      axisRow.className = 'env-axis-group';
+      (['X', 'Y', 'Z'] as const).forEach((name, at) => {
+        const btn = Object.assign(document.createElement('button'), { type: 'button', textContent: name, className: `${['axis-x', 'axis-y', 'axis-z'][at]!}${activeAxis === at ? ' active' : ''}` });
+        btn.addEventListener('click', () =>
+          set((item) => {
+            if (item.kind !== 'row') return;
+            const currentVal = item.step[activeAxis]!;
+            const mag = Math.abs(currentVal) > 1e-4 ? currentVal : 2;
+            item.step = [0, 0, 0];
+            item.step[at] = mag;
+          }, 'axis'),
+        );
+        axisRow.append(btn);
+      });
+      field('Along axis', 'Quickly align the row along X, Y or Z', axisRow);
+      field('Step, m', 'Distance between neighbours along the selected axis', one(`stepAxis:${String(activeAxis)}`, array.step[activeAxis]!, (item, next) => {
+        if (item.kind !== 'row') return;
+        item.step = [0, 0, 0];
+        item.step[activeAxis] = next;
+      }, metres));
+      field('Step, m (X Y Z)', 'Fine 3-axis step for diagonal rows', ...three('step', array.step, (item, axis, next) => item.kind === 'row' && (item.step[axis] = next), metres));
       field('Extra turn, ° (X Y Z)', 'How much each next one is turned relative to the previous', ...three('turn', array.turn, (item, axis, next) => item.kind === 'row' && (item.turn[axis] = next), degrees));
       field('Size growth', 'How many times each next one is bigger than the previous (1 — all the same)', one('grow', array.grow, (item, next) => item.kind === 'row' && (item.grow = next), { step: 0.05, min: 0.1, max: 3, digits: 2 }));
     } else if (array.kind === 'circle') {
       field('How many in all', 'How many objects around the circle, the first included', one('count', array.count, (item, next) => item.kind === 'circle' && (item.count = Math.round(next)), count));
-      const axis = document.createElement('select');
-      ['X', 'Y', 'Z'].forEach((name, at) => axis.append(Object.assign(document.createElement('option'), { value: String(at), textContent: name })));
-      axis.value = String(array.axis);
-      axis.addEventListener('change', () => set((item) => item.kind === 'circle' && (item.axis = Number(axis.value) as 0 | 1 | 2), 'axis'));
+      const axis = document.createElement('div');
+      axis.className = 'env-axis-group';
+      (['X', 'Y', 'Z'] as const).forEach((name, at) => {
+        const btn = Object.assign(document.createElement('button'), { type: 'button', textContent: name, className: `${['axis-x', 'axis-y', 'axis-z'][at]!}${array.axis === at ? ' active' : ''}` });
+        btn.addEventListener('click', () => set((item) => item.kind === 'circle' && (item.axis = at as 0 | 1 | 2), 'axis'));
+        axis.append(btn);
+      });
       field('Around axis', 'The axis the circle goes around: Y — horizontally around a pole, Z — as a wheel facing the player', axis);
       field('Centre, m (X Y Z)', 'The point the objects stand around; the radius is the distance from the first object to it', ...three('centre', array.centre, (item, at, next) => item.kind === 'circle' && (item.centre[at] = next), metres));
       field('Arc, °', '360 — a full circle; less — a part of it from the first object', one('angle', array.angle, (item, next) => item.kind === 'circle' && (item.angle = next), { step: 15, min: -360, max: 360, digits: 1 }));
@@ -1123,13 +2306,19 @@ export class EnvPanel {
       field('Volume, m (X Y Z)', 'Size of the area around the first object in which the rest are scattered', ...three('size', array.size, (item, at, next) => item.kind === 'scatter' && (item.size[at] = Math.max(0, next)), { ...metres, min: 0 }));
       field('Rotation spread, °', 'How strongly each is randomly turned (0 — all like the first)', one('turn', array.turn, (item, next) => item.kind === 'scatter' && (item.turn = next), { step: 15, min: 0, max: 180, digits: 0 }));
       field('Size from / to', 'Random size of each — as a multiple of the first', one('sizeFrom', array.sizeFrom, (item, next) => item.kind === 'scatter' && (item.sizeFrom = next), { step: 0.1, min: 0.05, max: 10, digits: 2 }), one('sizeTo', array.sizeTo, (item, next) => item.kind === 'scatter' && (item.sizeTo = next), { step: 0.1, min: 0.05, max: 10, digits: 2 }));
-      const again = Object.assign(document.createElement('button'), { type: 'button', textContent: '🎲 Another', title: 'Scatter differently (the same number — the same scatter)' });
-      again.addEventListener('click', () => set((item) => item.kind === 'scatter' && (item.seed = item.seed + 1), 'seed'));
-      field('Scatter no.', 'The number of the random scatter: the same number always gives the same result', one('seed', array.seed, (item, next) => item.kind === 'scatter' && (item.seed = Math.round(next)), { step: 1, min: 1, max: 9999, digits: 0 }), again);
+      field('Scatter no.', 'The number of the random scatter: the same number always gives the same result', seedControl(array.seed, (next) => set((item) => item.kind === 'scatter' && (item.seed = next), 'seed'), { min: 1, rerollTitle: 'Scatter differently (the same number — the same scatter)' }));
     }
-    const apart = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Make separate', title: 'Each copy becomes an ordinary object: they can be moved one by one, but the number and step can no longer be changed' });
+    const nTotal = arrayCount(array);
+    const arrayActions = document.createElement('div');
+    arrayActions.className = 'env-anim-actions';
+    const selAll = Object.assign(document.createElement('button'), { type: 'button', textContent: tr('Select all (×{0})', nTotal), title: tr('Select the original and all copies of this array') });
+    selAll.addEventListener('click', () => editor.selectArrayAll(uid));
+    const toGroup = Object.assign(document.createElement('button'), { type: 'button', textContent: tr('＋ Group (×{0})', nTotal), title: tr('Create a timeline group linked to this array — changing the count automatically updates the group') });
+    toGroup.addEventListener('click', () => editor.addSceneGroup(object.name, [`o:${uid}`]));
+    const apart = Object.assign(document.createElement('button'), { type: 'button', textContent: tr('Make separate'), title: tr('Each copy becomes an ordinary object: they can be moved one by one, but the number and step can no longer be changed') });
     apart.addEventListener('click', () => editor.detachArrays([uid]));
-    root.append(apart);
+    arrayActions.append(selAll, toGroup, apart);
+    root.append(arrayActions);
   }
 
   /** A shape's own settings: what it is, what it's made of, its lamp. */
@@ -1232,7 +2421,13 @@ export class EnvPanel {
       editor.addGroup(lamps.length === 1 ? lamps[0]!.name : tr('Scene lights ({0})', all.length), all.map((item) => ({ kind: 'light' as const, type: item.light!.type, id: item.light!.id })));
       editor.setStatus(tr('Light group created: it appeared as a row on the “Lights” tab'));
     });
-    row('Lights', type, ...(shapes.length === 1 ? [id] : []), group);
+    root.append(Object.assign(document.createElement('div'), { className: 'env-subhead', textContent: tr('Light events') }));
+    row(tr('Group'), type);
+    const lightRow = document.createElement('div');
+    lightRow.className = 'env-light-row';
+    if (shapes.length === 1) lightRow.append(id);
+    lightRow.append(group);
+    row(tr('Light ID'), lightRow);
   }
 
   /** A material: its name, look and colour (all the shapes made of it change with it). */
@@ -1355,7 +2550,15 @@ export class EnvPanel {
     const written = document.createElement('details');
     written.className = 'env-written';
     written.append(Object.assign(document.createElement('summary'), { textContent: tr('How it\'s written into the map') }));
-    written.append(Object.assign(document.createElement('pre'), { textContent: JSON.stringify({ [name]: materialCommand(material) }, null, 2) }));
+    const matJson = JSON.stringify({ [name]: materialCommand(material) }, null, 2);
+    const matBar = document.createElement('div');
+    matBar.className = 'env-code-bar';
+    matBar.style.marginTop = '6px';
+    matBar.append(Object.assign(document.createElement('span'), { className: 'nm-dim', textContent: tr('Chroma JSON') }));
+    const matCopy = Object.assign(document.createElement('button'), { type: 'button', textContent: tr('📋 Copy') });
+    matCopy.addEventListener('click', () => this.copyJson(matJson, matCopy));
+    matBar.append(matCopy);
+    written.append(matBar, Object.assign(document.createElement('pre'), { textContent: matJson }));
     root.append(written);
   }
 }

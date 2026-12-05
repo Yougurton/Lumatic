@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Derived from ChroViewer (GPL-2.0-only, © Umbranoxio), modified for Lumatic
 import type { BpmEvent, Difficulty } from './types';
 
 export function bootstrapBpmEvents(events: BpmEvent[], songBpm: number): BpmEvent[] {

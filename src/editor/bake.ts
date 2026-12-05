@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import { clipLights, clipPriority, type ClipColor, type LightClip, type LightGroup, type RawEvent, type Rgb } from './model';
 
 /**
@@ -83,9 +84,28 @@ function clipKeyframes(clip: LightClip, scheme: SchemeColors, until: number, han
   else if (clip.startMode === 'fadeIn') {
     frames.push(keyframe(clip.start, 'on', dark(c0), scheme));
     const up = clip.start + Math.max(0.01, Math.min(clip.fadeIn, span));
-    if (up < end - 1e-6 || (!cut && up <= end + 1e-6)) frames.push(keyframe(up, 'trans', c0, scheme));
+    if (up < end - 1e-6) frames.push(keyframe(up, 'trans', c0, scheme));
+    else if (cut && end > clip.start + 1e-6) {
+      // Partial fadeIn cut by a later clip: ramp to the brightness reached at `end` instead of staying dark
+      const frac = Math.min(1, Math.max(0, (end - clip.start) / Math.max(0.01, Math.min(clip.fadeIn, span))));
+      frames.push(keyframe(end, 'trans', { ...c0, brightness: c0.brightness * frac }, scheme));
+    } else if (!cut && up <= end + 1e-6 && clip.endMode !== 'fade' && clip.endColor === null) {
+      frames.push(keyframe(up, 'trans', c0, scheme));
+    }
   } else frames.push(keyframe(clip.start, 'on', c0, scheme));
-  if (cut) return { frames, cut };
+  if (cut) {
+    if (clip.startMode !== 'fade' && clip.startMode !== 'fadeIn' && (clip.endMode === 'fade' || clip.endColor !== null) && end > clip.start + 1e-6) {
+      // Partial ramp/fadeOut cut by a later clip: interpolate to the value reached at `end`
+      const t = Math.min(1, Math.max(0, (end - clip.start) / Math.max(1e-6, span)));
+      const lastCol = clip.endMode === 'fade' ? dark(clip.endColor ?? c0) : clip.endColor!;
+      const a = resolveRgb(c0, scheme);
+      const b = resolveRgb(lastCol, scheme);
+      const rgb: Rgb = clip.hsv === true ? lerpHsv(a, b, t) : [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+      const brightness = c0.brightness + (lastCol.brightness - c0.brightness) * t;
+      frames.push(keyframe(end, 'trans', { ref: 'custom', rgb, brightness }, scheme));
+    }
+    return { frames, cut };
+  }
   if (clip.startMode === 'fade') {
     // (the game's fade ends in the dark by itself)
     if (clip.endMode === 'off' && !handOver) frames.push(keyframe(clip.end, 'off', null, scheme));
@@ -194,29 +214,68 @@ function bakeLight(clips: readonly BakeClip[], scheme: SchemeColors, secondsPerB
     const added: Keyframe[] = [];
     onLayer.forEach((clip, index) => {
       const next = onLayer.slice(index + 1).find((other) => other.start > clip.start - 1e-9 && other.start < clip.end + 1e-9 && other !== clip);
+      // A clip completely shadowed at its exact start beat by a later clip on the same layer emits nothing
+      if (next !== undefined && next.start <= clip.start + 1e-9) return;
       const until = next === undefined ? clip.end : Math.min(clip.end, next.start);
       // (a later clip of this layer starting right where this one ends takes over: no going back
       // to the layer below in between)
       const handOver = next !== undefined && next.start <= clip.end + 1e-9;
       const { frames, cut } = withBlend(clipKeyframes(clip, scheme, until, handOver, beatsPerSecond), clip);
       const end = cut ? until : clip.end;
-      // the layers below don't show while it lasts — but a transition of theirs ending right where it
-      // starts stays: it is how they got there (a fade out finishing as this one comes on; without
-      // it the light would stay fully lit up to here)
-      kept = kept.filter((frame) => frame.beat < clip.start - 1e-9 || (frame.kind === 'trans' && frame.beat <= clip.start + 1e-9) || frame.beat >= end - 1e-9);
+      // If `below` is mid-transition across `clip.start` (an active state before `clip.start` followed by a
+      // `trans` after `clip.start`), emit the interpolated `trans` at `clip.start` so the ramp from before
+      // `clip.start` reaches the right intermediate color/brightness instead of freezing flat until `clip.start`.
+      const prevBelow = [...below].reverse().find((frame) => frame.beat <= clip.start + 1e-9);
+      const nextBelow = below.find((frame) => frame.beat > clip.start + 1e-9);
+      const cutBelowRamp =
+        prevBelow !== undefined &&
+        prevBelow.kind !== 'off' &&
+        nextBelow !== undefined &&
+        nextBelow.kind === 'trans';
+      if (cutBelowRamp && !kept.some((frame) => frame.kind === 'trans' && Math.abs(frame.beat - clip.start) <= 1e-9)) {
+        const atStart = stateAt(below, clip.start, secondsPerBeat);
+        if (atStart !== null) added.push(keyframe(clip.start, 'trans', atStart.color, scheme));
+      }
+      // The layers below don't show while `clip` lasts:
+      // - Keep a `below` transition finishing right at `clip.start` (how `below` got there).
+      // - At `frame.beat === end`, ONLY keep new starts (`on`/`flash`/`fade`) from `below` — NEVER keep `below`'s
+      //   `trans` or `off` at `end`, which would wrongly fade or kill the upper clip.
+      kept = kept.filter(
+        (frame) =>
+          frame.beat < clip.start - 1e-9 ||
+          (frame.kind === 'trans' && frame.beat <= clip.start + 1e-9) ||
+          frame.beat > end + 1e-9 ||
+          (Math.abs(frame.beat - end) <= 1e-9 && (frame.kind === 'on' || frame.kind === 'flash' || frame.kind === 'fade')),
+      );
       if (!cut && !handOver && clip.endMode !== 'stay' && below.length > 0) {
-        const under = stateAt(below, end, secondsPerBeat);
-        if (under !== null) {
-          // back to what's underneath: fading into it, or straight back to it
-          const restore: ClipColor = under.resting?.color ?? under.color;
-          if (clip.endMode === 'fade') {
-            const last = frames.pop();
-            if (last !== undefined && last.kind === 'trans') frames.push(keyframe(end, 'trans', restore, scheme));
-            else if (last !== undefined) frames.push(last);
-          } else {
+        // Does a lower-rank clip start fresh right at `end` (e.g. parent group sharp `on` at beat 12
+        // right where a subgroup's `fade` ends at beat 12)? If so, let this clip finish its own end
+        // cleanly and let `below`'s sharp start fire right after — do NOT merge them into a smooth fade-in!
+        const belowStartsAtEnd = below.some((frame) => Math.abs(frame.beat - end) <= 1e-6 && (frame.kind === 'on' || frame.kind === 'flash' || frame.kind === 'fade'));
+        if (belowStartsAtEnd) {
+          if (clip.endMode === 'off') {
             const offAt = frames.findIndex((frame) => frame.kind === 'off' && Math.abs(frame.beat - end) < 1e-9);
             if (offAt >= 0) frames.splice(offAt, 1);
-            frames.push(keyframe(end, 'on', restore, scheme));
+          }
+          // For `endMode === 'fade'`: keep `clip`'s `trans (dark)` at `end` (rank 0), followed by `below`'s `on` at `end` (rank 2).
+        } else {
+          const under = stateAt(below, end, secondsPerBeat);
+          if (under !== null) {
+            // Back to an ongoing clip underneath: fading into it, or snapping straight back to it
+            const restore: ClipColor = under.resting?.color ?? under.color;
+            if (clip.endMode === 'fade') {
+              const last = frames.at(-1);
+              if (last !== undefined && last.kind === 'trans' && Math.abs(last.beat - end) < 1e-6) {
+                frames.pop();
+                frames.push(keyframe(end, 'trans', restore, scheme));
+              } else {
+                frames.push(keyframe(end, 'trans', restore, scheme));
+              }
+            } else {
+              const offAt = frames.findIndex((frame) => frame.kind === 'off' && Math.abs(frame.beat - end) < 1e-9);
+              if (offAt >= 0) frames.splice(offAt, 1);
+              frames.push(keyframe(end, 'on', restore, scheme));
+            }
           }
         }
       }
@@ -296,7 +355,7 @@ export function bakeLights(
       }
     }
     for (const event of merged.values()) {
-      if (event.lightIds !== undefined && known.length > 0 && event.lightIds.length >= known.length && known.every((id) => event.lightIds!.includes(id))) {
+      if (event.lightIds !== undefined && known.length > 0 && ids.length === known.length && event.lightIds.length >= known.length && known.every((id) => event.lightIds!.includes(id))) {
         delete event.lightIds;
       }
       out.push(event);

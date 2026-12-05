@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import type { Editor } from './editor';
 import { difficultyFile, difficultyVersion, loadProject, projectFileName } from './map-io';
 import { emptyDifficulty } from './new-map';

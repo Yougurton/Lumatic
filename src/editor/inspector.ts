@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import { BPM_EVENT_TYPE, type Editor } from './editor';
 import { tr } from './i18n';
 import { openColorPick, pickFromScreen } from './color-pick';
@@ -8,7 +9,7 @@ import { laserDialog } from './laser-dialog';
 import { holdWhileTyping, labeled, select, toggle } from './gls-editor';
 import { isLasers, isZoom, type RingBlock, type RingSpin } from './rings';
 import { RingEditor } from './ring-editor';
-import { beatDrumStep, gridSelect, numberDrum, wheelSlider } from './grids';
+import { beatDrumStep, gridSelect, numberDrum, seedControl, wheelSlider } from './grids';
 import { resolveRgb, shiftHue } from './bake';
 import type { SoundMode } from './sound-effect';
 import { KIND_NAMES, mixColor, waveLength, waveSteps, type Direction, type Effect, type EffectParams, type FireShape, type StrobePattern } from './effects';
@@ -379,7 +380,7 @@ export class Inspector {
       root.append(remove);
       return;
     }
-    root.append(this.numberField('Layer', source.layer, 1, (value) => this.apply((target) => (target.layer = Math.max(0, Math.round(value))))));
+    root.append(this.drumField('Layer', source.layer, 1, (value) => this.apply((target) => (target.layer = Math.max(0, Math.round(value))))));
     if (clips.length === 1) {
       const clip = clips[0]!;
       root.append(
@@ -590,10 +591,7 @@ export class Inspector {
       ];
       root.append(this.section('Lights', this.buttons(together, p.pattern === 'all' ? 'all' : 'each', (value) => change((params) => (params.pattern = value === 'all' ? 'all' : 'alternate')))));
       if (!vibrato) {
-        const reroll = document.createElement('button');
-        reroll.textContent = '🎲 Another flicker';
-        reroll.addEventListener('click', () => change((params) => (params.seed = Math.floor(Math.random() * 1e6))));
-        root.append(reroll);
+        root.append(this.section('Random seed', seedControl(p.seed, (next) => change((params) => (params.seed = next)), { min: 1, rerollTitle: 'Another flicker' })));
       }
     }
     if (effect.kind === 'sound') {
@@ -635,10 +633,7 @@ export class Inspector {
     }
     if (effect.kind === 'twinkle') {
       root.append(this.slider('Share of lights at a time', p.density, 0.05, 1, 0.05, (value) => change((params) => (params.density = value))));
-      const reroll = document.createElement('button');
-      reroll.textContent = '🎲 Another pattern';
-      reroll.addEventListener('click', () => change((params) => (params.seed = Math.floor(Math.random() * 1e6))));
-      root.append(reroll);
+      root.append(this.section('Random seed', seedControl(p.seed, (next) => change((params) => (params.seed = next)), { min: 1, rerollTitle: 'Another pattern' })));
     }
     root.append(this.section('Flash start', this.buttons(START_MODES, p.startMode, (mode) => change((params) => (params.startMode = mode)))));
     if (p.startMode === 'fadeIn') root.append(this.drumField('Fade in, beats', p.fadeIn, 0.0625, (value) => change((params) => (params.fadeIn = Math.max(0.01, value)))));
@@ -750,6 +745,7 @@ export class Inspector {
       // a tempo change: the BPM from here on
       this.root.append(this.numberField('BPM from here', first.floatValue, 1, (value) => editor.updateRaw(ids, (event) => (event.floatValue = Math.min(2000, Math.max(1, Math.round(value * 1000) / 1000))))));
       note(tr('The song starts at {0} BPM. The grid, time and spectrogram follow the new tempo from this beat; written to the file as bpmEvents (v3) or event 100 (v2).', Math.round(editor.songBpm * 1000) / 1000));
+      note(tr('Tip: only change BPM when the song itself changes tempo — for faster/denser notes, change the Grid step instead. If the song’s initial BPM or alignment is off from the start, fix it in Map Properties («Properties»).'));
       return;
     }
     if (type === 12 || type === 13) {
@@ -1080,7 +1076,8 @@ export class Inspector {
     const min = typeof options === 'function' ? 0 : (options.min ?? 0);
     const wrap = document.createElement('div');
     wrap.className = 'ins-drum';
-    wrap.append(Object.assign(document.createElement('span'), { textContent: label }), numberDrum(label, value, then, { step: step > 0 ? step : 0.25, min, digits: 4, beats: step < 1 }));
+    const isBeats = step < 1;
+    wrap.append(Object.assign(document.createElement('span'), { textContent: label }), numberDrum(label, value, then, { step: step > 0 ? step : 0.25, min, ...(isBeats ? { beats: true } : { digits: 4 }) }));
     return wrap;
   }
 

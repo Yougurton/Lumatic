@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Derived from ChroViewer (GPL-2.0-only, © Umbranoxio), modified for Lumatic
 import type { Group, IUniform, Object3D, ShaderMaterial } from 'three';
 
 import { SPECTRUM_SAMPLES } from '../../core/lighting/spectrogram';

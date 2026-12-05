@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Derived from ChroViewer (GPL-2.0-only, © Umbranoxio), modified for Lumatic
 import { MAP_POINT_LIGHT_COUNT } from '../materials/shared';
 import { ACES_CHUNK, BASE_COLOR_CHUNK, DXT5_NORMAL_CHUNK, FOG_CHUNK } from './chunks';
 
@@ -157,7 +159,8 @@ varying vec4 vScreenPos;
 ${ACES_CHUNK}
 ${FOG_CHUNK}
 void main() {
-  vec4 albedo = vec4(chroToneMap(_Color), _ColorAlpha);
+  vec3 unlitCol = _WorkbenchShading > 0.5 ? max(chroToneMap(_Color), vec3(0.14)) : chroToneMap(_Color);
+  vec4 albedo = vec4(unlitCol, _ColorAlpha);
   albedo = applyChroFog(albedo, vScreenPos, vWorldPos, _FogStartOffset, _FogScale);
   gl_FragColor = clamp(albedo, 0.0, 1.0);
   #include <colorspace_fragment>
@@ -263,8 +266,19 @@ void main() {
   #endif
   float reflectionWeight = _Smoothness * mix(0.4, 2.0, _Metallic);
   vec3 reflectionColor = mix(vec3(1.0), _Color, _Metallic);
+  vec3 waterLit = reflection * reflectionColor * _ReflectionIntensity * reflectionWeight;
+  if (_WorkbenchShading > 0.5) {
+    vec3 wbAlbedo = max(_Color, vec3(0.10, 0.16, 0.22));
+    vec3 wbRight = normalize(cross(vec3(0.0, 1.0, 0.0), viewDirection) + vec3(0.0001, 0.0, 0.0));
+    vec3 wbCamUp = normalize(cross(viewDirection, wbRight));
+    vec3 wbKeyDir = normalize(viewDirection * 0.72 + wbRight * 0.42 + wbCamUp * 0.55);
+    float wbKey = max(dot(normal, wbKeyDir), 0.0);
+    float wbHemi = 0.5 + 0.5 * clamp(normal.y, -1.0, 1.0);
+    float wbSpec = pow(max(dot(normal, normalize(wbKeyDir + viewDirection)), 0.0), 24.0) * 0.14;
+    waterLit += wbAlbedo * (0.28 + 0.46 * wbKey + 0.14 * wbHemi) + vec3(wbSpec);
+  }
   vec4 albedo = vec4(
-    chroToneMap(reflection * reflectionColor * _ReflectionIntensity * reflectionWeight),
+    chroToneMap(waterLit),
     _ColorAlpha
   );
   float fogStartOffset = _FogStartOffset + _FallingFogStartOffset * (1.0 - clamp(normal.y, 0.0, 1.0));
@@ -604,6 +618,22 @@ void main() {
   float reflectionWeight = smoothness * mix(0.4, 2.0, metallic);
   calculated += reflection * reflectionWeight * _ReflectionIntensity;
   #endif
+  if (_WorkbenchShading > 0.5) {
+    // Static uniform studio fill light: keeps all surface textures (diffuse, normal, dirt/occlusion,
+    // metal/smoothness, emission, reflections) and optional map light events visible underneath.
+    vec3 wbAlbedo = max(albedo, vec3(0.14));
+    vec3 wbRight = normalize(cross(vec3(0.0, 1.0, 0.0), viewDirection) + vec3(0.0001, 0.0, 0.0));
+    vec3 wbCamUp = normalize(cross(viewDirection, wbRight));
+    vec3 wbKeyDir = normalize(viewDirection * 0.72 + wbRight * 0.42 + wbCamUp * 0.55);
+    vec3 wbFillDir = normalize(viewDirection * 0.45 - wbRight * 0.65 - wbCamUp * 0.25);
+    float wbKey = max(dot(normal, wbKeyDir), 0.0);
+    float wbFill = max(dot(normal, wbFillDir), 0.0);
+    float wbBack = max(dot(normal, -viewDirection), 0.0) * 0.22;
+    float wbHemi = 0.5 + 0.5 * clamp(normal.y, -1.0, 1.0);
+    float wbLight = 0.30 + 0.52 * wbKey + 0.20 * wbFill + 0.14 * wbHemi + wbBack;
+    float wbSpec = pow(max(dot(normal, normalize(wbKeyDir + viewDirection)), 0.0), 18.0) * 0.10;
+    calculated += wbAlbedo * wbLight + vec3(wbSpec);
+  }
   #ifdef OCCLUSION
     #ifdef OCCLUSION_DIRT
   // (the surface's own picture — stone, dirt — darkening what the lights give it)
@@ -788,7 +818,7 @@ void main() {
   #ifdef VERTEX_EMISSION_MAIN_EFFECT
   color.a += vVertexColor.a * vVertexColor.a * _EmissionColorAlpha * _VertexEmissionBloomIntensity;
   #endif
-  if (_GroundFadeEnabled != 0.0) {
+  if (_GroundFadeEnabled != 0.0 && _WorkbenchShading < 0.5) {
     color *= clamp((vWorldPos.y + _GroundFadeOffset) * _GroundFadeScale, 0.0, 1.0);
   }
   #ifndef TONE_MAP_BEFORE_EMISSION
@@ -810,7 +840,7 @@ void main() {
   #else
   color = applyChroFog(color, vScreenPos, vWorldPos, _FogStartOffset, _FogScale * fogSuppression);
   #endif
-  if (_DistanceDarkeningEnabled != 0.0) {
+  if (_DistanceDarkeningEnabled != 0.0 && _WorkbenchShading < 0.5) {
     vec3 offset = vWorldPos - _DarkeningCenter;
     float distanceAlongAxis = max(0.0, dot(offset, normalize(_DarkeningDirection)));
     float factor = clamp(distanceAlongAxis * _DarkeningScale, 0.0, 1.0) * _DarkeningIntensity;

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 /**
  * The editor's settings (kept in this computer's storage, like the hotkeys): the language, what Ctrl+V
  * does, the 3D view, the timeline, the sound, saving. Read with `settings()`; changed with
@@ -63,8 +64,10 @@ export interface Settings {
   metronome: boolean;
   /** A click at the start of every event on the picked row while playing. */
   eventClicks: boolean;
-  /** On the notes side: a hit sound on every note while playing. */
+  /** Legacy boolean kept synced with `noteHitsMode !== 'off'`. */
   noteHits: boolean;
+  /** Where note hit sounds play while previewing: off, Notes tab only, or all modes (Notes, Lights, Scene). */
+  noteHitsMode: 'off' | 'notes' | 'all';
   /** …how loud (0–1). */
   noteHitVolume: number;
   /** The map checker's rules switched off (their ids). */
@@ -123,6 +126,7 @@ export const DEFAULT_SETTINGS: Settings = {
   metronome: false,
   eventClicks: false,
   noteHits: true,
+  noteHitsMode: 'all',
   noteHitVolume: 0.6,
   disabledChecks: [],
   checkSources: ['BSMG', 'BL', 'SS'],
@@ -141,7 +145,10 @@ export const DEFAULT_SETTINGS: Settings = {
 const STORAGE = 'lumatic.settings';
 let current: Settings = { ...DEFAULT_SETTINGS };
 try {
-  current = { ...DEFAULT_SETTINGS, ...(JSON.parse(localStorage.getItem(STORAGE) ?? '{}') as Partial<Settings>) };
+  const stored = JSON.parse(localStorage.getItem(STORAGE) ?? '{}') as Partial<Settings>;
+  current = { ...DEFAULT_SETTINGS, ...stored };
+  if (stored.noteHitsMode === undefined && stored.noteHits === false) current.noteHitsMode = 'off';
+  current.noteHits = current.noteHitsMode !== 'off';
 } catch {
   current = { ...DEFAULT_SETTINGS };
 }

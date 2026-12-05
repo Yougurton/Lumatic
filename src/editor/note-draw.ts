@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import type { MapNote } from './notes';
 
 /** The arrow's turn as the game has it (degrees; 0: a down note). */

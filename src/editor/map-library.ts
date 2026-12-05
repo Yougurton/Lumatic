@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import { environmentCatalog } from '../engine/renderer/environment/environment-catalog';
 import { openLibraryMap, type GameInstallation, type MapFolder, type MapLibraryEntry, type MapLibraryKind } from './platform';
 import { setSettings, settings } from './settings';

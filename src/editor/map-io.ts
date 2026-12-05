@@ -1,7 +1,9 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import { parseInfo } from '../engine/core/beatmap/info';
 import { parseDifficulty } from '../engine/core/beatmap/parse';
 import { parseMapPackage, type ParsedMapPackage } from '../engine/mapfile/parse-map-package';
 import type { DifficultyRow } from '../engine/mapfile/viewer-types';
+import { writeHiddenAiMarkerToDifficulty, type AiProvenance } from './ai-provenance';
 import type { OutEvent } from './bake';
 import { newId, type Bookmark, type LightGroup, type Project } from './model';
 import { chromaCustomData, RING_BLOCK_NAMES, TRACK_PREFIX, type RingAnimation, type RingEnhancement } from './rings';
@@ -169,6 +171,7 @@ export function writeDifficulty(
   bookmarks?: readonly Bookmark[],
   environment?: { previous: EnvironmentFragment | undefined; next: EnvironmentFragment },
   objects?: MapObjects,
+  aiProvenance?: AiProvenance,
 ): string {
   const version = difficultyVersion(original);
   const root = JSON.parse(original) as Record<string, unknown>;
@@ -181,6 +184,7 @@ export function writeDifficulty(
   }
   if (bookmarks !== undefined && version !== '4') writeBookmarks(root, bookmarks, version === '2');
   if (rings !== undefined && version !== '4') writeRingChroma(root, rings.enhancements, rings.animations, version === '2');
+  if (aiProvenance !== undefined && version !== '4') writeHiddenAiMarkerToDifficulty(root, aiProvenance, version === '2');
   const sorted = [...events].sort((a, b) => a.beat - b.beat);
   // (the tempo changes: v2's own events of type 100; v3's bpmEvents)
   const tempo = sorted.filter((event) => event.type === 100 && (event.floatValue ?? 0) > 0);
@@ -278,6 +282,20 @@ export function requirementsOf(infoText: string, difficulty: string): string[] {
   }
   for (const entry of (info.difficultyBeatmaps ?? []) as Record<string, unknown>[]) {
     if (entry.beatmapDataFilename === difficulty) return ((entry.customData as Record<string, unknown> | undefined)?.requirements as string[] | undefined) ?? [];
+  }
+  return [];
+}
+
+/** The mods Info.dat suggests for the difficulty. */
+export function suggestionsOf(infoText: string, difficulty: string): string[] {
+  const info = JSON.parse(infoText) as Record<string, unknown>;
+  for (const set of (info._difficultyBeatmapSets ?? []) as { _difficultyBeatmaps?: Record<string, unknown>[] }[]) {
+    for (const entry of set._difficultyBeatmaps ?? []) {
+      if (entry._beatmapFilename === difficulty) return ((entry._customData as Record<string, unknown> | undefined)?._suggestions as string[] | undefined) ?? [];
+    }
+  }
+  for (const entry of (info.difficultyBeatmaps ?? []) as Record<string, unknown>[]) {
+    if (entry.beatmapDataFilename === difficulty) return ((entry.customData as Record<string, unknown> | undefined)?.suggestions as string[] | undefined) ?? [];
   }
   return [];
 }

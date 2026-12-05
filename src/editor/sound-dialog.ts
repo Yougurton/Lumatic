@@ -1,7 +1,9 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import type { Editor, LightRow } from './editor';
 import { isLightRow } from './editor';
 import type { ClipColor, LightClip } from './model';
 import { BANDS, pickOnsets, type Onset } from './onsets';
+import { seedControl } from './grids';
 
 /**
  * "Light from the sound": where a band of the song hits (the kick drum, the snare, the hi-hats…),
@@ -41,6 +43,7 @@ export function soundDialog(editor: Editor, row: LightRow | null = null) {
     colors: 'alternate' as Colors,
     strength: true,
     spread: 'all' as Spread,
+    seed: 1,
   };
   editor.startTrying();
 
@@ -73,6 +76,7 @@ export function soundDialog(editor: Editor, row: LightRow | null = null) {
       <label>Color <select data-id="colors">${options([['alternate', 'left / right in turn'], ['left', 'left'], ['right', 'right'], ['white', 'white'], ['brush', 'like the brush']])}</select></label>
       <label>Over rows <select data-id="spread">${options([['all', 'on all at once'], ['turns', 'in turn'], ['random', 'scattered']])}</select></label>
     </div>
+    <div class="steps-line" data-id="seed-row"><span class="adjust-head">Random seed</span><span data-id="seed-host"></span></div>
     <label class="adjust-check"><input type="checkbox" data-id="strength"> Stronger hit — brighter light</label>
     <div class="adjust-head">Rows</div>
     <div class="adjust-rows" data-id="rows"></div>
@@ -105,6 +109,7 @@ export function soundDialog(editor: Editor, row: LightRow | null = null) {
     el<HTMLInputElement>('strength').checked = settings.strength;
     el('sensitivity-value').textContent = settings.sensitivity.toFixed(2);
     el('length-label').style.visibility = settings.look === 'until-next' || settings.look === 'fade' ? 'hidden' : '';
+    el('seed-row').hidden = settings.spread !== 'random';
     box.querySelectorAll<HTMLElement>('[data-band]').forEach((button) => button.classList.toggle('active', button.dataset.band === settings.band));
   };
   for (const key of fields) {
@@ -121,6 +126,12 @@ export function soundDialog(editor: Editor, row: LightRow | null = null) {
       schedule();
     });
   }
+  el('seed-host').replaceChildren(
+    seedControl(settings.seed, (next) => {
+      settings.seed = next;
+      schedule();
+    }, { min: 1, rerollTitle: 'Another random seed' }),
+  );
   el<HTMLInputElement>('strength').addEventListener('change', () => {
     settings.strength = el<HTMLInputElement>('strength').checked;
     schedule();
@@ -148,7 +159,7 @@ export function soundDialog(editor: Editor, row: LightRow | null = null) {
   const clipsFor = (onsets: Onset[]): LightClip[] => {
     const targets = checks.filter((item) => item.check.checked).map((item) => item.row);
     if (targets.length === 0) return [];
-    seed = 1;
+    seed = Math.max(1, Math.round(settings.seed)) || 1;
     // (on the grid: one hit per step, the stronger)
     const hits = new Map<number, Onset & { beat: number }>();
     for (const onset of onsets) {

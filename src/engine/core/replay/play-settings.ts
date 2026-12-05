@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Derived from ChroViewer (GPL-2.0-only, © Umbranoxio), modified for Lumatic
 import type { InfoColorScheme } from '../beatmap/info';
 import { DEFAULT_COLORS, type Rgb } from '../colors';
 import type { ReplayColor, ReplayMetadata } from './types';

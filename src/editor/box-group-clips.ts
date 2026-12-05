@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import type { EventBox, EventBoxGroup, LightColorEvent } from '../engine/core/beatmap/types';
 import { expandGlsEvents, type ExpandedGlsEvent } from '../engine/core/lighting/gls-events';
 import { glsColorTween } from '../engine/core/lighting/gls-sampling';

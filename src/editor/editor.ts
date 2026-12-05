@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import { SongSpectrum } from '../engine/core/lighting/spectrogram';
 import { bootstrapBpmEvents, createBpmConverter } from '../engine/core/beatmap/bpm';
 import { ringTickSeconds } from '../engine/core/lighting/ring-motion';
@@ -7,10 +8,13 @@ import { parseNoodleBeatmap, type NoodleBeatmapData } from '../engine/core/noodl
 import { EMPTY_CHROMA_ENVIRONMENT, parseV2ChromaEnvironment, parseV3ChromaEnvironment, type ChromaEnvironmentData } from '../engine/core/chroma-environment';
 import { createAudioClock, createSilentClock, type SongClock } from '../engine/core/clock/song-clock';
 import type { DifficultyRow } from '../engine/mapfile/viewer-types';
+import { absorbAiSummary, detectAiProvenanceFromTexts, recordAiEdit, upsertInfoContributor, writeAiProvenanceToInfo, type AiDomain } from './ai-provenance';
 import { bakeLights, rawEvents, type OutEvent, type SchemeColors } from './bake';
 import { importEvents } from './import';
-import { difficultyFile, difficultyVersion, loadMap, loadProject, projectFileName, readBookmarks, readBpmChanges, requirementsOf, setRequirements, suggestChroma, writeDifficulty, type LoadedMap } from './map-io';
-import { EMPTY_FRAGMENT, fragmentRequirements, geometrySystems, hasMods, isEmptyFragment, loadPreset, modsFragment, ringSystemParts, type EnvironmentFragment, type EnvironmentMods } from './environment-mods';
+import { difficultyFile, difficultyVersion, loadMap, loadProject, projectFileName, readBookmarks, readBpmChanges, requirementsOf, setRequirements, suggestChroma, suggestionsOf, writeDifficulty, type LoadedMap } from './map-io';
+import { EMPTY_FRAGMENT, expandGroupTargets, findPreset, findSceneGroup, fragmentRequirements, geometrySystems, hasMods, isDescendantSceneGroup, isEmptyFragment, loadPreset, modsFragment, parentOfSceneGroup, removeSceneGroupById, ringSystemParts, SCENE_GROUP_COLORS, sceneGroupMembers, walkSceneGroups, type EnvironmentFragment, type EnvironmentMods, type LookupMethod, type SceneGroup, type ScenePivot } from './environment-mods';
+import { createAudioSampler, memberWindow, orderMembers, scheduleMotionForMember } from './scene-clips';
+import type { SceneEffectPreset } from './scene-presets';
 import { setInfoEnvironment } from './map-settings';
 import { loadEnvironmentData } from '../engine/renderer/environment/environment-worker-client';
 import { environmentLookupIds } from '../engine/renderer/environment/chroma-environment';
@@ -38,22 +42,23 @@ import {
   type StartMode,
 } from './model';
 import { clipRank, resolveRgb } from './bake';
-import { buildEffect, childrenSignature, defaultParams, effectItems, effectNeededLength, KIND_NAMES, type Effect, type EffectExtras, type EffectKind, type EffectParams } from './effects';
+import { buildEffect, childrenSignature, defaultParams, effectItems, effectNeededLength, effectNeedsChroma, KIND_NAMES, type Effect, type EffectExtras, type EffectKind, type EffectParams } from './effects';
 import { defaultGls } from './gls';
 import { adjustClips, type Adjustment } from './adjust';
 import { laserEvents } from './lasers';
 import { writeMapColors, type MapColors } from './map-colors';
 import type { BoxGroupBlock } from './box-groups';
 import { colorSchemeForDifficulty, parseInfo, type InfoColorScheme } from '../engine/core/beatmap/info';
-import { findBandFlux } from './audio-tools';
+import { findBandFlux, findBpm } from './audio-tools';
+import type { BpmResult } from './bpm-detect';
 import { BANDS } from './onsets';
 import { lightGroupName, otherEventName, setEnvironmentTracks } from './names';
 import type { MapFolder } from './platform';
 import { choose } from './menu';
 import { tr, translate } from './i18n';
 import { copyName, expandObjects, isLightShader, sceneCommand, type FogValues, type SceneLink, type TubeValues, SHADERS, SHAPES, type SceneEdit, type SceneMaterial, type SceneObject } from './environment-mods';
-import { arrayCount, type SceneArray } from './env-array';
-import { ALL_PARTS, animValue, defaultMotion, hasKeys, isPeriodic, linkDelta, motionParts, movedValue, partsOf, placingMatrix, type AnimKey, type AnimPart, type MotionKind, type SceneAnim, type SceneMotion } from './env-anim';
+import { arrayCount, mirrored, mirroredArray, type SceneArray } from './env-array';
+import { ALL_PARTS, animValue, defaultMotion, hasKeys, isPeriodic, linkDelta, motionParts, movedLinkDelta, movedValue, normalizeRigMotions, offsetAnim, partsOf, pivotMemberPlacing, placingMatrix, usesGroupPivot, type AnimKey, type AnimPart, type MotionKind, type SceneAnim, type SceneMotion } from './env-anim';
 import { localFromWorld, localOf, sceneTree, worldMatrix } from './env-scene';
 import { Matrix4 } from 'three';
 import type { LightInfo, Preview } from './preview';
@@ -62,7 +67,7 @@ import { readPreview, writePreview } from './map-settings';
 import { settings } from './settings';
 import { checkMap, type MapIssue } from './checks';
 import { jumpOf } from './jump';
-import { allObjects, chainFromNote, directionOf, objectSpan, usesNoodlePlaces, noteRolls, readFakeWalls, strobeWalls, type MapWall, emptyObjects, engineObjects, readObjects, unsupported, type MapObjects, type ObjectKind, type WallKind } from './notes';
+import { allObjects, chainFromNote, directionOf, findAttachedArcs, objectSpan, syncAttachedArcs, usesNoodlePlaces, noteRolls, readFakeWalls, strobeWalls, type MapNote, type MapWall, emptyObjects, engineObjects, readObjects, unsupported, type MapObjects, type ObjectKind, type WallKind } from './notes';
 import { effectiveNoteJumpSpeed } from '../engine/core/beatmap/info';
 import { createRingRotationSampler, deterministicRingRandom } from '../engine/core/lighting/ring-motion';
 import type { BasicEvent } from '../engine/core/beatmap/types';
@@ -111,6 +116,21 @@ export interface ShownClip {
    *  lower); 'background': drawn on something around it (under it — shown dim, not clickable: the
    *  row stays free to draw on). */
   role: 'own' | 'inner' | 'background';
+  /** True when a specific Lights layer is focused and this clip lives on a different layer. */
+  dimmed?: boolean;
+}
+
+/** Armed Scene effect brush (from the 2nd "Effects" tab or 3rd "Custom Effects" tab — works like Lights' library brush). */
+export type SceneTool =
+  | { kind: 'motion'; cardId: string; name: string; motionKind: MotionKind; length: number; patch?: Partial<SceneMotion> }
+  | { kind: 'preset'; preset: SceneEffectPreset };
+
+/** Per-user Scene timeline customization preferences (persisted in localStorage). */
+export interface SceneTimelinePrefs {
+  hiddenChannels: (AnimPart | 'motions')[];
+  hideEmptyChannels: boolean;
+  compactRows: boolean;
+  showArrayCopies: boolean;
 }
 
 /** What `sortGroup` orders a group's items by. */
@@ -158,7 +178,7 @@ export interface SceneSnapshot {
 
 /** The scene's parts besides its edits, objects, materials and animations (for undo). */
 function sceneExtras(mods: EnvironmentMods | undefined) {
-  return { links: mods?.links, fog: mods?.fog, player: mods?.player, motions: mods?.motions };
+  return { links: mods?.links, fog: mods?.fog, player: mods?.player, motions: mods?.motions, groups: mods?.groups };
 }
 
 /** An object's place, turn and size. */
@@ -198,7 +218,362 @@ export class Editor {
   activeRow: string | null = null;
   /** Something tried out in the 3D view only (not in the show): played over and over. */
   previewExtra: { clips: LightClip[]; raw: RawEvent[]; start: number; end: number; songLoop?: boolean } | null = null;
-  private rowCache = new Map<string, { version: number; clips: ShownClip[] }>();
+  private rowCache = new Map<string, { version: number; layer: number | null; clips: ShownClip[] }>();
+  /** Armed Scene effect brush (null = normal select/box mode). */
+  sceneTool: SceneTool | null = null;
+
+  private mcpDepth = 0;
+  private pendingModConfirm: Promise<boolean> | null = null;
+
+  /** Runs an MCP automation mutation, bypassing interactive UI modals and recording AI provenance. */
+  async withMcp<T>(domain: AiDomain | null, itemCount: number, fn: () => T | Promise<T>): Promise<T> {
+    this.mcpDepth++;
+    try {
+      const result = await fn();
+      if (domain !== null && this.project !== null) {
+        this.project.aiProvenance = recordAiEdit(this.project.aiProvenance, domain, 'mcp', itemCount);
+        this.dirty = true;
+      }
+      return result;
+    } finally {
+      this.mcpDepth--;
+    }
+  }
+
+  /** Records a human manual edit so AI provenance accurately distinguishes full vs partial AI use. */
+  private recordManualEdit(domain: AiDomain, itemCount = 1) {
+    if (this.mcpDepth > 0 || this.project === null) return;
+    this.project.aiProvenance = recordAiEdit(this.project.aiProvenance, domain, 'manual', itemCount);
+  }
+
+  /** Whether a LightClip relies on Chroma (custom RGB, HSV transition, specific Light IDs, or a custom group). */
+  isChromaClip(clip: LightClip): boolean {
+    return (
+      clip.color.ref === 'custom' ||
+      clip.endColor?.ref === 'custom' ||
+      clip.hsv === true ||
+      clip.ids !== null ||
+      clip.target !== undefined ||
+      clip.scope === 'light'
+    );
+  }
+
+  /** Whether an Effect relies on Chroma (per-Light-ID targeting, custom groups, custom RGB/HSV, or multi-lamp patterns). */
+  isChromaEffect(effect: Effect): boolean {
+    return effectNeedsChroma(effect);
+  }
+
+  /** Whether the user has already confirmed using `mod` on the current difficulty. */
+  hasConfirmedMod(mod: 'Chroma' | 'Noodle Extensions'): boolean {
+    if (this.mcpDepth > 0 || this.project === null) return true;
+    const confirmed = this.project.confirmedMods ?? [];
+    if (mod === 'Chroma') return confirmed.includes('Chroma') || confirmed.includes('Noodle Extensions');
+    return confirmed.includes('Noodle Extensions');
+  }
+
+  /**
+   * Asks the user to confirm before applying an edit that requires Chroma or Noodle Extensions in Beat Saber.
+   * The change is skipped unless the user explicitly confirms; once confirmed for a difficulty, it is remembered.
+   */
+  async confirmMod(mod: 'Chroma' | 'Noodle Extensions', area: 'scene' | 'lights', action?: () => void): Promise<boolean> {
+    const project = this.project;
+    if (project === null) return false;
+    if (this.hasConfirmedMod(mod)) {
+      const next = new Set(project.confirmedMods ?? []);
+      next.add(mod);
+      if (mod === 'Noodle Extensions') next.add('Chroma');
+      project.confirmedMods = [...next];
+      action?.();
+      return true;
+    }
+    if (this.pendingModConfirm !== null) return false;
+    const title =
+      mod === 'Noodle Extensions'
+        ? tr('Noodle Extensions mod required in game')
+        : area === 'scene'
+          ? tr('Chroma mod required in game')
+          : tr('Chroma mod needed for lighting in game');
+    const body =
+      mod === 'Noodle Extensions'
+        ? tr(
+            'This Scene feature (pivot rig, parent link, temporary parent, or player animation) requires the Noodle Extensions and Chroma mods to be installed in Beat Saber for the map to load and display properly. Both mods will be added to the map requirements in Info.dat. Confirm and apply this change?',
+          )
+        : area === 'scene'
+          ? tr(
+              'Any change in Scene mode (custom shapes, materials, hiding/moving environment objects, animations, or fog) requires the Chroma mod (and Noodle Extensions for rigs/links) to be installed in Beat Saber for proper display. Chroma will be added to the map requirements in Info.dat. Confirm and apply this change?',
+            )
+          : tr(
+              'This lighting action uses Chroma features (custom RGB colors, HSV transitions, individual Light IDs, custom light groups/effects, or Chroma ring/laser controls). For this lighting to display properly in Beat Saber, players need the Chroma mod installed (it will be added to map suggestions in Info.dat). Confirm and apply this change?',
+            );
+    const wait = (async () => {
+      const answer = await choose(title, body, [tr('Confirm and apply'), tr('Cancel')], 1);
+      if (answer !== 0 || this.project !== project) {
+        this.emit('selection');
+        return false;
+      }
+      const next = new Set(project.confirmedMods ?? []);
+      next.add(mod);
+      if (mod === 'Noodle Extensions') next.add('Chroma');
+      project.confirmedMods = [...next];
+      this.dirty = true;
+      action?.();
+      this.emit('selection');
+      return true;
+    })();
+    this.pendingModConfirm = wait;
+    try {
+      return await wait;
+    } finally {
+      if (this.pendingModConfirm === wait) this.pendingModConfirm = null;
+    }
+  }
+
+  /** Synchronous guard for mutators: returns true to proceed immediately, or prompts and retries on confirm. */
+  private guardMod(mod: 'Chroma' | 'Noodle Extensions', area: 'scene' | 'lights', retry: () => void): boolean {
+    if (this.hasConfirmedMod(mod)) return true;
+    void this.confirmMod(mod, area, retry);
+    return false;
+  }
+
+  private pendingBpmConfirm: Promise<boolean> | null = null;
+
+  /** Whether the user has already confirmed using mid-song BPM changes on this difficulty. */
+  hasConfirmedBpmChange(): boolean {
+    if (this.mcpDepth > 0 || this.project === null) return true;
+    return this.project.confirmedBpmChange === true;
+  }
+
+  /**
+   * Warns the user before adding or editing a mid-song BPM change (just like the Chroma confirmation gate).
+   * Explains desync risk, recommends changing Grid step for faster notes, and points to Map Properties for base BPM/offset fixes.
+   */
+  async confirmBpmChange(action?: () => void): Promise<boolean> {
+    const project = this.project;
+    if (project === null) return false;
+    if (this.hasConfirmedBpmChange()) {
+      action?.();
+      return true;
+    }
+    if (this.pendingBpmConfirm !== null) return false;
+    const title = tr('Change BPM mid-song?');
+    const body = tr(
+      'Changing BPM inside a map can easily shift the beat grid and desync notes and lights from the music. Only change BPM if the song itself genuinely changes tempo — to place faster or denser notes, change the Grid step instead. Tip: if the song’s initial BPM or alignment is off from the start (for example, auto-detection was wrong), fix it in Map Properties («Properties») rather than adding BPM events on the timeline. Confirm and change BPM?',
+    );
+    const wait = (async () => {
+      const answer = await choose(title, body, [tr('Confirm and change BPM'), tr('Cancel')], 1);
+      if (answer !== 0 || this.project !== project) {
+        this.emit('selection');
+        return false;
+      }
+      project.confirmedBpmChange = true;
+      this.dirty = true;
+      action?.();
+      return true;
+    })();
+    this.pendingBpmConfirm = wait;
+    try {
+      return await wait;
+    } finally {
+      if (this.pendingBpmConfirm === wait) this.pendingBpmConfirm = null;
+    }
+  }
+
+  /** Synchronous guard for BPM change actions: proceeds immediately once confirmed, or prompts and retries on confirm. */
+  guardBpmChange(retry: () => void): boolean {
+    if (this.hasConfirmedBpmChange()) return true;
+    void this.confirmBpmChange(retry);
+    return false;
+  }
+
+  setSceneTool(tool: SceneTool | null) {
+    this.sceneTool = tool;
+    this.emit('selection');
+  }
+
+  /** Applies the currently armed Scene tool (or an explicit tool) onto a target group, subgroup, or object over [start, end]. */
+  applySceneTool(targetKey: string, start: number, end?: number, explicitTool: SceneTool | null = this.sceneTool): boolean {
+    const tool = explicitTool;
+    if (tool === null) return false;
+    const target = this.animTarget(targetKey);
+    if (target === null || target.startsWith('m:') || target === 'fog' || target === 'player') return false;
+    if (tool.kind === 'motion') {
+      const length = end !== undefined ? Math.max(1 / 64, end - start) : tool.length;
+      const created = this.addMotion(targetKey, tool.motionKind, start, start + length, tool.patch);
+      return created !== undefined;
+    }
+    // Custom SceneEffectPreset: stamp all motions (scaled to [start, end]) + relative deltaKeys in one undo step
+    const preset = tool.preset;
+    const baseDur = Math.max(0.25, preset.duration);
+    const totalDur = end !== undefined ? Math.max(1 / 64, end - start) : baseDur;
+    const scaleT = totalDur / baseDur;
+    this.sceneStep();
+    const motions = structuredClone(this.sceneMotions());
+    let lastMotionId: string | null = null;
+    for (const src of preset.motions) {
+      const mStart = Math.max(0, Math.round((start + src.start * scaleT) * 10000) / 10000);
+      const mEnd = Math.max(mStart + 1 / 64, Math.round((start + src.end * scaleT) * 10000) / 10000);
+      const created: SceneMotion = {
+        ...structuredClone(src),
+        id: newId('m'),
+        target,
+        start: mStart,
+        end: mEnd,
+        ...(this.activeSceneLayer !== null ? { layer: this.activeSceneLayer } : {}),
+      };
+      motions.push(created);
+      lastMotionId = created.id;
+    }
+    if (preset.deltaKeys !== undefined && Object.keys(preset.deltaKeys).length > 0) {
+      const anims = structuredClone(this.sceneAnims());
+      const baseVals = this.sceneValues(targetKey);
+      for (const part of ['position', 'rotation', 'scale'] as const) {
+        const list = preset.deltaKeys[part];
+        if (list === undefined || list.length === 0) continue;
+        const baseVec = baseVals?.[part] ?? (part === 'scale' ? [1, 1, 1] : [0, 0, 0]);
+        for (const pt of list) {
+          const beat = Math.max(0, Math.round((start + pt.t * totalDur) * 10000) / 10000);
+          const key = this.keyAt(anims, target, part, beat);
+          key.value = [
+            Math.round((baseVec[0]! + pt.delta[0]) * 1000) / 1000,
+            Math.round((baseVec[1]! + pt.delta[1]) * 1000) / 1000,
+            Math.round((baseVec[2]! + pt.delta[2]) * 1000) / 1000,
+          ];
+          if (pt.easing !== undefined) key.easing = pt.easing;
+        }
+      }
+      this.putAnims(anims, false);
+    }
+    this.putMotions(motions);
+    if (lastMotionId !== null) this.motionSelection = lastMotionId;
+    if (targetKey.startsWith('grp:')) {
+      const gid = targetKey.slice(4);
+      this.expandAncestorsOfGroup(gid);
+      this.selectSceneGroup(gid);
+    } else {
+      this.selectedSceneGroupId = null;
+      if (!this.envSelection.includes(targetKey)) this.envSelection = [targetKey];
+    }
+    this.sceneChanged();
+    this.setStatus(tr('Applied effect: {0}', preset.name));
+    return true;
+  }
+
+  /** Lights layer filter: null = "All", number = focused layer (full row height, others dimmed). */
+  activeLightLayer: number | null = null;
+  private createdLightLayers = new Set<number>();
+  /** Scene layer filter: null = "All", number = focused layer (full row height, others dimmed). */
+  activeSceneLayer: number | null = null;
+  private createdSceneLayers = new Set<number>();
+  /** Scene timeline display customization (hidden channels, hide empty, compact rows, array copies). */
+  sceneTimelinePrefs: SceneTimelinePrefs = (() => {
+    try {
+      const raw = JSON.parse(localStorage.getItem('lumatic.sceneTimelinePrefs') ?? '{}') as Partial<SceneTimelinePrefs>;
+      return {
+        hiddenChannels: Array.isArray(raw.hiddenChannels) ? raw.hiddenChannels : [],
+        hideEmptyChannels: raw.hideEmptyChannels === true,
+        compactRows: raw.compactRows === true,
+        showArrayCopies: raw.showArrayCopies !== false,
+      };
+    } catch {
+      return { hiddenChannels: [], hideEmptyChannels: false, compactRows: false, showArrayCopies: true };
+    }
+  })();
+
+  setSceneTimelinePrefs(patch: Partial<SceneTimelinePrefs>) {
+    this.sceneTimelinePrefs = { ...this.sceneTimelinePrefs, ...patch };
+    try {
+      localStorage.setItem('lumatic.sceneTimelinePrefs', JSON.stringify(this.sceneTimelinePrefs));
+    } catch {
+      /* ignore storage errors */
+    }
+    this.emit('rows');
+  }
+
+  toggleSceneChannelHidden(channel: AnimPart | 'motions') {
+    const set = new Set(this.sceneTimelinePrefs.hiddenChannels);
+    if (set.has(channel)) set.delete(channel);
+    else set.add(channel);
+    this.setSceneTimelinePrefs({ hiddenChannels: [...set] });
+  }
+
+  /** All sorted layer numbers currently present in Lights (plus any explicitly created via "+"). */
+  lightLayers(): number[] {
+    const set = new Set<number>([0, 1, ...this.createdLightLayers]);
+    if (this.project !== null) {
+      for (const clip of this.project.clips) set.add(Math.max(0, Math.round(clip.layer ?? 0)));
+      for (const effect of this.project.effects ?? []) set.add(Math.max(0, Math.round(effect.layer ?? 1)));
+    }
+    if (this.activeLightLayer !== null) set.add(this.activeLightLayer);
+    return [...set].sort((a, b) => a - b);
+  }
+
+  setActiveLightLayer(layer: number | null) {
+    if (this.activeLightLayer === layer) return;
+    this.activeLightLayer = layer;
+    if (layer !== null) {
+      this.createdLightLayers.add(layer);
+      this.brush = { ...this.brush, layer };
+      // Drop selections on dimmed layers so edits only affect the focused layer
+      if (this.project !== null) {
+        const keep = new Set<string>();
+        for (const id of this.selection) {
+          const clip = this.project.clips.find((c) => c.id === id);
+          if (clip !== undefined) {
+            if (clip.layer === layer) keep.add(id);
+            continue;
+          }
+          const eff = (this.project.effects ?? []).find((e) => e.id === id);
+          if (eff !== undefined) {
+            if (eff.layer === layer) keep.add(id);
+            continue;
+          }
+          keep.add(id);
+        }
+        this.selection = keep;
+      }
+    }
+    this.rowCache.clear();
+    this.emit('selection');
+  }
+
+  createLightLayer(): number {
+    const existing = this.lightLayers();
+    const next = (existing.at(-1) ?? 0) + 1;
+    this.createdLightLayers.add(next);
+    this.setActiveLightLayer(next);
+    this.setStatus(tr('Layer {0} created', next));
+    return next;
+  }
+
+  /** All sorted layer numbers currently present in Scene effects (plus any explicitly created via "+"). */
+  sceneLayers(): number[] {
+    const set = new Set<number>([0, ...this.createdSceneLayers]);
+    for (const m of this.sceneMotions()) set.add(Math.max(0, Math.round(m.layer ?? 0)));
+    if (this.activeSceneLayer !== null) set.add(this.activeSceneLayer);
+    return [...set].sort((a, b) => a - b);
+  }
+
+  setActiveSceneLayer(layer: number | null) {
+    if (this.activeSceneLayer === layer) return;
+    this.activeSceneLayer = layer;
+    if (layer !== null) {
+      this.createdSceneLayers.add(layer);
+      if (this.motionSelection !== null) {
+        const m = this.sceneMotions().find((item) => item.id === this.motionSelection);
+        if (m !== undefined && (m.layer ?? 0) !== layer) this.motionSelection = null;
+      }
+    }
+    this.emit('selection');
+  }
+
+  createSceneLayer(): number {
+    const existing = this.sceneLayers();
+    const next = (existing.at(-1) ?? 0) + 1;
+    this.createdSceneLayers.add(next);
+    this.setActiveSceneLayer(next);
+    this.setStatus(tr('Layer {0} created', next));
+    return next;
+  }
   snap = 0.25;
   brush: Brush = {
     color: { ref: 'right', brightness: 1 },
@@ -216,6 +591,8 @@ export class Editor {
   spectrogram: Spectrogram | null = null;
   /** The song decoded (null: none, or not yet). */
   private songBuffer: AudioBuffer | null = null;
+  /** Editor-measured audio beat grid (worked out asynchronously in worker when the song loads). */
+  detectedGrid: BpmResult | null = null;
   /** Where the song's bands grow (`low-high` → its flux): worked out when first asked for. */
   private fluxes = new Map<string, Promise<{ flux: Float32Array; fps: number; offset: number }>>();
   /** The environment's turning ring systems (as it came, before the editor's ring tracks). */
@@ -537,7 +914,9 @@ export class Editor {
     this.songBpm = map.parsed.songBpm;
     this.songRange = null;
     await this.readSongPreview();
-    await this.openDifficulty(rows[0]!);
+    // Prefer opening a difficulty that already has a saved .lumatic.json project over one without it
+    const initialRow = rows.find((row) => folder.files.includes(projectFileName(difficultyFile(row)))) ?? rows[0]!;
+    await this.openDifficulty(initialRow);
     await this.loadSong();
   }
 
@@ -683,11 +1062,45 @@ export class Editor {
     this.noteVersion++;
     const info = row.infoDifficulty;
     if (info !== undefined) this.preview.setJump(effectiveNoteJumpSpeed(info), info.noteStartBeatOffset);
+    const infoName = this.infoName();
+    const infoText = infoName === undefined ? null : await map.folder.readText(infoName).catch(() => null);
     if (saved !== null) this.project = { ...saved, groups: saved.groups ?? [], expandedGroups: saved.expandedGroups ?? [], effects: saved.effects ?? [], ringBlocks: saved.ringBlocks ?? [], bookmarks: saved.bookmarks ?? fileBookmarks };
     else {
       const lastBeat = Math.max(0, ...difficulty.events.map((event) => event.jsonTime), ...difficulty.notes.map((note) => note.jsonTime));
       const { clips, raw } = importEvents(difficulty.events, this.lightsByType, lastBeat + 8, this.songBpm / 60);
       this.project = { format: 'lumatic', version: 1, difficulty: file, environment, clips, raw, expanded: [], groups: [], expandedGroups: [], effects: [], ringBlocks: [], bookmarks: fileBookmarks };
+    }
+    // Pre-confirm mods that the map already declares in Info.dat or already uses in its events/scene
+    const existingMods = new Set<'Chroma' | 'Noodle Extensions'>(this.project.confirmedMods ?? []);
+    if (infoText !== null) {
+      const declared = [...requirementsOf(infoText, file), ...suggestionsOf(infoText, file)];
+      if (declared.includes('Chroma')) existingMods.add('Chroma');
+      if (declared.includes('Noodle Extensions')) {
+        existingMods.add('Noodle Extensions');
+        existingMods.add('Chroma');
+      }
+    }
+    if (
+      hasMods(this.project.environmentMods) ||
+      this.project.clips.some((clip) => this.isChromaClip(clip)) ||
+      (this.project.effects ?? []).some((effect) => this.isChromaEffect(effect)) ||
+      (this.project.ringBlocks?.length ?? 0) > 0 ||
+      this.project.raw.some((e) => e.customData !== undefined && Object.keys(e.customData).length > 0)
+    ) {
+      existingMods.add('Chroma');
+    }
+    if (
+      fragmentRequirements(this.project.environmentMods).includes('Noodle Extensions') ||
+      usesNoodlePlaces(this.objects)
+    ) {
+      existingMods.add('Noodle Extensions');
+      existingMods.add('Chroma');
+    }
+    if (existingMods.size > 0) this.project.confirmedMods = [...existingMods];
+    // Recover any AI/MCP provenance from Info.dat or difficulty hidden marker
+    const recoveredAi = detectAiProvenanceFromTexts(infoText, fileText === '' ? [] : [fileText]);
+    if (recoveredAi.detected) {
+      this.project.aiProvenance = absorbAiSummary(this.project.aiProvenance, recoveredAi);
     }
     // (the map's colours: kept in every difficulty's project — one made before them takes theirs)
     if (this.project.palette === undefined || this.project.presets === undefined) {
@@ -744,7 +1157,7 @@ export class Editor {
       converted++;
     }
     this.project.ringBlocks = split;
-    if (converted > 0) this.dirty = true;
+    // (do not mark dirty on automatic load-time conversion of legacy ring blocks)
     // the tempo changes: events of their own on the timeline (from the file when the project has none)
     if (!this.project.raw.some((event) => event.type === BPM_EVENT_TYPE)) {
       // (v4 keeps the tempo not in the difficulty but in the song's audio data — where the engine read it
@@ -790,6 +1203,7 @@ export class Editor {
           buffer = decoded;
           // (the environment's spectrograms move with the song's left channel)
           const spectrum = new SongSpectrum(decoded.getChannelData(0), decoded.sampleRate);
+          this.songSpectrum = spectrum;
           this.preview.setSpectrumSource((seconds) => spectrum.at(seconds));
         },
       });
@@ -807,8 +1221,17 @@ export class Editor {
     // (the spectrogram comes when it's ready)
     this.spectrogram = null;
     this.songBuffer = buffer;
+    this.detectedGrid = null;
     this.fluxes.clear();
     if (buffer !== null) {
+      void findBpm(buffer)
+        .then((detected) => {
+          if (this.map !== map) return;
+          this.detectedGrid = detected;
+          this.issuesKey = '';
+          this.emit('selection');
+        })
+        .catch(() => undefined);
       void computeSpectrogram(buffer).then((spectrogram) => {
         if (this.map !== map) return;
         this.spectrogram = spectrogram;
@@ -882,8 +1305,20 @@ export class Editor {
     const other = rawEvents(raw);
     const rings = other.filter((event) => event.type === RING_EVENT_TYPE).sort((a, b) => a.beat - b.beat);
     const poses = [...poseRingEvents(this.ringBlocks, rings, this.ringInfo, RING_EVENT_TYPE, this.toSong, 60 / this.songBpm), ...poseZoomEvents(this.ringBlocks, this.zoomInfo, ZOOM_EVENT_TYPE, 60 / this.songBpm), ...this.laserBlockEvents()].map(({ group: _group, ...event }) => event);
-    // (the poses' ring events before the show's own at the same moment: of two at once, the first wins)
-    return [...bakeLights(clips, this.lightsByType, this.scheme(), 60 / this.songBpm, this.groups), ...poses, ...other].sort((a, b) => a.beat - b.beat);
+    // Same-beat ordering:
+    // - For laser speed events (types 12 & 13): a stop (value === 0) MUST come before a spin/start (value > 0)
+    //   so an earlier block's end freeze never kills a consecutive block starting on the same beat!
+    // - For ring poses vs raw: poses first (preserving existing first-wins ring semantics).
+    return [...bakeLights(clips, this.lightsByType, this.scheme(), 60 / this.songBpm, this.groups), ...poses, ...other].sort((a, b) => {
+      const db = a.beat - b.beat;
+      if (Math.abs(db) > 1e-6) return db;
+      if (a.type === b.type && (a.type === 12 || a.type === 13)) {
+        const aStop = a.value === 0 ? 0 : 1;
+        const bStop = b.value === 0 ? 0 : 1;
+        if (aStop !== bStop) return aStop - bStop;
+      }
+      return 0;
+    });
   }
 
   /** The ring poses' ring events (for drawing them on the rings' row). */
@@ -902,9 +1337,31 @@ export class Editor {
 
   private poseCache: { version: number; project: Project; rings: unknown; zooms: unknown; events: (OutEvent & { group: string })[] } | null = null;
 
-  /** The laser speed events of the lasers blocks (as long as each block is now). */
+  /** The laser speed events of the lasers blocks (sorted by block start; drops a block's end freeze when another block on the same side starts at that exact beat). */
   laserBlockEvents(): (OutEvent & { group: string })[] {
-    return this.ringBlocks.filter(isLasers).flatMap((block) => laserEvents(laserBlockMove(block), block.start, (beat) => this.beatToSeconds(beat)).map((event) => ({ ...event, group: block.id })));
+    const blocks = this.ringBlocks.filter(isLasers).sort((a, b) => a.start - b.start || a.end - b.end);
+    // Collect start beats per laser event type (12 = left, 13 = right) so adjacent blocks hand off cleanly
+    const startsByType = new Map<number, number[]>();
+    for (const block of blocks) {
+      const sides = laserBlockMove(block).sides;
+      const types = sides === 'both' ? [12, 13] : [sides === 'left' ? 12 : 13];
+      for (const t of types) {
+        let list = startsByType.get(t);
+        if (list === undefined) startsByType.set(t, (list = []));
+        list.push(block.start);
+      }
+    }
+    const out: (OutEvent & { group: string })[] = [];
+    for (const block of blocks) {
+      const move = laserBlockMove(block);
+      const evs = laserEvents(move, block.start, (beat) => this.beatToSeconds(beat));
+      for (const ev of evs) {
+        // Drop a trailing freeze/stop at this block's end if another laser block starts on the same side right there
+        if (ev.value === 0 && ev.beat > block.start + 1e-3 && (startsByType.get(ev.type) ?? []).some((s) => Math.abs(s - ev.beat) < 2e-3)) continue;
+        out.push({ ...ev, group: block.id });
+      }
+    }
+    return out;
   }
 
   /** The Chroma environment the ring poses on tracks need: the rings on tracks, their turns
@@ -962,12 +1419,27 @@ export class Editor {
   async environmentFragment(mods = this.project?.environmentMods, environment?: string): Promise<EnvironmentFragment> {
     if (!hasMods(mods)) return { ...EMPTY_FRAGMENT };
     const preset = mods?.preset === undefined ? undefined : await loadPreset(mods.preset);
-    return modsFragment(mods, await this.environmentSource(environment).catch(() => null), preset);
+    return modsFragment(mods, await this.environmentSource(environment).catch(() => null), preset, this.audioSampler());
   }
 
   // ----- the scene editor (the Environment side) ---------------------------------------------------------
 
   /** The Environment side is open: the scene's tree and an object's settings beside the 3D view. */
+  private songSpectrum: SongSpectrum | null = null;
+  private audioSamplerCache: { spectrum: SongSpectrum | null; spectrogram: Spectrogram | null; version: number; sampler: ReturnType<typeof createAudioSampler> } | null = null;
+  audioSampler() {
+    if (
+      this.audioSamplerCache !== null &&
+      this.audioSamplerCache.spectrum === this.songSpectrum &&
+      this.audioSamplerCache.spectrogram === this.spectrogram &&
+      this.audioSamplerCache.version === this.version
+    ) {
+      return this.audioSamplerCache.sampler;
+    }
+    const sampler = createAudioSampler(this.songSpectrum, (beat) => this.beatToSeconds(beat), this.spectrogram, 60 / Math.max(1, this.songBpm));
+    this.audioSamplerCache = { spectrum: this.songSpectrum, spectrogram: this.spectrogram, version: this.version, sampler };
+    return sampler;
+  }
   envMode = false;
   /** The picked things of the scene: "g:<index>" — a game's object (its place among the environment's
    *  objects), "o:<uid>" — an added one. The first: the one the handles are on. */
@@ -975,20 +1447,695 @@ export class Editor {
   /** The environment as the game has it (the scene's tree is of it; set by the scene panel). */
   envSceneData: EnvironmentData | null = null;
 
-  setEnvMode(on: boolean) {
-    if (this.envMode === on) return;
-    this.envMode = on;
-    // (every lamp lit a little, nothing moving: the objects show whatever the lights do)
-    this.staticLights = on;
+  /** Whether the Scene/Environment viewport uses full Render preview instead of uniform Workbench lighting. */
+  scenePreviewRender = false;
+  /** Whether real map light events remain visible while uniform Workbench lighting is active. */
+  workbenchLightEvents = true;
+  /** True while the Map Environment settings dialog is open. */
+  envDialogOpen = false;
+
+  /** True when the 3D viewport should render with Blender-style uniform Workbench studio fill. */
+  get workbenchMode(): boolean {
+    return this.envMode || this.envDialogOpen ? !this.scenePreviewRender : !settings().previewLights;
+  }
+
+  setScenePreviewRender(on: boolean) {
+    if (this.scenePreviewRender === on) return;
+    this.scenePreviewRender = on;
     this.rebuildPreview(true);
     this.emit('all');
   }
 
+  setWorkbenchLightEvents(on: boolean) {
+    if (this.workbenchLightEvents === on) return;
+    this.workbenchLightEvents = on;
+    this.rebuildPreview(true);
+    this.emit('all');
+  }
+
+  setEnvMode(on: boolean) {
+    if (this.envMode === on) return;
+    this.envMode = on;
+    this.rebuildPreview(true);
+    this.emit('all');
+  }
+
+  /** Currently focused SceneGroup id (when picked in tree or timeline headers). */
+  selectedSceneGroupId: string | null = null;
+  /** Breadcrumb focus path when entered into a SceneGroup/subgroup (like Lights tab focusPath). */
+  sceneFocusPath: string[] = [];
+  /** Filter for Scene timeline rows ('animated' | 'selected' | 'all'). */
+  sceneFilter: 'animated' | 'selected' | 'all' = 'animated';
+  /** Expanded Scene timeline rows: group ids ("grp:<id>") and object/material keys ("o:…", "g:…", etc.). */
+  expandedSceneRows = new Set<string>();
+
+  /** Enters a SceneGroup in the timeline (breadcrumb focus, just like Lights tab ⤵). */
+  enterSceneGroup(groupId: string) {
+    const groups = this.sceneGroups();
+    if (findSceneGroup(groups, groupId) === undefined) return;
+    const path: string[] = [];
+    let cur: string | null = groupId;
+    while (cur !== null) {
+      path.unshift(cur);
+      cur = parentOfSceneGroup(groups, cur)?.parent?.id ?? null;
+    }
+    this.sceneFocusPath = path;
+    this.expandedSceneRows.add(`grp:${groupId}`);
+    this.selectSceneGroup(groupId);
+  }
+
+  /** Leaves SceneGroup focus up to `depth` (0 = root). */
+  leaveSceneGroup(depth = 0) {
+    this.sceneFocusPath = this.sceneFocusPath.slice(0, Math.max(0, depth));
+    this.emit('selection');
+  }
+
+  /** Flat depth-first list of all SceneGroups (including nested subgroups) for menus and search. */
+  allSceneGroupsFlat(): { group: SceneGroup; depth: number; parentId: string | null }[] {
+    const out: { group: SceneGroup; depth: number; parentId: string | null }[] = [];
+    walkSceneGroups(this.sceneGroups(), (group, depth, parentId) => out.push({ group, depth, parentId }));
+    return out;
+  }
+
+  sceneGroupParentId(groupId: string): string | null {
+    return parentOfSceneGroup(this.sceneGroups(), groupId)?.parent?.id ?? null;
+  }
+
   selectEnv(keys: readonly string[], mode: 'replace' | 'toggle' | 'add' = 'replace') {
-    if (mode === 'replace') this.envSelection = [...keys];
-    else if (mode === 'add') this.envSelection = [...this.envSelection, ...keys.filter((key) => !this.envSelection.includes(key))];
+    if (mode === 'replace') {
+      this.selectedSceneGroupId = null;
+      this.envSelection = [...keys];
+    } else if (mode === 'add') this.envSelection = [...this.envSelection, ...keys.filter((key) => !this.envSelection.includes(key))];
     else for (const key of keys) this.envSelection = this.envSelection.includes(key) ? this.envSelection.filter((item) => item !== key) : [...this.envSelection, key];
     this.emit('selection');
+  }
+
+  /** Selects a SceneGroup (highlights all its member objects in 3D and opens the group in the inspector). */
+  selectSceneGroup(groupId: string | null) {
+    this.selectedSceneGroupId = groupId;
+    if (groupId === null) {
+      this.emit('selection');
+      return;
+    }
+    const keys = this.sceneGroupKeys(groupId);
+    this.envSelection = keys.length > 0 ? keys : [`grp:${groupId}`];
+    this.emit('selection');
+  }
+
+  toggleSceneRow(rowId: string, open?: boolean) {
+    const next = open ?? !this.expandedSceneRows.has(rowId);
+    if (next) this.expandedSceneRows.add(rowId);
+    else this.expandedSceneRows.delete(rowId);
+    this.emit('selection');
+  }
+
+  setSceneFilter(filter: 'animated' | 'selected' | 'all') {
+    if (this.sceneFilter === filter) return;
+    this.sceneFilter = filter;
+    this.emit('selection');
+  }
+
+  sceneGroups(): SceneGroup[] {
+    return this.project?.environmentMods?.groups ?? [];
+  }
+
+  sceneGroupById(id: string): SceneGroup | undefined {
+    return findSceneGroup(this.sceneGroups(), id);
+  }
+
+  /** Total rendered elements inside a SceneGroup (dynamically expanding SceneArray members). */
+  sceneGroupElementCount(groupId: string): number {
+    const group = this.sceneGroupById(groupId);
+    if (group === undefined) return 0;
+    return expandGroupTargets(sceneGroupMembers(group), this.sceneObjects()).length;
+  }
+
+  /** Selects an array root together with all of its rendered copies. */
+  selectArrayAll(uid: string) {
+    const obj = this.sceneObjects().find((item) => item.uid === uid);
+    if (obj === undefined) return;
+    const keys = expandObjects([obj]).map((item) => `o:${item.uid}`);
+    this.selectEnv(keys);
+  }
+
+  /**
+   * Normalizes group member targets so selecting an array root together with its copies (or all current copies)
+   * stores a single dynamic root reference "o:<uid>" — changing the array count then auto-updates group membership.
+   */
+  private normalizeGroupTargets(rawTargets: readonly string[]): string[] {
+    const deduped = [...new Set(rawTargets)];
+    const objects = this.sceneObjects();
+    const set = new Set(deduped);
+    const collapseRoots = new Set<string>();
+    for (const obj of objects) {
+      if (obj.array === undefined) continue;
+      const rootTarget = `o:${obj.uid}`;
+      const expanded = expandObjects([obj]).map((item) => `o:${item.uid}`);
+      if (set.has(rootTarget)) {
+        collapseRoots.add(rootTarget);
+      } else if (expanded.length > 1 && expanded.every((t) => set.has(t))) {
+        collapseRoots.add(rootTarget);
+      }
+    }
+    const out: string[] = [];
+    const emitted = new Set<string>();
+    for (const t of deduped) {
+      if (t.startsWith('o:')) {
+        const hash = t.indexOf('#');
+        const root = hash > 0 ? t.slice(0, hash) : t;
+        if (collapseRoots.has(root)) {
+          if (!emitted.has(root)) {
+            emitted.add(root);
+            out.push(root);
+          }
+          continue;
+        }
+      }
+      if (!emitted.has(t)) {
+        emitted.add(t);
+        out.push(t);
+      }
+    }
+    return out;
+  }
+
+  /** Resolves all members of a SceneGroup (including nested child groups) into live editor selection keys. */
+  sceneGroupKeys(groupId: string): string[] {
+    const group = this.sceneGroupById(groupId);
+    if (group === undefined) return [];
+    const out: string[] = [];
+    const seen = new Set<string>();
+    for (const target of sceneGroupMembers(group)) {
+      const key = this.animKeyOf({ target, keys: {} });
+      if (key !== null && !seen.has(key)) {
+        seen.add(key);
+        out.push(key);
+      }
+    }
+    return out;
+  }
+
+  /** Computes the Chroma-space pivot position [x,y,z] of a SceneGroup. */
+  sceneGroupPivot(groupId: string): [number, number, number] {
+    const group = this.sceneGroupById(groupId);
+    if (group === undefined || group.pivot === 'origin') return [0, 0, 0];
+    if (Array.isArray(group.pivot)) return [...group.pivot];
+    const targets = expandGroupTargets(sceneGroupMembers(group), this.sceneObjects()).filter((t) => !t.startsWith('m:'));
+    if (targets.length === 0) return [0, 0, 0];
+    let sx = 0, sy = 0, sz = 0, n = 0;
+    for (const t of targets) {
+      const k = this.animKeyOf({ target: t, keys: {} });
+      const v = k === null ? null : this.sceneValues(k);
+      if (v === null) continue;
+      sx += v.position[0];
+      sy += v.position[1];
+      sz += v.position[2];
+      n++;
+    }
+    if (n === 0) return [0, 0, 0];
+    const r = (v: number) => Math.round((v / n) * 1000) / 1000;
+    return [r(sx), r(sy), r(sz)];
+  }
+
+  private writeSceneGroups(groups: SceneGroup[]) {
+    if (this.project === null) return;
+    const mods: EnvironmentMods = { ...(this.project.environmentMods ?? {}) };
+    if (groups.length > 0) mods.groups = groups;
+    else delete mods.groups;
+    this.project.environmentMods = mods;
+    this.putScene(this.sceneEdits());
+    this.sceneChanged();
+  }
+
+  /** Creates a SceneGroup from live editor keys or raw targets (MCP-ready, undo-safe). */
+  addSceneGroup(name: string, keys: readonly string[], options?: { parentId?: string; color?: string; rig?: boolean; pivot?: ScenePivot }): SceneGroup | null {
+    if (this.project === null) return null;
+    const mod = options?.rig === true ? 'Noodle Extensions' : 'Chroma';
+    if (!this.guardMod(mod, 'scene', () => void this.addSceneGroup(name, keys, options))) return null;
+    const rawMembers: string[] = [];
+    for (const item of keys) {
+      const target = item.startsWith('g:') || item.startsWith('o:') || item.startsWith('m:') ? this.animTarget(item) : item;
+      if (target === null || target === 'fog' || target === 'player' || target.startsWith('grp:')) continue;
+      rawMembers.push(target);
+    }
+    const members = this.normalizeGroupTargets(rawMembers);
+    this.sceneStep();
+    const groups = structuredClone(this.sceneGroups());
+    let total = 0;
+    walkSceneGroups(groups, () => total++);
+    const group: SceneGroup = {
+      id: newId('sg'),
+      name: name.trim() || tr('Scene group {0}', total + 1),
+      color: options?.color ?? SCENE_GROUP_COLORS[total % SCENE_GROUP_COLORS.length],
+      members,
+      ...(options?.pivot !== undefined ? { pivot: options.pivot } : {}),
+      ...(options?.rig === true ? { rig: true } : {}),
+    };
+    if (options?.parentId !== undefined) {
+      const parent = findSceneGroup(groups, options.parentId);
+      if (parent !== undefined) {
+        parent.children = [...(parent.children ?? []), group];
+      } else groups.push(group);
+    } else groups.push(group);
+    this.writeSceneGroups(groups);
+    this.expandedSceneRows.add(`grp:${group.id}`);
+    this.selectSceneGroup(group.id);
+    return group;
+  }
+
+  /** Updates metadata/rig/pivot of a SceneGroup by id (MCP-ready, undo-safe). */
+  updateSceneGroup(id: string, patch: { name?: string; color?: string; rig?: boolean; pivot?: ScenePivot }): boolean {
+    if (this.project === null) return false;
+    const mod = patch.rig === true ? 'Noodle Extensions' : 'Chroma';
+    if (!this.guardMod(mod, 'scene', () => void this.updateSceneGroup(id, patch))) return false;
+    const groups = structuredClone(this.sceneGroups());
+    const group = findSceneGroup(groups, id);
+    if (group === undefined) return false;
+    this.sceneStep();
+    if (patch.name !== undefined && patch.name.trim() !== '') group.name = patch.name.trim();
+    if (patch.color !== undefined) group.color = patch.color;
+    if (patch.rig !== undefined) {
+      if (patch.rig) group.rig = true;
+      else delete group.rig;
+    }
+    if (patch.pivot !== undefined) {
+      if (patch.pivot === 'center') delete group.pivot;
+      else group.pivot = patch.pivot;
+    }
+    this.writeSceneGroups(groups);
+    return true;
+  }
+
+  /** Replaces, adds, or removes members of a SceneGroup (MCP-ready, undo-safe). */
+  setSceneGroupMembers(id: string, keys: readonly string[], mode: 'replace' | 'add' | 'remove' = 'replace'): boolean {
+    if (this.project === null) return false;
+    const groups = structuredClone(this.sceneGroups());
+    const group = findSceneGroup(groups, id);
+    if (group === undefined) return false;
+    const targets: string[] = [];
+    for (const item of keys) {
+      const target = item.startsWith('g:') || item.startsWith('o:') || item.startsWith('m:') ? this.animTarget(item) : item;
+      if (target !== null && target !== 'fog' && target !== 'player' && !target.startsWith('grp:')) targets.push(target);
+    }
+    this.sceneStep();
+    if (mode === 'replace') group.members = this.normalizeGroupTargets(targets);
+    else if (mode === 'add') group.members = this.normalizeGroupTargets([...group.members, ...targets]);
+    else {
+      const drop = new Set(targets);
+      group.members = group.members.filter((m) => !drop.has(m));
+    }
+    this.writeSceneGroups(groups);
+    if (this.selectedSceneGroupId === id) this.selectSceneGroup(id);
+    return true;
+  }
+
+  /** Removes a SceneGroup by id (its member objects remain in the scene). */
+  removeSceneGroup(id: string): boolean {
+    if (this.project === null) return false;
+    const groups = structuredClone(this.sceneGroups());
+    if (!removeSceneGroupById(groups, id)) return false;
+    this.sceneStep();
+    if (this.selectedSceneGroupId === id) this.selectedSceneGroupId = null;
+    this.sceneFocusPath = this.sceneFocusPath.filter((gid) => findSceneGroup(groups, gid) !== undefined);
+    this.writeSceneGroups(groups);
+    return true;
+  }
+
+  /**
+   * Context-aware grouping (matches Lights tab `groupSelectedLights` / Ctrl+G):
+   * - If all selected items live inside one common SceneGroup, creates a nested subgroup inside it
+   *   and moves those direct members into the subgroup (no duplication).
+   * - If focused inside a SceneGroup (`sceneFocusPath`), creates a subgroup there.
+   * - Otherwise creates a top-level SceneGroup.
+   */
+  groupSelectedScene(name = ''): SceneGroup | null {
+    if (this.project === null) return null;
+    const picked = this.envSelection.filter((k) => k.startsWith('o:') || k.startsWith('g:') || k.startsWith('m:'));
+    const rawTargets = picked
+      .map((item) => this.animTarget(item))
+      .filter((t): t is string => t !== null && t !== 'fog' && t !== 'player' && !t.startsWith('grp:'));
+    const targets = this.normalizeGroupTargets(rawTargets);
+    const groups = this.sceneGroups();
+    const focusedId = this.sceneFocusPath.at(-1) ?? null;
+    let commonParentId: string | null = null;
+    if (targets.length > 0) {
+      // Find the deepest SceneGroup whose direct `members` contain ALL selected targets (or their parent array)
+      const owners = targets.map((t) => {
+        const base = t.startsWith('o:') && t.includes('#') ? t.slice(0, t.indexOf('#')) : null;
+        let found: { id: string; depth: number } | null = null;
+        walkSceneGroups(groups, (g, depth) => {
+          if (g.members.includes(t) || (base !== null && g.members.includes(base))) {
+            if (found === null || depth >= found.depth) found = { id: g.id, depth };
+          }
+        });
+        return found as { id: string; depth: number } | null;
+      });
+      const firstOwner = owners[0]?.id ?? null;
+      if (firstOwner !== null && owners.every((o) => o?.id === firstOwner)) {
+        commonParentId = firstOwner;
+      }
+    }
+    const parentId = commonParentId ?? (targets.length === 0 ? (this.selectedSceneGroupId ?? focusedId) : focusedId);
+    const created = this.addSceneGroup(name, targets, parentId !== null ? { parentId } : undefined);
+    if (created !== null && commonParentId !== null) {
+      // Remove direct members that were wrapped into the new subgroup (exact Lights tab behavior)
+      const moved = new Set(targets);
+      const nextGroups = structuredClone(this.sceneGroups());
+      const parent = findSceneGroup(nextGroups, commonParentId);
+      if (parent !== undefined) {
+        parent.members = parent.members.filter((m) => !moved.has(m));
+        this.writeSceneGroups(nextGroups);
+        this.expandedSceneRows.add(`grp:${commonParentId}`);
+        this.selectSceneGroup(created.id);
+      }
+    }
+    return created;
+  }
+
+  /** Moves or reorders a SceneGroup/subgroup into another group (`targetParentId`), out to root (`null`), or beside a sibling (`beforeId`). */
+  moveSceneGroup(id: string, targetParentId: string | null, beforeId?: string | null, insertAfter = false): boolean {
+    if (this.project === null) return false;
+    if (targetParentId !== null && isDescendantSceneGroup(this.sceneGroups(), id, targetParentId)) return false;
+    if (beforeId !== undefined && beforeId !== null && id === beforeId) return false;
+    const groups = structuredClone(this.sceneGroups());
+    const src = parentOfSceneGroup(groups, id);
+    if (src === null) return false;
+    const [moving] = src.list.splice(src.index, 1);
+    if (src.parent !== null && src.list.length === 0) delete src.parent.children;
+    let destList: SceneGroup[];
+    if (targetParentId === null) {
+      destList = groups;
+    } else {
+      const targetParent = findSceneGroup(groups, targetParentId);
+      if (targetParent === undefined) return false;
+      targetParent.children ??= [];
+      destList = targetParent.children;
+    }
+    let idx = destList.length;
+    if (beforeId !== undefined && beforeId !== null) {
+      const foundIdx = destList.findIndex((g) => g.id === beforeId);
+      if (foundIdx >= 0) idx = foundIdx + (insertAfter ? 1 : 0);
+    }
+    this.sceneStep();
+    destList.splice(idx, 0, moving!);
+    if (targetParentId !== null) this.expandedSceneRows.add(`grp:${targetParentId}`);
+    this.writeSceneGroups(groups);
+    return true;
+  }
+
+  /** Dissolves a SceneGroup/subgroup while promoting its members and child subgroups to its parent (or root). */
+  ungroupSceneGroup(id: string): boolean {
+    if (this.project === null) return false;
+    const groups = structuredClone(this.sceneGroups());
+    const loc = parentOfSceneGroup(groups, id);
+    if (loc === null) return false;
+    const [target] = loc.list.splice(loc.index, 1);
+    if (target === undefined) return false;
+    this.sceneStep();
+    const promotedChildren = target.children ?? [];
+    if (promotedChildren.length > 0) loc.list.splice(loc.index, 0, ...promotedChildren);
+    if (loc.parent !== null) {
+      loc.parent.members = this.normalizeGroupTargets([...loc.parent.members, ...target.members]);
+      if (loc.list.length === 0) delete loc.parent.children;
+    }
+    this.sceneFocusPath = this.sceneFocusPath.filter((gid) => gid !== id);
+    if (this.selectedSceneGroupId === id) this.selectedSceneGroupId = loc.parent?.id ?? null;
+    this.writeSceneGroups(groups);
+    return true;
+  }
+
+  /** Splits a SceneGroup's members (including expanded array copies) into nested subgroups (Left/Right, Odd/Even, Halves, or Chunks). */
+  splitSceneGroup(groupId: string, mode: 'sides' | 'alternate' | 'halves' | 'chunks'): number {
+    if (this.project === null) return 0;
+    const groups = structuredClone(this.sceneGroups());
+    const group = findSceneGroup(groups, groupId);
+    if (group === undefined) return 0;
+    const objs = this.sceneObjects();
+    const arrayRoots = new Set(objs.filter((o) => o.array !== undefined).map((o) => `o:${o.uid}`));
+    // Use "#0" for the first element of a split array so it references only element 0, not the whole array
+    const allTargets = expandGroupTargets(group.members, objs).map((t) => (arrayRoots.has(t) ? `${t}#0` : t));
+    if (allTargets.length < 2) return 0;
+    const buckets: { name: string; members: string[] }[] = [];
+    if (mode === 'sides') {
+      const left: string[] = [];
+      const right: string[] = [];
+      for (const t of allTargets) {
+        const k = this.animKeyOf({ target: t, keys: {} });
+        const v = k === null ? null : this.sceneValues(k);
+        if ((v?.position[0] ?? 0) < 0) left.push(t);
+        else right.push(t);
+      }
+      if (left.length > 0) buckets.push({ name: tr('Left side'), members: left });
+      if (right.length > 0) buckets.push({ name: tr('Right side'), members: right });
+    } else if (mode === 'alternate') {
+      const odd = allTargets.filter((_, i) => i % 2 === 0);
+      const even = allTargets.filter((_, i) => i % 2 === 1);
+      if (odd.length > 0) buckets.push({ name: tr('Odd items'), members: odd });
+      if (even.length > 0) buckets.push({ name: tr('Even items'), members: even });
+    } else if (mode === 'halves') {
+      const mid = Math.ceil(allTargets.length / 2);
+      buckets.push({ name: tr('First half'), members: allTargets.slice(0, mid) });
+      if (allTargets.length > mid) buckets.push({ name: tr('Second half'), members: allTargets.slice(mid) });
+    } else {
+      const chunkSize = allTargets.length > 16 ? Math.ceil(allTargets.length / 4) : Math.max(2, Math.ceil(allTargets.length / 4));
+      for (let i = 0; i < allTargets.length; i += chunkSize) {
+        buckets.push({ name: tr('Part {0}', buckets.length + 1), members: allTargets.slice(i, i + chunkSize) });
+      }
+    }
+    if (buckets.length < 2) return 0;
+    this.sceneStep();
+    let total = 0;
+    walkSceneGroups(groups, () => total++);
+    const created: SceneGroup[] = buckets.map((b, i) => ({
+      id: newId('sg'),
+      name: b.name,
+      color: SCENE_GROUP_COLORS[(total + i) % SCENE_GROUP_COLORS.length],
+      members: b.members,
+    }));
+    group.children = [...(group.children ?? []), ...created];
+    group.members = [];
+    this.expandedSceneRows.add(`grp:${group.id}`);
+    this.writeSceneGroups(groups);
+    this.selectSceneGroup(group.id);
+    return created.length;
+  }
+
+  /** Duplicates a SceneGroup (and all nested subgroups, referenced custom objects/arrays, animations & motions).
+   *  When `mirror` is true, creates a left-to-right X-mirrored copy of all cloned objects, pivots, keys & effects. */
+  duplicateSceneGroup(groupId: string, mirror = false): SceneGroup | null {
+    if (this.project === null) return null;
+    const groups = structuredClone(this.sceneGroups());
+    const loc = parentOfSceneGroup(groups, groupId);
+    if (loc === null) return null;
+    const source = loc.list[loc.index]!;
+
+    // Collect every custom SceneObject uid referenced anywhere in this group subtree
+    const referencedUids = new Set<string>();
+    walkSceneGroups([source], (g) => {
+      for (const m of g.members) {
+        if (!m.startsWith('o:')) continue;
+        const hash = m.indexOf('#');
+        referencedUids.add(hash >= 0 ? m.slice(2, hash) : m.slice(2));
+      }
+    });
+
+    const objects = structuredClone(this.sceneObjects());
+    const uidMap = new Map<string, string>();
+    const existingNames = new Set(objects.map((o) => o.name));
+    for (const oldUid of referencedUids) {
+      const orig = objects.find((o) => o.uid === oldUid);
+      if (orig === undefined) continue;
+      const freshUid = newId('o');
+      uidMap.set(oldUid, freshUid);
+      const next: SceneObject = structuredClone(orig);
+      next.uid = freshUid;
+      const baseName = mirror ? `${orig.name} (R)` : copyName(orig.name, [...existingNames]);
+      next.name = existingNames.has(baseName) ? copyName(baseName, [...existingNames]) : baseName;
+      existingNames.add(next.name);
+      if (mirror) {
+        Object.assign(next, mirrored(next));
+        if (next.array !== undefined) next.array = mirroredArray(next.array);
+      }
+      objects.push(next);
+    }
+
+    const mapTarget = (target: string): string => {
+      if (target.startsWith('o:')) {
+        const hash = target.indexOf('#');
+        const oldUid = hash >= 0 ? target.slice(2, hash) : target.slice(2);
+        const mapped = uidMap.get(oldUid);
+        if (mapped !== undefined) return hash >= 0 ? `o:${mapped}${target.slice(hash)}` : `o:${mapped}`;
+      }
+      return target;
+    };
+
+    const groupIdMap = new Map<string, string>();
+    let totalGroups = 0;
+    walkSceneGroups(groups, () => totalGroups++);
+    const cloneGroupTree = (g: SceneGroup, isRoot: boolean): SceneGroup => {
+      const freshId = newId('sg');
+      groupIdMap.set(g.id, freshId);
+      const clone: SceneGroup = {
+        id: freshId,
+        name: isRoot ? (mirror ? `${g.name} (R)` : `${g.name} (2)`) : g.name,
+        color: isRoot ? SCENE_GROUP_COLORS[totalGroups % SCENE_GROUP_COLORS.length] : g.color,
+        members: g.members.map(mapTarget),
+        ...(g.rig === true ? { rig: true } : {}),
+        ...(g.pivot !== undefined ? { pivot: Array.isArray(g.pivot) && mirror ? [-g.pivot[0], g.pivot[1], g.pivot[2]] : structuredClone(g.pivot) } : {}),
+      };
+      if (g.children !== undefined && g.children.length > 0) {
+        clone.children = g.children.map((c) => cloneGroupTree(c, false));
+      }
+      return clone;
+    };
+
+    const clonedRoot = cloneGroupTree(source, true);
+    const mapAnyTarget = (target: string): string | null => {
+      if (target.startsWith('grp:')) {
+        const mapped = groupIdMap.get(target.slice(4));
+        return mapped === undefined ? null : `grp:${mapped}`;
+      }
+      if (target.startsWith('o:')) {
+        const hash = target.indexOf('#');
+        const oldUid = hash >= 0 ? target.slice(2, hash) : target.slice(2);
+        const mapped = uidMap.get(oldUid);
+        if (mapped !== undefined) return hash >= 0 ? `o:${mapped}${target.slice(hash)}` : `o:${mapped}`;
+      }
+      return null;
+    };
+
+    const mirrorKeyVal = (part: AnimPart, value: number[]): number[] => {
+      if (!mirror || value.length < 3) return [...value];
+      if (part === 'position') return [-value[0]!, value[1]!, value[2]!];
+      if (part === 'rotation') return [value[0]!, -value[1]!, -value[2]!];
+      return [...value];
+    };
+
+    const mirrorMotionSpec = (m: SceneMotion): SceneMotion => {
+      if (!mirror) return m;
+      const out = { ...m };
+      if (out.deltaPos !== undefined) out.deltaPos = [-out.deltaPos[0], out.deltaPos[1], out.deltaPos[2]];
+      if (out.deltaRot !== undefined) out.deltaRot = [out.deltaRot[0], -out.deltaRot[1], -out.deltaRot[2]];
+      if (out.offset !== undefined && out.offset.length >= 3) out.offset = [-out.offset[0]!, out.offset[1]!, out.offset[2]!];
+      if (out.kind === 'bob' && out.axis === 0) out.reverse = !out.reverse;
+      if ((out.kind === 'spin' || out.kind === 'swing' || out.kind === 'orbit') && (out.axis === 1 || out.axis === 2)) out.reverse = !out.reverse;
+      if (out.order === 'leftToRight') out.order = 'rightToLeft';
+      else if (out.order === 'rightToLeft') out.order = 'leftToRight';
+      if (out.source === 'left') out.source = 'right';
+      else if (out.source === 'right') out.source = 'left';
+      return out;
+    };
+
+    const anims = structuredClone(this.sceneAnims());
+    for (const anim of this.sceneAnims()) {
+      const nextTarget = mapAnyTarget(anim.target);
+      if (nextTarget === null) continue;
+      const clonedKeys: SceneAnim['keys'] = {};
+      for (const part of ALL_PARTS) {
+        const list = anim.keys[part];
+        if (list === undefined || list.length === 0) continue;
+        clonedKeys[part] = list.map((k) => ({ ...k, id: newId('k'), value: mirrorKeyVal(part, k.value) }));
+      }
+      anims.push({
+        target: nextTarget,
+        keys: clonedKeys,
+        ...(anim.repeat !== undefined ? { repeat: { ...anim.repeat } } : {}),
+        ...(anim.spline !== undefined ? { spline: { ...anim.spline } } : {}),
+      });
+    }
+
+    const motions = structuredClone(this.sceneMotions());
+    for (const motion of this.sceneMotions()) {
+      const nextTarget = mapAnyTarget(motion.target);
+      if (nextTarget === null) continue;
+      const cloned = mirrorMotionSpec({ ...structuredClone(motion), id: newId('m'), target: nextTarget });
+      if (cloned.parentTarget !== undefined) {
+        const mappedParent = mapAnyTarget(cloned.parentTarget);
+        if (mappedParent !== null) cloned.parentTarget = mappedParent;
+      }
+      motions.push(cloned);
+    }
+
+    this.sceneStep();
+    loc.list.splice(loc.index + 1, 0, clonedRoot);
+    const mods: EnvironmentMods = { ...(this.project.environmentMods ?? {}), groups };
+    if (anims.length > 0) mods.anims = anims;
+    if (motions.length > 0) mods.motions = motions;
+    this.project.environmentMods = mods;
+    this.putScene(this.sceneEdits(), objects);
+    if (this.expandedSceneRows.has(`grp:${source.id}`)) this.expandedSceneRows.add(`grp:${clonedRoot.id}`);
+    this.selectSceneGroup(clonedRoot.id);
+    this.sceneChanged();
+    this.setStatus(tr(mirror ? 'Mirrored group created: {0}' : 'Group duplicated: {0}', clonedRoot.name));
+    return clonedRoot;
+  }
+
+  /** Reorders a SceneGroup/subgroup beside a sibling target (works at root and any nested depth). */
+  reorderSceneGroup(id: string, targetId: string, before: boolean): boolean {
+    if (id === targetId) return false;
+    const targetParentId = this.sceneGroupParentId(targetId);
+    return this.moveSceneGroup(id, targetParentId, targetId, !before);
+  }
+
+  /** Smart auto-grouping templates for fast setup on large environments. */
+  createSceneGroupsFromTemplate(template: 'byName' | 'sides' | 'shapes' | 'lamps'): number {
+    if (this.project === null) return 0;
+    const made: { name: string; members: string[] }[] = [];
+    const objs = this.sceneObjects();
+    const mats = this.sceneMaterials();
+    if (template === 'shapes') {
+      const ids = objs.filter((o) => o.kind === 'shape' && !(o.material !== undefined && mats[o.material] !== undefined && isLightShader(mats[o.material]!.shader))).map((o) => `o:${o.uid}`);
+      if (ids.length > 0) made.push({ name: tr('Shapes'), members: ids });
+    } else if (template === 'lamps') {
+      const ids = objs.filter((o) => o.kind === 'shape' && o.material !== undefined && mats[o.material] !== undefined && isLightShader(mats[o.material]!.shader)).map((o) => `o:${o.uid}`);
+      if (ids.length > 0) made.push({ name: tr('Scene lights'), members: ids });
+    } else if (template === 'sides') {
+      const left: string[] = [];
+      const right: string[] = [];
+      for (const o of objs) {
+        if (o.position[0] < -0.05) left.push(`o:${o.uid}`);
+        else if (o.position[0] > 0.05) right.push(`o:${o.uid}`);
+      }
+      if (left.length > 0) made.push({ name: tr('Left side'), members: left });
+      if (right.length > 0) made.push({ name: tr('Right side'), members: right });
+    } else if (template === 'byName') {
+      const tree = this.envTree();
+      const buckets = new Map<string, string[]>();
+      const stem = (s: string) => s.replace(/ (d+)$/u, '').replace(/d+$/u, '').trim();
+      for (const o of objs) {
+        const b = stem(o.name) || o.name;
+        buckets.set(b, [...(buckets.get(b) ?? []), `o:${o.uid}`]);
+      }
+      if (buckets.size === 0 && tree !== null) {
+        for (const node of tree.nodes.values()) {
+          if (node.id === null || node.children.length > 0) continue;
+          const b = stem(node.name);
+          if (b === '') continue;
+          buckets.set(b, [...(buckets.get(b) ?? []), node.id]);
+        }
+      }
+      for (const [name, members] of buckets) {
+        if (members.length >= 2) made.push({ name, members });
+        if (made.length >= 12) break;
+      }
+    }
+    if (made.length === 0) {
+      this.setStatus(tr('No matching objects found for this grouping template'));
+      return 0;
+    }
+    this.sceneStep();
+    const groups = structuredClone(this.sceneGroups());
+    let total = 0;
+    walkSceneGroups(groups, () => total++);
+    for (const item of made) {
+      const g: SceneGroup = { id: newId('sg'), name: item.name, color: SCENE_GROUP_COLORS[total % SCENE_GROUP_COLORS.length], members: item.members };
+      groups.push(g);
+      this.expandedSceneRows.add(`grp:${g.id}`);
+      total++;
+    }
+    this.writeSceneGroups(groups);
+    this.setStatus(tr('Groups created: {0}', made.length));
+    return made.length;
   }
 
   /** The scene editor's changes (one an object, by its Chroma id). */
@@ -1009,7 +2156,7 @@ export class Editor {
   private putScene(scene: SceneEdit[], objects: SceneObject[] = this.sceneObjects(), materials: Record<string, SceneMaterial> = this.sceneMaterials()) {
     const project = this.project;
     if (project === null) return;
-    const kept = scene.filter((edit) => sceneCommand(edit) !== null);
+    const kept = scene.filter((edit) => sceneCommand(edit) !== null || edit.locked === true || edit.lookupId !== undefined || edit.lookupMethod !== undefined);
     const mods: EnvironmentMods = { ...(project.environmentMods ?? {}) };
     if (kept.length > 0) mods.scene = kept;
     else delete mods.scene;
@@ -1017,8 +2164,12 @@ export class Editor {
     else delete mods.objects;
     if (Object.keys(materials).length > 0) mods.materials = materials;
     else delete mods.materials;
-    // (an animation of an object that is no more goes with it)
-    const uids = new Set(objects.map((object) => `o:${object.uid}`));
+    // (an animation of an object that is no more goes with it; keep "#0" for individual element 0 of an array)
+    const uids = new Set([
+      ...objects.map((object) => `o:${object.uid}`),
+      ...objects.filter((object) => object.array !== undefined).map((object) => `o:${object.uid}#0`),
+      ...expandObjects(objects).map((object) => `o:${object.uid}`),
+    ]);
     const anims = (mods.anims ?? []).filter((anim) => hasKeys(anim) && (!anim.target.startsWith('o:') || uids.has(anim.target)));
     if (anims.length > 0) mods.anims = anims;
     else delete mods.anims;
@@ -1055,6 +2206,7 @@ export class Editor {
   /** What a picked thing's animation is kept under (null: it can't have one). "m:<name>": a material,
    *  "f:fog": the fog, "p:player": the player. */
   animTarget(key: string): string | null {
+    if (key.startsWith('grp:')) return this.sceneGroupById(key.slice(4)) === undefined ? null : key;
     if (key.startsWith('m:')) return this.sceneMaterials()[key.slice(2)] === undefined ? null : key;
     if (key === 'f:fog') return 'fog';
     if (key === 'p:player') return 'player';
@@ -1071,26 +2223,44 @@ export class Editor {
 
   /** The picked thing an animation is of (null: it's gone). */
   animKeyOf(anim: SceneAnim): string | null {
+    if (anim.target.startsWith('grp:')) return this.sceneGroupById(anim.target.slice(4)) === undefined ? null : anim.target;
     if (anim.target.startsWith('m:')) return this.sceneMaterials()[anim.target.slice(2)] === undefined ? null : anim.target;
     if (anim.target === 'fog') return 'f:fog';
     if (anim.target === 'player') return 'p:player';
-    if (anim.target.startsWith('o:')) return this.sceneObjects().some((object) => `o:${object.uid}` === anim.target) ? anim.target : null;
+    if (anim.target.startsWith('o:')) {
+      if (anim.target.endsWith('#0')) {
+        const base = anim.target.slice(0, -2);
+        return this.sceneObjects().some((object) => `o:${object.uid}` === base) ? anim.target : null;
+      }
+      return this.sceneRenderedByUid(anim.target.slice(2)) !== undefined ? anim.target : null;
+    }
     return this.gameKey(anim.target);
   }
 
   /** The name a thing is shown by. */
   thingName(key: string): string {
+    if (key.startsWith('grp:')) return this.sceneGroupById(key.slice(4))?.name ?? '';
     if (key.startsWith('m:')) return tr('Material “{0}”', key.slice(2));
     if (key === 'f:fog') return tr('Fog');
     if (key === 'p:player') return tr('Player');
-    if (key.startsWith('o:')) return this.sceneObjects().find((object) => `o:${object.uid}` === key)?.name ?? '';
+    if (key.startsWith('o:')) {
+      const exact = this.sceneObjects().find((object) => `o:${object.uid}` === key);
+      if (exact !== undefined) return exact.name;
+      const hash = key.indexOf('#');
+      if (hash > 0) {
+        const parent = this.sceneObjects().find((object) => `o:${object.uid}` === key.slice(0, hash));
+        if (parent !== undefined) return `${parent.name} #${key.slice(hash + 1)}`;
+      }
+      return '';
+    }
     return this.envTree()?.nodes.get(Number(key.slice(2)))?.name ?? '';
   }
 
   /** Whether a picked object is a lamp with settings of its own (brightness, glow in the fog). */
   isTube(key: string): boolean {
     if (key.startsWith('o:')) {
-      const object = this.sceneObjects().find((item) => `o:${item.uid}` === key);
+      const baseKey = key.includes('#') ? key.slice(0, key.indexOf('#')) : key;
+      const object = this.sceneObjects().find((item) => `o:${item.uid}` === baseKey);
       const material = object?.material === undefined ? undefined : this.sceneMaterials()[object.material];
       return object?.kind === 'shape' && material !== undefined && isLightShader(material.shader);
     }
@@ -1114,7 +2284,8 @@ export class Editor {
 
   /** A lamp's own settings (1: as it is). */
   tubeValues(key: string): Required<TubeValues> {
-    const object = key.startsWith('o:') ? this.sceneObjects().find((item) => `o:${item.uid}` === key) : undefined;
+    const baseKey = key.startsWith('o:') && key.includes('#') ? key.slice(0, key.indexOf('#')) : key;
+    const object = baseKey.startsWith('o:') ? this.sceneObjects().find((item) => `o:${item.uid}` === baseKey) : undefined;
     const id = key.startsWith('g:') ? this.envTree()?.nodes.get(Number(key.slice(2)))?.id : undefined;
     const tube = object?.tube ?? (id === undefined || id === null ? undefined : this.sceneEdits().find((edit) => edit.id === id)?.tube);
     return { alpha: tube?.alpha ?? 1, bloom: tube?.bloom ?? 1 };
@@ -1137,22 +2308,142 @@ export class Editor {
     return animValue(this.animOf(key), part, beat) ?? this.baseValue(key, part);
   }
 
+  private motionPlanCache: {
+    version: number;
+    arrayByKey: Map<string, SceneMotion[]>;
+    groupDirectByTarget: Map<string, SceneMotion[]>;
+    groupPivotByTarget: Map<string, { pivot: [number, number, number]; motions: SceneMotion[] }[]>;
+  } | null = null;
+
+  /** Precomputes scheduled array and non-rig group motions once per editor.version so per-frame sceneShown() is O(1). */
+  private sceneMotionPlan() {
+    if (this.motionPlanCache !== null && this.motionPlanCache.version === this.version) return this.motionPlanCache;
+    const arrayByKey = new Map<string, SceneMotion[]>();
+    const groupDirectByTarget = new Map<string, SceneMotion[]>();
+    const groupPivotByTarget = new Map<string, { pivot: [number, number, number]; motions: SceneMotion[] }[]>();
+    const allObjs = this.sceneObjects();
+    for (const parentObj of allObjs) {
+      if (parentObj.array === undefined) continue;
+      const parentMotions = this.motionsOf(`o:${parentObj.uid}`);
+      if (parentMotions.length === 0) continue;
+      const expanded = expandObjects([parentObj]).map((item) => ({ target: `o:${item.uid}`, position: item.position as [number, number, number] }));
+      for (const pm of parentMotions) {
+        const ordered = orderMembers(expanded, pm.order ?? 'tree', pm.seed ?? 1);
+        for (let idx = 0; idx < ordered.length; idx++) {
+          const t = ordered[idx]!.target;
+          if (!t.includes('#')) continue;
+          const win = memberWindow(idx, ordered.length, pm.start, pm.end, pm.spread ?? 0, pm.falloff ?? 0);
+          const sched = scheduleMotionForMember(pm, win, idx, ordered.length);
+          let list = arrayByKey.get(t);
+          if (list === undefined) arrayByKey.set(t, (list = []));
+          list.push(sched);
+        }
+      }
+    }
+    walkSceneGroups(this.sceneGroups(), (group) => {
+      if (group.rig === true) return;
+      const gMotions = this.motionsOf(`grp:${group.id}`);
+      if (gMotions.length === 0) return;
+      const members = expandGroupTargets(sceneGroupMembers(group), allObjs).filter((m) => !m.startsWith('m:'));
+      if (members.length === 0) return;
+      const withPos = members
+        .map((m) => {
+          const mk = this.animKeyOf({ target: m, keys: {} });
+          const mv = mk === null ? null : this.sceneValues(mk);
+          return mv === null ? null : { target: m, position: mv.position as [number, number, number] };
+        })
+        .filter((item): item is { target: string; position: [number, number, number] } => item !== null);
+      if (withPos.length === 0) return;
+      const pivot = this.sceneGroupPivot(group.id);
+      const pivotPerMember = new Map<string, SceneMotion[]>();
+      for (const gm of gMotions) {
+        const ordered = orderMembers(withPos, gm.order ?? 'tree', gm.seed ?? 1);
+        for (let idx = 0; idx < ordered.length; idx++) {
+          const t = ordered[idx]!.target;
+          const win = memberWindow(idx, ordered.length, gm.start, gm.end, gm.spread ?? 0, gm.falloff ?? 0);
+          const scheduled = scheduleMotionForMember(gm, win, idx, ordered.length);
+          if (usesGroupPivot(scheduled)) {
+            let pList = pivotPerMember.get(t);
+            if (pList === undefined) pivotPerMember.set(t, (pList = []));
+            pList.push(scheduled);
+          } else {
+            let dList = groupDirectByTarget.get(t);
+            if (dList === undefined) groupDirectByTarget.set(t, (dList = []));
+            dList.push(scheduled);
+          }
+        }
+      }
+      for (const [t, pMotions] of pivotPerMember) {
+        let batches = groupPivotByTarget.get(t);
+        if (batches === undefined) groupPivotByTarget.set(t, (batches = []));
+        batches.push({ pivot, motions: pMotions });
+      }
+    });
+    this.motionPlanCache = { version: this.version, arrayByKey, groupDirectByTarget, groupPivotByTarget };
+    return this.motionPlanCache;
+  }
+
   /** Where a picked thing stands at the playhead: its own values, the animated parts as their keys
    *  have them there (`keyed`: those parts). */
   sceneShown(key: string, beat = this.playhead(), withMotions = true) {
     const now = this.sceneValues(key);
     if (now === null) return null;
-    const anim = this.animOf(key);
+    if (key.startsWith('grp:')) {
+      const grp = this.sceneGroupById(key.slice(4));
+      if (grp?.rig !== true) return { ...now, keyed: [] as AnimPart[], moved: false };
+    }
+    let anim = this.animOf(key);
+    const rawMotions: SceneMotion[] = withMotions ? [...this.motionsOf(key)] : [];
+    const motions: SceneMotion[] = key.startsWith('grp:') ? normalizeRigMotions(rawMotions) : rawMotions;
+    const plan = withMotions ? this.sceneMotionPlan() : null;
+    // If this is an array copy ("o:uid#n"), inherit parent array's offsetAnim & pre-scheduled array motions
+    if (now.object?.of !== undefined) {
+      const parentObj = this.sceneRenderedByUid(now.object.of);
+      if (parentObj !== undefined) {
+        const parentAnim = this.animOf(`o:${parentObj.uid}`);
+        if (parentAnim !== undefined) {
+          const inherited = offsetAnim(parentAnim, parentObj, now.object, key);
+          anim = anim === undefined ? inherited : { ...inherited, keys: { ...inherited.keys, ...anim.keys }, repeat: { ...inherited.repeat, ...anim.repeat }, spline: { ...inherited.spline, ...anim.spline } };
+        }
+      }
+      const arrMotions = plan?.arrayByKey.get(key);
+      if (arrMotions !== undefined) motions.push(...arrMotions);
+    } else if (now.object?.array !== undefined && !key.includes('#')) {
+      // Element #0 of an array may also have individual keys/motions under "o:<uid>#0"
+      const indiv0 = this.animOf(`${key}#0`);
+      if (indiv0 !== undefined) {
+        anim = anim === undefined ? indiv0 : { ...anim, keys: { ...anim.keys, ...indiv0.keys }, repeat: { ...anim.repeat, ...indiv0.repeat }, spline: { ...anim.spline, ...indiv0.spline } };
+      }
+      if (withMotions) motions.push(...this.motionsOf(`${key}#0`));
+    }
     const keyed: AnimPart[] = [];
-    const out = { ...now, keyed };
-    const motions = withMotions ? this.motionsOf(key) : [];
+    const out = { ...now, keyed, moved: false };
+    const target = this.animTarget(key);
+    const pivotBatches: { pivot: [number, number, number]; motions: SceneMotion[] }[] = [];
+    if (plan !== null && target !== null && !target.startsWith('grp:')) {
+      const gDirect = plan.groupDirectByTarget.get(target);
+      if (gDirect !== undefined) motions.push(...gDirect);
+      const gPivots = plan.groupPivotByTarget.get(target);
+      if (gPivots !== undefined) pivotBatches.push(...gPivots);
+    }
+    const needsAudio = motions.some((m) => m.kind === 'audio') || pivotBatches.some((b) => b.motions.some((m) => m.kind === 'audio'));
+    const sampler = withMotions && needsAudio ? this.audioSampler() : null;
     for (const part of MOVES) {
-      // (keyed: by keys — a motion on top of them is shown, but changes go to the keys or its own value)
       if (animValue(anim, part, beat) !== null) keyed.push(part);
-      const value = motions.length === 0 ? animValue(anim, part, beat) : movedValue(anim, motions, now, part, beat);
+      const value = motions.length === 0 ? animValue(anim, part, beat) : movedValue(anim, motions, now, part, beat, sampler);
       if (value === null) continue;
       out[part] = value as [number, number, number];
     }
+    for (const batch of pivotBatches) {
+      const pivoted = pivotMemberPlacing(out, batch.pivot, batch.motions, beat, sampler);
+      if (pivoted !== null) {
+        out.position = pivoted.position;
+        out.rotation = pivoted.rotation;
+        out.scale = pivoted.scale;
+        out.moved = true;
+      }
+    }
+    if (keyed.length > 0 || motions.length > 0) out.moved = true;
     return out;
   }
 
@@ -1164,6 +2455,7 @@ export class Editor {
   setPart(keys: readonly string[], part: AnimPart, value: (key: string, now: number[]) => number[], merge?: string) {
     const project = this.project;
     if (project === null || keys.length === 0) return;
+    if (!this.guardMod('Chroma', 'scene', () => this.setPart(keys, part, value, merge))) return;
     const beat = this.snapBeat(this.playhead());
     const anims = structuredClone(this.sceneAnims());
     const mods: EnvironmentMods = structuredClone(project.environmentMods ?? {});
@@ -1222,6 +2514,7 @@ export class Editor {
   setPlayerRisky(on: boolean) {
     const project = this.project;
     if (project === null) return;
+    if (on && !this.guardMod('Noodle Extensions', 'scene', () => this.setPlayerRisky(on))) return;
     this.sceneStep();
     const mods = { ...(project.environmentMods ?? {}) };
     if (on) mods.player = { risky: true };
@@ -1241,6 +2534,7 @@ export class Editor {
   /** Changes the animations (one undo step). */
   changeAnims(patch: (anims: SceneAnim[]) => void, merge?: string) {
     if (this.project === null) return;
+    if (!this.guardMod('Chroma', 'scene', () => this.changeAnims(patch, merge))) return;
     this.sceneStep(merge);
     const anims = structuredClone(this.sceneAnims());
     patch(anims);
@@ -1330,12 +2624,24 @@ export class Editor {
 
   /** The keys copied (their beats from the first of them). */
   private animClipboard: { target: string; part: AnimPart; beat: number; value: number[]; easing?: string }[] = [];
+  /** The motion/effect clip copied for Ctrl+C / Ctrl+V across groups and objects. */
+  private motionClipboard: SceneMotion | null = null;
+  lastSceneClipboard: 'keys' | 'motion' = 'keys';
+
+  hasMotionClipboard(): boolean {
+    return this.motionClipboard !== null;
+  }
+
+  motionClipboardInfo(): SceneMotion | null {
+    return this.motionClipboard;
+  }
 
   copyAnimKeys(): boolean {
     const picked = this.sceneAnims().flatMap((anim) => ALL_PARTS.flatMap((part) => (anim.keys[part] ?? []).filter((key) => this.animSelection.has(key.id)).map((key) => ({ target: anim.target, part, beat: key.beat, value: [...key.value], ...(key.easing === undefined ? {} : { easing: key.easing }) }))));
     if (picked.length === 0) return false;
     const first = Math.min(...picked.map((item) => item.beat));
     this.animClipboard = picked.map((item) => ({ ...item, beat: item.beat - first }));
+    this.lastSceneClipboard = 'keys';
     this.setStatus(tr('Keys copied: {0}', picked.length));
     return true;
   }
@@ -1414,17 +2720,134 @@ export class Editor {
     this.putScene(this.sceneEdits());
   }
 
-  /** A ready motion on a picked thing from a beat (picked after). */
-  addMotion(key: string, kind: MotionKind, start = this.snapBeat(this.playhead())) {
+  /** Expands ancestor SceneGroups so a nested subgroup is visible in the timeline. */
+  private expandAncestorsOfGroup(groupId: string) {
+    let cur = groupId;
+    for (let depth = 0; depth < 32; depth++) {
+      const loc = parentOfSceneGroup(this.sceneGroups(), cur);
+      if (loc === null || loc.parent === null) break;
+      this.expandedSceneRows.add(`grp:${loc.parent.id}`);
+      cur = loc.parent.id;
+    }
+  }
+
+  /** A ready motion on a picked thing (group, subgroup, or single element) from a beat (picked after). */
+  addMotion(key: string, kind: MotionKind, start = this.snapBeat(this.playhead()), end?: number, patch?: Partial<SceneMotion>) {
     const target = this.animTarget(key);
     if (target === null || target.startsWith('m:') || target === 'fog' || target === 'player') return;
+    const mod = kind === 'parent' ? 'Noodle Extensions' : 'Chroma';
+    if (!this.guardMod(mod, 'scene', () => void this.addMotion(key, kind, start, end, patch))) return;
     this.sceneStep();
     const motion = defaultMotion(kind, target, Math.max(0, start), newId('m'));
+    if (end !== undefined) motion.end = Math.max(motion.start + 1 / 64, end);
+    if (patch !== undefined) Object.assign(motion, structuredClone(patch), { id: motion.id, target });
+    if (motion.layer === undefined && this.activeSceneLayer !== null && this.activeSceneLayer > 0) motion.layer = this.activeSceneLayer;
     this.putMotions([...structuredClone(this.sceneMotions()), motion]);
     this.motionSelection = motion.id;
-    if (!this.envSelection.includes(key)) this.envSelection = [key];
+    this.animSelection = new Set();
+    if (key.startsWith('grp:')) {
+      const gid = key.slice(4);
+      this.selectedSceneGroupId = gid;
+      this.expandAncestorsOfGroup(gid);
+    } else {
+      this.selectedSceneGroupId = null;
+      if (!this.envSelection.includes(key)) this.envSelection = [key];
+    }
     this.sceneChanged();
     if (kind === 'follow' || kind === 'depends') this.setStatus(tr('While this block lasts it replaces the keys of its property. The preview shows the head, hands and game values only roughly — check in the game.'));
+    return motion;
+  }
+
+  /** Copies the selected (or specified) motion clip to the scene clipboard so it can be pasted onto any group, subgroup, or object. */
+  copyMotion(id: string | null = this.motionSelection): boolean {
+    if (id === null) return false;
+    const src = this.sceneMotions().find((m) => m.id === id);
+    if (src === undefined) return false;
+    this.motionClipboard = structuredClone(src);
+    this.lastSceneClipboard = 'motion';
+    this.setStatus(tr('Effect copied — select a group or object and press Ctrl+V'));
+    return true;
+  }
+
+  /** Pastes the copied motion clip onto `targetKey` (or the currently selected group / object). */
+  pasteMotion(targetKey?: string, atBeat?: number, keepTime = false): boolean {
+    const src = this.motionClipboard;
+    if (src === null) return false;
+    const resolvedKey = targetKey ?? (this.selectedSceneGroupId !== null ? `grp:${this.selectedSceneGroupId}` : this.envSelection[0]);
+    if (resolvedKey === undefined) return false;
+    const target = this.animTarget(resolvedKey);
+    if (target === null || target.startsWith('m:') || target === 'fog' || target === 'player') return false;
+    const span = Math.max(1 / 64, src.end - src.start);
+    const start = Math.max(0, keepTime ? src.start : (atBeat ?? this.snapBeat(this.playhead())));
+    const created: SceneMotion = {
+      ...structuredClone(src),
+      id: newId('m'),
+      target,
+      start,
+      end: start + span,
+      ...(this.activeSceneLayer !== null ? { layer: this.activeSceneLayer } : {}),
+    };
+    this.sceneStep();
+    this.putMotions([...structuredClone(this.sceneMotions()), created]);
+    this.motionSelection = created.id;
+    this.animSelection = new Set();
+    if (resolvedKey.startsWith('grp:')) {
+      const gid = resolvedKey.slice(4);
+      this.selectedSceneGroupId = gid;
+      this.expandAncestorsOfGroup(gid);
+    } else {
+      this.selectedSceneGroupId = null;
+      if (!this.envSelection.includes(resolvedKey)) this.envSelection = [resolvedKey];
+    }
+    this.sceneChanged();
+    this.setStatus(tr('Effect pasted'));
+    return true;
+  }
+
+  /** Clones an existing motion clip directly onto another group, subgroup, or object (keeping its beat by default). */
+  copyMotionTo(id: string, targetKey: string, atBeat?: number): boolean {
+    const src = this.sceneMotions().find((m) => m.id === id);
+    if (src === undefined) return false;
+    const target = this.animTarget(targetKey);
+    if (target === null || target.startsWith('m:') || target === 'fog' || target === 'player') return false;
+    const span = Math.max(1 / 64, src.end - src.start);
+    const start = Math.max(0, atBeat ?? src.start);
+    const created: SceneMotion = { ...structuredClone(src), id: newId('m'), target, start, end: start + span };
+    this.sceneStep();
+    this.putMotions([...structuredClone(this.sceneMotions()), created]);
+    this.motionSelection = created.id;
+    this.animSelection = new Set();
+    if (targetKey.startsWith('grp:')) {
+      const gid = targetKey.slice(4);
+      this.selectedSceneGroupId = gid;
+      this.expandAncestorsOfGroup(gid);
+    } else {
+      this.selectedSceneGroupId = null;
+      if (!this.envSelection.includes(targetKey)) this.envSelection = [targetKey];
+    }
+    this.sceneChanged();
+    return true;
+  }
+
+  /** Moves (retargets & repositions) an existing motion clip onto another group, subgroup, or object. */
+  moveMotionTo(id: string, targetKey: string, start: number, end: number): boolean {
+    const target = this.animTarget(targetKey);
+    if (target === null || target.startsWith('m:') || target === 'fog' || target === 'player') return false;
+    this.changeMotion(id, (motion) => {
+      motion.target = target;
+      motion.start = Math.max(0, start);
+      motion.end = Math.max(motion.start + 1 / 64, end);
+    });
+    if (targetKey.startsWith('grp:')) {
+      const gid = targetKey.slice(4);
+      this.expandAncestorsOfGroup(gid);
+      this.selectSceneGroup(gid);
+    } else {
+      this.selectedSceneGroupId = null;
+      if (!this.envSelection.includes(targetKey)) this.envSelection = [targetKey];
+      this.emit('selection');
+    }
+    return true;
   }
 
   changeMotion(id: string, patch: (motion: SceneMotion) => void, merge?: string) {
@@ -1433,7 +2856,7 @@ export class Editor {
     const motion = motions.find((item) => item.id === id);
     if (motion === undefined) return;
     patch(motion);
-    motion.end = Math.max(motion.start + 0.0625, motion.end);
+    motion.end = Math.max(motion.start + 1 / 64, motion.end);
     this.putMotions(motions);
     this.sceneChanged();
   }
@@ -1532,6 +2955,7 @@ export class Editor {
   setLinkParent(keys: readonly string[], parent: string | null) {
     const project = this.project;
     if (project === null) return;
+    if (parent !== null && !this.guardMod('Noodle Extensions', 'scene', () => this.setLinkParent(keys, parent))) return;
     this.linkPicking = null;
     const parentTarget = parent === null ? null : this.animTarget(parent);
     if (parent !== null && (parentTarget === null || parentTarget === 'player' || parentTarget === 'fog' || parentTarget.startsWith('m:'))) {
@@ -1585,6 +3009,23 @@ export class Editor {
       const delta = linkDelta(this.animOf(parent), base, beat, this.outerOf(parent) ?? undefined);
       if (delta !== null) out = out === null ? delta : delta.multiply(out);
     }
+    const target = this.animTarget(key);
+    if (target !== null && !target.startsWith('grp:')) {
+      const allObjs = this.sceneObjects();
+      walkSceneGroups(this.sceneGroups(), (group) => {
+        if (group.rig !== true) return;
+        if (!expandGroupTargets(sceneGroupMembers(group), allObjs).includes(target)) return;
+        const gKey = `grp:${group.id}`;
+        const gAnim = this.animOf(gKey);
+        const gMotions = this.motionsOf(gKey);
+        if (gAnim === undefined && gMotions.length === 0) return;
+        const base = this.sceneValues(gKey);
+        if (base === null) return;
+        const sampler = gMotions.some((m) => m.kind === 'audio') ? this.audioSampler() : null;
+        const delta = movedLinkDelta(gAnim, gMotions, base, beat, sampler);
+        if (delta !== null) out = out === null ? delta : delta.multiply(out);
+      });
+    }
     return out;
   }
 
@@ -1604,9 +3045,22 @@ export class Editor {
     return parent < 0 ? null : worldMatrix(data, parent);
   }
 
-  /** The added objects as they are shown and written: each, then its array's others. */
+  private renderedCache: { objects: readonly SceneObject[] | undefined; list: SceneObject[]; byUid: Map<string, SceneObject> } | null = null;
+
+  /** The added objects as they are shown and written: each, then its array's others (cached O(1) by objects reference). */
   sceneRendered(): SceneObject[] {
-    return expandObjects(this.sceneObjects());
+    const raw = this.project?.environmentMods?.objects;
+    if (this.renderedCache !== null && this.renderedCache.objects === raw) return this.renderedCache.list;
+    const list = expandObjects(raw ?? []);
+    const byUid = new Map<string, SceneObject>();
+    for (const item of list) byUid.set(item.uid, item);
+    this.renderedCache = { objects: raw, list, byUid };
+    return list;
+  }
+
+  private sceneRenderedByUid(uid: string): SceneObject | undefined {
+    this.sceneRendered();
+    return this.renderedCache?.byUid.get(uid);
   }
 
   /** The key of the game's object with this Chroma id (null: there's none). */
@@ -1662,6 +3116,7 @@ export class Editor {
    */
   setArray(keys: readonly string[], make: ((base: { position: [number, number, number]; rotation: [number, number, number]; scale: [number, number, number] }) => SceneArray) | null, merge?: string) {
     if (this.project === null || keys.length === 0) return;
+    if (!this.guardMod('Chroma', 'scene', () => this.setArray(keys, make, merge))) return;
     this.sceneStep(merge);
     let objects = structuredClone(this.sceneObjects());
     const picked: string[] = [];
@@ -1705,17 +3160,37 @@ export class Editor {
     if (this.project === null || uids.length === 0) return;
     this.sceneStep();
     const made: string[] = [];
+    const rootReplacement = new Map<string, string[]>();
+    const itemReplacement = new Map<string, string>();
     const objects = structuredClone(this.sceneObjects()).flatMap((object) => {
       if (!uids.includes(object.uid) || object.array === undefined) return [object];
       const { array: _array, arrayLights: _lights, ghost, ...rest } = object;
-      const others = expandObjects([object]).filter((item) => item.of !== undefined).map((item, n) => {
+      const expandedOthers = expandObjects([object]).filter((item) => item.of !== undefined);
+      const others = expandedOthers.map((item, n) => {
         const { of: _of, ...plain } = item;
-        return { ...plain, uid: newId('o'), name: `${object.name} ${String(n + 2)}` };
+        const freshUid = newId('o');
+        itemReplacement.set(`o:${item.uid}`, `o:${freshUid}`);
+        return { ...plain, uid: freshUid, name: `${object.name} ${String(n + 2)}` };
       });
       const all = ghost === true ? others : [rest, ...others];
-      made.push(...all.map((item) => `o:${item.uid}`));
+      const allTargets = all.map((item) => `o:${item.uid}`);
+      rootReplacement.set(`o:${object.uid}`, allTargets);
+      made.push(...allTargets);
       return all;
     });
+    if (rootReplacement.size > 0 && (this.project.environmentMods?.groups ?? []).length > 0) {
+      const groups = structuredClone(this.project.environmentMods!.groups!);
+      walkSceneGroups(groups, (group) => {
+        const next: string[] = [];
+        for (const m of group.members) {
+          const byRoot = rootReplacement.get(m);
+          if (byRoot !== undefined) next.push(...byRoot);
+          else next.push(itemReplacement.get(m) ?? m);
+        }
+        group.members = [...new Set(next)];
+      });
+      this.project.environmentMods = { ...this.project.environmentMods, groups };
+    }
     this.putScene(this.sceneEdits(), objects);
     this.envSelection = made;
     this.sceneChanged();
@@ -1768,6 +3243,7 @@ export class Editor {
 
   /** One undo step for a change to the scene (`merge`: changes of one kind in a row — one step). */
   private sceneStep(merge?: string) {
+    this.recordManualEdit('scene', 1);
     const now = performance.now();
     if (merge !== undefined && this.sceneMerge?.key === merge && now - this.sceneMerge.at < 1500) this.sceneMerge.at = now;
     else {
@@ -1789,6 +3265,7 @@ export class Editor {
    */
   changeScene(ids: readonly string[], patch: (edit: SceneEdit) => void, merge?: string) {
     if (this.project === null || ids.length === 0) return;
+    if (!this.guardMod('Chroma', 'scene', () => this.changeScene(ids, patch, merge))) return;
     this.sceneStep(merge);
     const scene = structuredClone(this.sceneEdits());
     for (const id of ids) {
@@ -1800,9 +3277,37 @@ export class Editor {
     this.sceneChanged();
   }
 
+  /** Sets or resets manual Chroma id / lookupMethod override on a game object or copy (one undo step). */
+  setSceneLookup(key: string, lookupId: string | undefined, lookupMethod: LookupMethod | undefined) {
+    if (this.project === null) return;
+    const cleanId = lookupId?.trim() ? lookupId.trim() : undefined;
+    const cleanMethod = lookupMethod === undefined || lookupMethod === 'Exact' ? undefined : lookupMethod;
+    if (key.startsWith('o:')) {
+      const uid = key.slice(2);
+      this.changeObjects([uid], (object) => {
+        if (object.kind !== 'copy') return;
+        if (cleanId !== undefined && cleanId !== object.source) object.lookupId = cleanId;
+        else delete object.lookupId;
+        if (cleanMethod !== undefined) object.lookupMethod = cleanMethod;
+        else delete object.lookupMethod;
+      });
+      return;
+    }
+    if (!key.startsWith('g:')) return;
+    const id = this.envTree()?.nodes.get(Number(key.slice(2)))?.id ?? null;
+    if (id === null) return;
+    this.changeScene([id], (edit) => {
+      if (cleanId !== undefined && cleanId !== edit.id) edit.lookupId = cleanId;
+      else delete edit.lookupId;
+      if (cleanMethod !== undefined) edit.lookupMethod = cleanMethod;
+      else delete edit.lookupMethod;
+    });
+  }
+
   /** Changes the added objects with these uids (one undo step). */
   changeObjects(uids: readonly string[], patch: (object: SceneObject) => void, merge?: string) {
     if (this.project === null || uids.length === 0) return;
+    if (!this.guardMod('Chroma', 'scene', () => this.changeObjects(uids, patch, merge))) return;
     this.sceneStep(merge);
     const objects = structuredClone(this.sceneObjects());
     for (const object of objects) if (uids.includes(object.uid)) patch(object);
@@ -1813,6 +3318,7 @@ export class Editor {
   /** Adds objects to the scene (picked after). */
   addSceneObjects(added: SceneObject[], materials?: Record<string, SceneMaterial>) {
     if (this.project === null || added.length === 0) return;
+    if (!this.guardMod('Chroma', 'scene', () => this.addSceneObjects(added, materials))) return;
     this.sceneStep();
     this.putScene(this.sceneEdits(), [...structuredClone(this.sceneObjects()), ...added], { ...this.sceneMaterials(), ...(materials ?? {}) });
     this.envSelection = added.map((object) => `o:${object.uid}`);
@@ -1830,6 +3336,7 @@ export class Editor {
   /** A material set (new or changed; `rename`: its new name — the shapes made of it follow). */
   setSceneMaterial(name: string, material: SceneMaterial | null, rename?: string, merge?: string) {
     if (this.project === null) return;
+    if (!this.guardMod('Chroma', 'scene', () => this.setSceneMaterial(name, material, rename, merge))) return;
     this.sceneStep(merge);
     const materials = structuredClone(this.sceneMaterials());
     let objects = this.sceneObjects();
@@ -1873,8 +3380,16 @@ export class Editor {
    *  object's values as the game has them; `id`: its Chroma id (null: it can't be changed). */
   sceneValues(key: string): { position: [number, number, number]; rotation: [number, number, number]; scale: [number, number, number]; hidden: boolean; space?: 'world' | 'local'; locked?: boolean; own?: { position: [number, number, number]; rotation: [number, number, number]; scale: [number, number, number] }; id?: string | null; object?: SceneObject } | null {
     if (key.startsWith('o:')) {
-      const object = this.sceneObjects().find((item) => item.uid === key.slice(2));
+      const rawUid = key.slice(2);
+      const uid = rawUid.endsWith('#0') ? rawUid.slice(0, -2) : rawUid;
+      const object = this.sceneRenderedByUid(uid);
       return object === undefined ? null : { position: object.position, rotation: object.rotation, scale: object.scale, hidden: object.hidden === true, space: object.kind === 'shape' ? 'world' : (object.space ?? 'local'), locked: object.locked === true, object };
+    }
+    // (a SceneGroup rig: positioned at its pivot, animated by keys/motions)
+    if (key.startsWith('grp:')) {
+      const group = this.sceneGroupById(key.slice(4));
+      if (group === undefined) return null;
+      return { position: this.sceneGroupPivot(group.id), rotation: [0, 0, 0], scale: [1, 1, 1], hidden: false, space: 'world' };
     }
     // (the player: where the game puts it — it's moved by keys only)
     if (key === 'p:player') return { position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1], hidden: false };
@@ -1895,6 +3410,7 @@ export class Editor {
    */
   applyScene(keys: readonly string[], change: (key: string, now: NonNullable<ReturnType<Editor['sceneValues']>>) => Partial<{ position: [number, number, number]; rotation: [number, number, number]; scale: [number, number, number]; hidden: boolean; locked: boolean }> | 'reset', merge?: string) {
     if (this.project === null || keys.length === 0) return;
+    if (!this.guardMod('Chroma', 'scene', () => this.applyScene(keys, change, merge))) return;
     const scene = structuredClone(this.sceneEdits());
     const objects = structuredClone(this.sceneObjects());
     let any = false;
@@ -1913,7 +3429,7 @@ export class Editor {
         let keyedHere = false;
         for (const part of MOVES) {
           const value = next[part];
-          if (value === undefined || !(this.animAuto || now.keyed.includes(part) || target === 'player')) continue;
+          if (value === undefined || !(this.animAuto || now.keyed.includes(part) || target === 'player' || target.startsWith('grp:') || now.object?.of !== undefined)) continue;
           if (target === 'player' && part === 'scale') continue;
           this.keyAt(anims, target, part, beat).value = [...value];
           delete next[part];
@@ -1976,6 +3492,7 @@ export class Editor {
   /** Changes game objects and copies between local-parent and world space without moving them. */
   setSceneSpace(keys: readonly string[], space: 'world' | 'local') {
     if (this.project === null || keys.length === 0) return;
+    if (!this.guardMod('Chroma', 'scene', () => this.setSceneSpace(keys, space))) return;
     const data = this.envSceneData;
     const ids = data === null ? new Map<string, number>() : new Map<string, number>();
     if (data !== null) for (const [index, list] of environmentLookupIds(data)) for (const id of list) if (!ids.has(id)) ids.set(id, index);
@@ -2113,6 +3630,7 @@ export class Editor {
   importEnvironmentFile(data: { environment?: unknown; materials?: unknown; environmentName?: unknown }) {
     const project = this.project;
     if (project === null || this.envTree() === null) return;
+    if (!this.guardMod('Chroma', 'scene', () => this.importEnvironmentFile(data))) return;
     if (!Array.isArray(data.environment)) {
       this.setStatus(tr('The file has no environment entries (environment)'));
       return;
@@ -2144,6 +3662,8 @@ export class Editor {
   applySceneSnapshot(snapshot: SceneSnapshot, replace: boolean) {
     const project = this.project;
     if (project === null) return;
+    const mod = (snapshot.links?.length ?? 0) > 0 || snapshot.player !== undefined || (snapshot.anims?.some((a) => a.target === 'player') ?? false) ? 'Noodle Extensions' : 'Chroma';
+    if (!this.guardMod(mod, 'scene', () => this.applySceneSnapshot(snapshot, replace))) return;
     const same = snapshot.environment === (this.row?.environmentId ?? 'DefaultEnvironment');
     const uids = new Map<string, string>();
     for (const object of snapshot.objects ?? []) uids.set(`o:${object.uid}`, `o:${newId('o')}`);
@@ -2270,6 +3790,11 @@ export class Editor {
     const row = this.row;
     const project = this.project;
     if (map === null || row === null || project === null) return;
+    if (hasMods(mods)) {
+      const req = fragmentRequirements(mods).includes('Noodle Extensions') ? 'Noodle Extensions' : 'Chroma';
+      if (!(await this.confirmMod(req, 'scene'))) return;
+    }
+    this.recordManualEdit('scene', 1);
     this.checkpoint();
     project.environmentMods = hasMods(mods) ? mods : undefined;
     this.dirty = true;
@@ -2302,7 +3827,7 @@ export class Editor {
     const mods = project.environmentMods;
     const fragment = await this.environmentFragment(mods, environment);
     const changes = hasMods(mods) || !isEmptyFragment(project.writtenEnvironment) ? { previous: project.writtenEnvironment, next: fragment } : undefined;
-    const text = writeDifficulty(original, events, this.ringChroma(true), this.bookmarks, changes, this.objects);
+    const text = writeDifficulty(original, events, this.ringChroma(true), this.bookmarks, changes, this.objects, project.aiProvenance);
     await breather();
     const lost = unsupported(this.objects, difficultyVersion(original));
     if (changes !== undefined) project.writtenEnvironment = isEmptyFragment(fragment) ? undefined : fragment;
@@ -2321,7 +3846,18 @@ export class Editor {
         info = setRequirements(info, file, need, added.filter((mod) => !need.includes(mod)));
         project.addedRequirements = need.filter((mod) => added.includes(mod) || !had.includes(mod));
       }
-      if (events.some((event) => event.color !== undefined || event.lightIds !== undefined) || this.ringChroma(true).enhancements.length > 0 || hasMods(mods)) info = suggestChroma(info, file);
+      const usesChromaLights =
+        events.some((event) => event.color !== undefined || event.lightIds !== undefined || event.hsv === true || (event.customData !== undefined && Object.keys(event.customData).length > 0)) ||
+        project.clips.some((clip) => this.isChromaClip(clip)) ||
+        this.ringChroma(true).enhancements.length > 0 ||
+        this.ringBlocks.length > 0 ||
+        hasMods(mods);
+      if (usesChromaLights) info = suggestChroma(info, file);
+      const usedPreset = findPreset(mods?.preset);
+      if (usedPreset !== undefined) {
+        info = upsertInfoContributor(info, usedPreset.author, `Environment: ${usedPreset.name}`);
+      }
+      info = writeAiProvenanceToInfo(info, file, project.aiProvenance, typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.2.0-beta');
       await map.folder.writeText(infoName, info);
     }
     project.savedAt = Date.now();
@@ -2368,9 +3904,13 @@ export class Editor {
     return true;
   }
 
+  /** Suppresses modal autosave restore dialogs while automation/MCP is opening a map or difficulty. */
+  suppressAutosavePrompt = false;
+
   /** An autosave of this difficulty newer than what's saved (and not turned down before): offered
    *  back — written into the map (the files there kept in backups first) and opened again. */
   private async offerAutosave(row: DifficultyRow) {
+    if (this.suppressAutosavePrompt || this.mcpDepth > 0) return;
     const map = this.map;
     const project = this.project;
     if (map === null || project === null) return;
@@ -2395,6 +3935,73 @@ export class Editor {
     const again = this.difficulties().find((item) => item.key === key);
     if (again !== undefined && again !== this.row) await this.openDifficulty(again);
     this.setStatus(tr('The autosave from {0} brought back', when));
+  }
+
+  /** Lists autosave index entries for the current difficulty (lightweight: reads index only, not snapshots). */
+  async listAutosaves(): Promise<{ file: string; projectSavedAt: number | null; entries: { slot: number; savedAt: number; iso: string; newerThanSaved: boolean }[] }> {
+    const map = this.map;
+    const row = this.row;
+    const project = this.project;
+    if (map === null || row === null || project === null) throw new Error('No difficulty is open.');
+    const file = difficultyFile(row);
+    const index = await readAutosaveIndex(map.folder, file);
+    const savedAt = project.savedAt ?? 0;
+    const entries = [...index.entries]
+      .sort((a, b) => b.savedAt - a.savedAt)
+      .map((entry) => ({
+        slot: entry.slot,
+        savedAt: entry.savedAt,
+        iso: new Date(entry.savedAt).toISOString(),
+        newerThanSaved: entry.savedAt > savedAt + 1000,
+      }));
+    return { file, projectSavedAt: project.savedAt ?? null, entries };
+  }
+
+  /** Restores (or dry-runs restoring) a specific autosave slot for the current difficulty without UI prompts. */
+  async restoreAutosave(slot: number, options?: { dryRun?: boolean }): Promise<{
+    ok: boolean;
+    dryRun: boolean;
+    slot: number;
+    file: string;
+    savedAt: number;
+    iso: string;
+    counts: { clips: number; effects: number; ringBlocks: number; groups: number; raw: number };
+  }> {
+    const map = this.map;
+    const row = this.row;
+    if (map === null || row === null) throw new Error('No difficulty is open.');
+    const file = difficultyFile(row);
+    const index = await readAutosaveIndex(map.folder, file);
+    const entry = index.entries.find((item) => item.slot === slot);
+    if (entry === undefined) throw new Error(`Autosave slot ${String(slot)} not found for ${file}.`);
+    const saved = JSON.parse(await map.folder.readText(autosaveName(file, slot))) as { savedAt?: number; difficulty: string; project: Project };
+    const counts = {
+      clips: saved.project.clips?.length ?? 0,
+      effects: saved.project.effects?.length ?? 0,
+      ringBlocks: saved.project.ringBlocks?.length ?? 0,
+      groups: saved.project.groups?.length ?? 0,
+      raw: saved.project.raw?.length ?? 0,
+    };
+    const savedAt = saved.savedAt ?? entry.savedAt;
+    if (options?.dryRun === true) {
+      return { ok: true, dryRun: true, slot, file, savedAt, iso: new Date(savedAt).toISOString(), counts };
+    }
+    await map.folder.backup?.(file, Math.max(5, settings().backups)).catch(() => undefined);
+    await map.folder.backup?.(projectFileName(file), Math.max(5, settings().backups)).catch(() => undefined);
+    await map.folder.writeText(file, saved.difficulty);
+    await map.folder.writeText(projectFileName(file), JSON.stringify({ ...saved.project, savedAt: Date.now() }));
+    const key = row.key;
+    const prevSuppress = this.suppressAutosavePrompt;
+    this.suppressAutosavePrompt = true;
+    try {
+      await this.open(map.folder);
+      const again = this.difficulties().find((item) => item.key === key);
+      if (again !== undefined && again !== this.row) await this.openDifficulty(again);
+    } finally {
+      this.suppressAutosavePrompt = prevSuppress;
+    }
+    this.setStatus(tr('The autosave from {0} brought back', new Date(savedAt).toLocaleString()));
+    return { ok: true, dryRun: false, slot, file, savedAt, iso: new Date(savedAt).toISOString(), counts };
   }
 
   // ----- rows ----------------------------------------------------------------------------------------
@@ -2643,8 +4250,9 @@ export class Editor {
   rowClips(row: Row): ShownClip[] {
     const project = this.project;
     if (project === null || !isLightRow(row)) return [];
+    const activeLayer = this.activeLightLayer;
     const cached = this.rowCache.get(row.key);
-    if (cached !== undefined && cached.version === this.version) return cached.clips;
+    if (cached !== undefined && cached.version === this.version && cached.layer === activeLayer) return cached.clips;
     const groups = this.groups;
     const found: { clip: LightClip; partial: boolean; rank: number; role: ShownClip['role']; effect?: Effect }[] = [];
     const rowPriority = row.kind === 'group' ? 0 : row.kind === 'light' ? 9 : Math.min(8, findGroup(groups, row.group.id)?.depth ?? 1);
@@ -2720,9 +4328,27 @@ export class Editor {
     }
     const ranks = [...new Set(found.map((item) => item.rank))].sort((a, b) => a - b);
     const clips = found
-      .sort((a, b) => a.rank - b.rank || a.clip.start - b.clip.start)
-      .map((item) => ({ clip: item.clip, partial: item.partial, level: ranks.indexOf(item.rank), role: item.role, ...(item.effect === undefined ? {} : { effect: item.effect }) }));
-    this.rowCache.set(row.key, { version: this.version, clips });
+      .sort((a, b) => {
+        if (activeLayer !== null) {
+          const aDim = a.clip.layer !== activeLayer ? 0 : 1;
+          const bDim = b.clip.layer !== activeLayer ? 0 : 1;
+          if (aDim !== bDim) return aDim - bDim;
+        }
+        return a.rank - b.rank || a.clip.start - b.clip.start;
+      })
+      .map((item) => {
+        const dimmed = activeLayer !== null && item.clip.layer !== activeLayer;
+        return {
+          clip: item.clip,
+          partial: item.partial,
+          // Focused layer clips take full row height (level 0); All mode stacks by rank as before
+          level: activeLayer !== null && !dimmed ? 0 : ranks.indexOf(item.rank),
+          role: item.role,
+          ...(dimmed ? { dimmed: true } : {}),
+          ...(item.effect === undefined ? {} : { effect: item.effect }),
+        };
+      });
+    this.rowCache.set(row.key, { version: this.version, layer: activeLayer, clips });
     return clips;
   }
 
@@ -2814,6 +4440,8 @@ export class Editor {
     const project = this.project;
     const lights = this.selectedLights();
     if (project === null || lights.length === 0) return null;
+    if (!this.guardMod('Chroma', 'lights', () => void this.groupSelectedLights(name))) return null;
+    this.recordManualEdit('lights', lights.length);
     this.checkpoint();
     const group: LightGroup = { kind: 'group', id: newId('g'), name, items: [] };
     const holder = this.commonParent(lights);
@@ -3230,7 +4858,7 @@ export class Editor {
       // (the links, the fog, the player, the motions: as they were)
       const more = data.sceneMore ?? sceneExtras(undefined);
       const mods: EnvironmentMods = { ...(project.environmentMods ?? {}) };
-      for (const name of ['links', 'fog', 'player', 'motions'] as const) {
+      for (const name of ['links', 'fog', 'player', 'motions', 'groups'] as const) {
         if (more[name] === undefined) delete mods[name];
         else (mods as Record<string, unknown>)[name] = structuredClone(more[name]);
       }
@@ -3333,6 +4961,8 @@ export class Editor {
   addClip(clip: LightClip) {
     const project = this.project;
     if (project === null) return;
+    if (this.isChromaClip(clip) && !this.guardMod('Chroma', 'lights', () => this.addClip(clip))) return;
+    this.recordManualEdit('lights', 1);
     this.checkpoint();
     project.clips.push(clip);
     this.selection = new Set([clip.id]);
@@ -3369,6 +4999,7 @@ export class Editor {
   updateRaw(ids: readonly string[], patch: (event: RawEvent) => void) {
     const events = this.project?.raw.filter((event) => ids.includes(event.id)) ?? [];
     if (events.length === 0) return;
+    if (events.some((event) => event.type === BPM_EVENT_TYPE) && !this.guardBpmChange(() => this.updateRaw(ids, patch))) return;
     this.checkpoint();
     for (const event of events) patch(event);
     this.changed();
@@ -3378,6 +5009,15 @@ export class Editor {
   updateSelected(patch: (clip: LightClip) => void) {
     const clips = this.selectedClips();
     if (clips.length === 0) return;
+    if (!this.hasConfirmedMod('Chroma')) {
+      const probe = cloneClip(clips[0]!);
+      patch(probe);
+      if (this.isChromaClip(probe)) {
+        void this.confirmMod('Chroma', 'lights', () => this.updateSelected(patch));
+        return;
+      }
+    }
+    this.recordManualEdit('lights', clips.length);
     this.checkpoint();
     for (const clip of clips) patch(clip);
     this.changed();
@@ -3487,6 +5127,9 @@ export class Editor {
     }
     for (const block of board.ringBlocks) {
       const copy = cloneRingBlock(block, { start: block.start + shift, end: block.end + shift });
+      if (intoRow?.kind === 'raw' && (intoRow.type === 12 || intoRow.type === 13) && isLasers(copy) && copy.lasers !== undefined) {
+        copy.lasers = { ...copy.lasers, sides: intoRow.type === 12 ? 'left' : 'right' };
+      }
       this.ringBlocks.push(copy);
       pasted.push(copy.id);
     }
@@ -3747,7 +5390,16 @@ export class Editor {
     }
     const clips = this.selectedClips();
     if (clips.length === 0) return 0;
+    if (trying === null && !this.hasConfirmedMod('Chroma')) {
+      const probes = clips.map((clip) => cloneClip(clip));
+      const addedProbe = adjustClips(probes, adjustment, this.scheme(), (clip) => this.ownRow(clip)?.key ?? '');
+      if (probes.some((clip) => this.isChromaClip(clip)) || addedProbe.some((clip) => this.isChromaClip(clip))) {
+        void this.confirmMod('Chroma', 'lights', () => void this.adjustSelection(adjustment));
+        return 0;
+      }
+    }
     if (trying === null) this.checkpoint();
+    this.recordManualEdit('lights', clips.length);
     const added = adjustClips(clips, adjustment, this.scheme(), (clip) => this.ownRow(clip)?.key ?? '');
     project.clips.push(...added);
     for (const clip of added) this.selection.add(clip.id);
@@ -4037,6 +5689,8 @@ export class Editor {
 
   addEffect(effect: Effect) {
     if (this.project === null) return;
+    if (this.isChromaEffect(effect) && !this.guardMod('Chroma', 'lights', () => this.addEffect(effect))) return;
+    this.recordManualEdit('lights', 1);
     this.checkpoint();
     this.effects.push(effect);
     this.fitEffect(effect);
@@ -4091,6 +5745,14 @@ export class Editor {
   updateEffect(id: string, patch: (effect: Effect) => void) {
     const effect = this.effectById(id);
     if (effect === undefined) return;
+    if (!this.hasConfirmedMod('Chroma')) {
+      const probe = structuredClone(effect);
+      patch(probe);
+      if (this.isChromaEffect(probe)) {
+        void this.confirmMod('Chroma', 'lights', () => this.updateEffect(id, patch));
+        return;
+      }
+    }
     this.checkpoint();
     patch(effect);
     this.regenerate(effect);
@@ -4101,6 +5763,17 @@ export class Editor {
   updateEffects(patch: (effect: Effect) => void) {
     const effects = this.selectedEffects();
     if (effects.length === 0) return;
+    if (!this.hasConfirmedMod('Chroma')) {
+      const probes = effects.map((effect) => {
+        const clone = structuredClone(effect);
+        patch(clone);
+        return clone;
+      });
+      if (probes.some((probe) => this.isChromaEffect(probe))) {
+        void this.confirmMod('Chroma', 'lights', () => this.updateEffects(patch));
+        return;
+      }
+    }
     this.checkpoint();
     for (const effect of effects) {
       patch(effect);
@@ -4308,6 +5981,10 @@ export class Editor {
   addRaw(events: Omit<RawEvent, 'id'>[]) {
     const project = this.project;
     if (project === null || events.length === 0) return;
+    if (events.some((event) => event.type === BPM_EVENT_TYPE) && !this.guardBpmChange(() => this.addRaw(events))) return;
+    const chroma = events.some((event) => event.customData !== undefined && Object.keys(event.customData).length > 0);
+    if (chroma && !this.guardMod('Chroma', 'lights', () => this.addRaw(events))) return;
+    this.recordManualEdit('lights', events.length);
     this.checkpoint();
     const added = events.map((event) => ({ ...structuredClone(event), id: newId('r') }));
     project.raw.push(...added);
@@ -4407,6 +6084,8 @@ export class Editor {
 
   addRingBlock(block: RingBlock) {
     if (this.project === null) return;
+    if (!this.guardMod('Chroma', 'lights', () => this.addRingBlock(block))) return;
+    this.recordManualEdit('lights', 1);
     this.checkpoint();
     block.name = translate(block.name);
     this.ringBlocks.push(block);
@@ -4582,12 +6261,27 @@ export class Editor {
   mapIssues(): MapIssue[] {
     const disabled = settings().disabledChecks;
     const standards = settings().checkSources;
-    const key = `${String(this.noteVersion)}|${this.row?.key ?? ''}|${String(this.duration)}|${disabled.join(',')}|${standards.join(',')}`;
+    const needsLights = !disabled.includes('unlitBomb') || !disabled.includes('insufficientLight') || !disabled.includes('longOutro');
+    const gridKey = this.detectedGrid === null ? '' : `${String(this.detectedGrid.bpm)}:${this.detectedGrid.firstBeat.toFixed(4)}`;
+    const key = `${String(this.noteVersion)}|${needsLights ? String(this.version) : '0'}|${this.timingKey}|${gridKey}|${this.row?.key ?? ''}|${String(this.duration)}|${disabled.join(',')}|${standards.join(',')}`;
     if (key !== this.issuesKey) {
       this.issuesKey = key;
       const info = this.row?.infoDifficulty;
       const halfJump = info === undefined ? undefined : jumpOf(this.songBpm, info.noteJumpSpeed > 0 ? info.noteJumpSpeed : 16, info.noteStartBeatOffset).half;
-      this.issues = checkMap({ objects: this.objects, seconds: (beat) => this.beatToSeconds(beat), songSeconds: this.duration, difficulty: info?.difficulty, disabled, standards, halfJump });
+      const events = needsLights && this.project !== null ? this.bake() : undefined;
+      this.issues = checkMap({
+        objects: this.objects,
+        seconds: (beat) => this.beatToSeconds(beat),
+        songSeconds: this.duration,
+        difficulty: info?.difficulty,
+        disabled,
+        standards,
+        halfJump,
+        events,
+        detectedGrid: this.detectedGrid,
+        songBpm: this.songBpm,
+        bpmChangeBeats: this.bpmEvents.map((event) => event.jsonTime),
+      });
     }
     return this.issues;
   }
@@ -4814,6 +6508,8 @@ export class Editor {
     if (project === null) return;
     const events = project.raw.filter((event) => ids.includes(event.id) && (event.type === RING_EVENT_TYPE || event.type === ZOOM_EVENT_TYPE));
     if (events.length === 0) return;
+    if (!this.guardMod('Chroma', 'lights', () => this.rawToRingEvent(ids))) return;
+    this.recordManualEdit('lights', events.length);
     this.checkpoint();
     const made: RingBlock[] = [];
     for (const event of events) {
@@ -4883,6 +6579,7 @@ export class Editor {
 
   addObjects(items: { kind: ObjectKind; item: MapObjects[ObjectKind][number] }[], select = true) {
     if (items.length === 0) return;
+    this.recordManualEdit('notes', items.length);
     this.noteCheckpoint();
     for (const { kind, item } of items) (this.objects[kind] as unknown[]).push(item);
     if (select) this.noteSelection = new Set(items.map(({ item }) => item.id));
@@ -4902,6 +6599,7 @@ export class Editor {
     const walls = this.objects.walls.filter((wall) => this.noteSelection.has(wall.id));
     const made = walls.flatMap((wall) => strobeWalls({ x: wall.x, y: wall.y, w: wall.w, h: wall.h }, wall.b, Math.max(until, wall.b + step), step, fill).map((item) => ({ ...item, id: newId('n') })));
     if (made.length === 0) return;
+    this.recordManualEdit('notes', made.length);
     this.noteCheckpoint();
     this.removeObjects(new Set(walls.map((wall) => wall.id)));
     this.objects.walls.push(...made);
@@ -4916,11 +6614,12 @@ export class Editor {
     this.notesChanged();
   }
 
-  /** Changes the selected objects (one undo step). */
+  /** Changes the selected objects (one undo step); attached arcs follow moved/rotated notes automatically. */
   updateObjects(ids: Iterable<string>, patch: (kind: ObjectKind, item: MapObjects[ObjectKind][number]) => void, merge?: string) {
     const wanted = new Set(ids);
     const found = allObjects(this.objects).filter(({ item }) => wanted.has(item.id));
     if (found.length === 0) return;
+    this.recordManualEdit('notes', found.length);
     const before = JSON.stringify(found.map(({ item }) => item));
     // (worked out on copies first: a change that changes nothing makes no undo step)
     const probe = found.map(({ kind, item }) => {
@@ -4929,8 +6628,11 @@ export class Editor {
       return copy;
     });
     if (JSON.stringify(probe) === before) return;
+    const foundNotes = found.filter((entry) => entry.kind === 'notes').map((entry) => entry.item as MapNote);
+    const attachedArcs = findAttachedArcs(foundNotes, this.objects.arcs, wanted);
     this.noteCheckpoint(merge);
     for (const { kind, item } of found) patch(kind, item);
+    syncAttachedArcs(this.objects, attachedArcs);
     this.notesChanged();
   }
 
@@ -5044,10 +6746,23 @@ export class Editor {
     this.selectNotes(allObjects(this.objects).map(({ item }) => item.id));
   }
 
-  /** The 3D view's lights when the quick switch has them off: every lamp lit white at 30 %, nothing
-   *  moving — the environment never goes dark. */
-  private dimLights(): OutEvent[] {
-    return [...this.lightsByType.keys()].map((type) => ({ beat: 0, type, value: 1, floatValue: 0.3, color: [1, 1, 1, 1] as [number, number, number, number] }));
+  /**
+   * Events when Workbench mode has map light events muted:
+   * - Preserves ALL ring/laser/non-lamp animations from the map (rings & rotating lasers keep moving!).
+   * - Gently marks every lamp (including moving lasers) at uniform 20% neutral white without flashing.
+   */
+  private workbenchEvents(): OutEvent[] {
+    const lightTypes = new Set(this.lightsByType.keys());
+    // Keep ring spins (8), ring zooms (9), laser speeds (12, 13), and any non-light/non-BPM motion events!
+    const motionEvents = this.previewEvents().filter((event) => event.type !== BPM_EVENT_TYPE && event.type !== 5 && !lightTypes.has(event.type));
+    const baseLights: OutEvent[] = [...lightTypes].map((type) => ({
+      beat: 0,
+      type,
+      value: 1,
+      floatValue: 0.2,
+      color: [1, 1, 1, 1],
+    }));
+    return [...baseLights, ...motionEvents];
   }
 
   // ----- preview --------------------------------------------------------------------------------------
@@ -5069,7 +6784,13 @@ export class Editor {
           this.preview.setObjects(show ? engineObjects(this.objects, this.toSong) : null);
         }
         // (the tempo changes aren't lights: the view has the timing on its own)
-        this.preview.setEvents(settings().previewLights && !this.staticLights ? this.previewEvents().filter((event) => event.type !== BPM_EVENT_TYPE) : this.dimLights());
+        const workbench = this.workbenchMode;
+        this.preview.setWorkbenchShading(workbench);
+        const showLightEvents = !workbench || this.workbenchLightEvents;
+        this.preview.setEvents(
+          showLightEvents ? this.previewEvents().filter((event) => event.type !== BPM_EVENT_TYPE) : this.workbenchEvents(),
+          !showLightEvents,
+        );
       } catch (error) {
         console.error('[chroeditor] preview rebuild failed', error);
       }

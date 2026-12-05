@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Derived from ChroViewer (GPL-2.0-only, © Umbranoxio), modified for Lumatic
 export const POST_BLOOM_VERT = /* glsl */ `
 varying vec2 vUv;
 void main() {

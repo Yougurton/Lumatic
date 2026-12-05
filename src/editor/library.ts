@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import { ringStepsDialog } from './ring-steps-dialog';
 import { laserDialog } from './laser-dialog';
 import { ringGlitchDialog } from './ring-glitch-dialog';
@@ -11,7 +12,7 @@ import type { SoundSource } from './sound-effect';
 import { newRingBlock, newSpinBlock, newZoomBlock, type RingBlock } from './rings';
 import { otherEventName } from './names';
 import { tr } from './i18n';
-import { EFFECTS, type EffectCard } from './effect-cards';
+import { cardNeedsChroma, EFFECTS, type EffectCard } from './effect-cards';
 
 /**
  * The library on the right: effects (a card each, its sketch moving while the mouse is over it) —
@@ -218,8 +219,14 @@ export class Library {
     }
     root.append(tabs, this.body);
     let rings = '';
+    let chromaConfirmed = editor.hasConfirmedMod('Chroma');
     editor.onChange((what) => {
       if (what === 'selection' || what === 'rows' || what === 'all') this.updateTarget();
+      const nowChroma = editor.hasConfirmedMod('Chroma');
+      if (nowChroma !== chromaConfirmed) {
+        chromaConfirmed = nowChroma;
+        if (this.tab === 'effects' || this.tab === 'rings') this.render();
+      }
       // (another environment: its own rings on the cards)
       const now = editor.preview.ringSystems().map((system) => system.name).join('|');
       if (what === 'all' && now !== rings) {
@@ -387,6 +394,7 @@ export class Library {
   private armedLook(button: HTMLButtonElement, name: string) {
     const tool = this.editor.tool;
     button.classList.toggle('armed', tool.kind === 'ring' && tool.name === name);
+    this.applyChromaLock(button, this.chromaLocked(), false);
   }
 
   /** The ring tool already the brush: let go; else `open` (its window: the brush taken from it). */
@@ -453,10 +461,28 @@ export class Library {
     return card;
   }
 
+  private chromaLocked(): boolean {
+    return this.editor.project !== null && !this.editor.hasConfirmedMod('Chroma');
+  }
+
+  private applyChromaLock(element: HTMLElement, locked: boolean, withBadge: boolean) {
+    if (!locked) return;
+    element.classList.add('chroma-locked');
+    const note = tr('Requires Chroma mod — confirm Chroma to use');
+    element.title = element.title ? `${element.title}\n(${note})` : note;
+    if (withBadge) {
+      const badge = document.createElement('span');
+      badge.className = 'lib-chroma-badge';
+      badge.textContent = 'Chroma';
+      element.append(badge);
+    }
+  }
+
   private effectCard(card: EffectCard) {
     const canvas = document.createElement('canvas');
     const element = this.cardFrame(card.name, card.hint, canvas, (t) => drawEffectSketch(canvas, card, this.colors(), t === null ? null : t % (card.length + 1)), () => this.tryEffect(card));
     if (this.editor.tool.kind === 'effect' && this.editor.tool.name === card.name) element.classList.add('armed');
+    this.applyChromaLock(element, this.chromaLocked() && cardNeedsChroma(card), true);
     element.addEventListener('click', () => this.arm(card));
     element.addEventListener('dblclick', () => this.insertEffect(card));
     return element;
@@ -469,6 +495,7 @@ export class Library {
     const index = systems.findIndex((system) => (card.type === 8 ? system.rotates : system.zooms));
     const outline = index < 0 ? null : this.editor.preview.ringOutline(index);
     const element = this.cardFrame(card.name, card.hint, canvas, (t) => drawRingSketch(canvas, card, t, outline), () => this.tryRing(card));
+    this.applyChromaLock(element, this.chromaLocked(), true);
     element.addEventListener('click', () => this.insertRing(card));
     return element;
   }

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 /**
  * Small pieces of UI the editor needs and the desktop window doesn't give: a context menu and a
  * one-line question (Electron has no `prompt`).
@@ -129,7 +130,7 @@ export function choose(title: string, text: string, buttons: readonly string[], 
     const shade = document.createElement('div');
     shade.className = 'ce-shade';
     const box = document.createElement('div');
-    box.className = 'ce-dialog';
+    box.className = 'ce-dialog ce-dialog-choose';
     const label = document.createElement('div');
     label.className = 'ce-dialog-title';
     label.textContent = title;

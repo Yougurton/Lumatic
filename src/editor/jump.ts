@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import { tr } from './i18n';
 /**
  * How fast a difficulty's notes come and how far ahead they show: the note jump speed (NJS), the start

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import { setAddedEnvironments } from '../engine/renderer/environment/environment-catalog';
 import type { Editor } from './editor';
 import { gameEnvironments, type GameFolder, type ImportedEnvironment } from './platform';

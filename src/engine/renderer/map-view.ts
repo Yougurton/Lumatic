@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Derived from ChroViewer (GPL-2.0-only, © Umbranoxio), modified for Lumatic
 import { Result } from 'better-result';
 import { findLiveReflectionMeshes, hasLiveReflections, renderLiveReflections } from './environment/live-reflections';
 import {
@@ -180,6 +182,12 @@ export class MapView implements RenderView {
   /** The song's processed spectrum at a moment of it (seconds), for the environment's spectrograms
    *  (null: no song). */
   private spectrumSource: ((seconds: number) => Float32Array | null) | null = null;
+  private workbenchShading = false;
+
+  setWorkbenchShading(on: boolean) {
+    this.workbenchShading = on;
+    this.pipeline.fogUniforms._WorkbenchShading.value = on ? 1 : 0;
+  }
 
   setSpectrumSource(source: ((seconds: number) => Float32Array | null) | null) {
     this.spectrumSource = source;
@@ -380,6 +388,11 @@ export class MapView implements RenderView {
   /** The environment's data as loaded (with what the map's Chroma environment made of it). */
   environmentData(): EnvironmentData | null {
     return this.environment?.data ?? null;
+  }
+
+  /** Live Three.js Object3D for `data.objects[index]` (reflects real-time ring spins/zooms, lasers, GLS & Chroma tracks). */
+  environmentNode(index: number) {
+    return this.environment?.nodes?.[index] ?? null;
   }
 
   /** Automation/debug snapshot: per-track visibility of the map's Chroma geometry at the current

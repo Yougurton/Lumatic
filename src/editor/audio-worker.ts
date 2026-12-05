@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import { createOggEncoder } from 'wasm-media-encoders';
 
 import { detectBpm, detectDownbeat } from './bpm-detect';

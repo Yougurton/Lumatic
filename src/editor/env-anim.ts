@@ -1,6 +1,8 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { easingFromName } from '../engine/core/easing';
 import { chromaRotation, dataRotation } from './env-scene';
+import { evalExtendedMotion, tryNativeRepeatEvent, type AudioBand, type AudioSampler, type GroupOrder, type VisibilityMode, type VisibilityStyle } from './scene-clips';
 
 /**
  * The scene's animation as the scene editor keeps it: keys on beats of the song — what a thing is at
@@ -223,6 +225,253 @@ export function linkDelta(anim: SceneAnim | undefined, base: Placing, beat: numb
   return outer === undefined ? delta : outer.clone().multiply(delta).multiply(outer.clone().invert());
 }
 
+/** Converts a group rig's `orbit` (with `aroundPivot !== false`) into pure rotation around the fixed pivot. */
+export function normalizeRigMotions(motions: readonly SceneMotion[]): SceneMotion[] {
+  return motions.map((m) => (m.kind === 'orbit' && m.aroundPivot !== false ? { ...m, kind: 'spin' as const } : m));
+}
+
+/**
+ * Pivot-compensated delta matrix (Three.js view space) combining both keyframes (`anim`) and ready
+ * `motions` around `base` (e.g. a SceneGroup's Pivot). Returns null when idle at `beat`.
+ */
+export function movedLinkDelta(
+  anim: SceneAnim | undefined,
+  motions: readonly SceneMotion[],
+  base: Placing,
+  beat: number,
+  audio: AudioSampler | null = null,
+  outer?: Matrix4,
+): Matrix4 | null {
+  const effective = normalizeRigMotions(motions);
+  const values = ANIM_PARTS.map((part) => movedValue(anim, effective, base, part, beat, audio));
+  if (values.every((value) => value === null)) return null;
+  const now = placingMatrix({
+    position: values[0] ?? base.position,
+    rotation: values[1] ?? base.rotation,
+    scale: values[2] ?? base.scale,
+  });
+  const delta = now.multiply(placingMatrix(base).invert());
+  return outer === undefined ? delta : outer.clone().multiply(delta).multiply(outer.clone().invert());
+}
+
+/**
+ * Compiles a SceneGroup rig's keyframes + motions onto its AssignTrackParent rig track using exact
+ * pivot compensation: `M_rig(t) = T(P_now) * R(R_now) * S(S_now) * T(-P_base)`, so rotating or scaling
+ * the parent track revolves all children around `base.position` (the group Pivot) instead of [0,0,0].
+ */
+export function rigMotionEvents(
+  anim: SceneAnim | undefined,
+  motions: readonly SceneMotion[],
+  base: Placing,
+  track: string,
+  audio: AudioSampler | null = null,
+): Record<string, unknown>[] {
+  const periodic = motions.filter((m) => isPeriodic(m) && m.end > m.start);
+  const spans = ANIM_PARTS.map((part) => partSpan(anim, part)).filter((span) => span !== null);
+  if (spans.length === 0 && periodic.length === 0) return [];
+  const from = Math.min(...spans.map((s) => s.from), ...periodic.map((m) => m.start));
+  const to = Math.max(...spans.map((s) => s.to), ...periodic.map((m) => m.end));
+  const out: Record<string, unknown>[] = [];
+  if (from > 1e-6 && periodic.some((m) => m.kind === 'visibility')) {
+    const initDelta = movedLinkDelta(anim, periodic, base, 0, audio);
+    if (initDelta !== null) {
+      const p0 = new Vector3(), q0 = new Quaternion(), s0 = new Vector3();
+      initDelta.decompose(p0, q0, s0);
+      out.push({
+        b: 0,
+        t: 'AnimateTrack',
+        d: {
+          track,
+          duration: 0,
+          position: [[round(p0.x), round(p0.y), round(-p0.z), 0]],
+          rotation: [[...chromaRotation(q0.toArray()), 0]],
+          scale: [[round(s0.x), round(s0.y), round(s0.z), 0]],
+        },
+      });
+    }
+  }
+  const minPeriod = periodic.length > 0 ? Math.min(...periodic.map((m) => Math.max(0.0625, m.period || 1) / (m.kind === 'shake' || m.kind === 'audio' ? 2 : 16))) : 0.25;
+  const step = Math.max(1 / 16, Math.min(0.25, minPeriod), (to - from) / 800);
+  const beats = new Set<number>();
+  for (let beat = from; beat < to; beat += step) beats.add(round(beat));
+  for (const m of periodic) {
+    beats.add(round(m.start));
+    beats.add(round(Math.max(m.start, m.end - 1e-3)));
+    beats.add(round(m.end));
+  }
+  for (const part of ANIM_PARTS) for (const key of anim?.keys[part] ?? []) if (key.beat >= from && key.beat <= to) beats.add(round(key.beat));
+  beats.add(round(to));
+  const sorted = [...beats].filter((b) => b >= from - 1e-6 && b <= to + 1e-6).sort((a, b) => a - b);
+  const length = to - from;
+  const position: number[][] = [];
+  const rotation: number[][] = [];
+  const scale: number[][] = [];
+  const p = new Vector3();
+  const q = new Quaternion();
+  const s = new Vector3();
+  for (const beat of sorted) {
+    const delta = movedLinkDelta(anim, periodic, base, beat, audio) ?? new Matrix4();
+    delta.decompose(p, q, s);
+    const share = length <= 0 ? 0 : round((beat - from) / length);
+    position.push([round(p.x), round(p.y), round(-p.z), share]);
+    rotation.push([...chromaRotation(q.toArray()), share]);
+    scale.push([round(s.x), round(s.y), round(s.z), share]);
+  }
+  const one = length <= 0;
+  out.push({
+    b: round(from),
+    t: 'AnimateTrack',
+    d: {
+      track,
+      duration: round(length),
+      position: one ? [position[0]!] : position,
+      rotation: one ? [rotation[0]!] : rotation,
+      scale: one ? [scale[0]!] : scale,
+    },
+  });
+  return out;
+}
+
+/** Whether a motion on a non-rig group involves rotation/orbit/scale that depends on the group's Pivot anchor. */
+export function usesGroupPivot(motion: SceneMotion): boolean {
+  if (motion.aroundPivot === false) return false;
+  if (motion.kind === 'orbit' || motion.kind === 'spin' || motion.kind === 'swing' || motion.kind === 'pulse') return true;
+  if (motion.kind === 'transform') {
+    const hasRot = motion.deltaRot !== undefined && motion.deltaRot.some((v) => Math.abs(v) > 1e-6);
+    const hasScale = motion.deltaScale !== undefined && motion.deltaScale.some((v) => Math.abs(v - 1) > 1e-6);
+    return hasRot || hasScale;
+  }
+  if (motion.kind === 'shake' && motion.part === 'rotation') return true;
+  if (motion.kind === 'audio' && (motion.part === 'rotation' || motion.part === 'scale')) return true;
+  return false;
+}
+
+/**
+ * Evaluates a non-rig group motion around `pivotPos` on a single member's `memberBase`.
+ * For `orbit`, revolves the member's position cleanly around `pivotPos` along `motion.axis`;
+ * for `spin/swing/pulse/transform/etc.`, applies the exact pivot delta matrix `T(P+dP)*R*S*T(-P)` to `memberBase`.
+ */
+export function pivotMemberPlacing(
+  memberBase: Placing,
+  pivotPos: readonly [number, number, number],
+  motions: readonly SceneMotion[],
+  beat: number,
+  audio: AudioSampler | null = null,
+): { position: [number, number, number]; rotation: [number, number, number]; scale: [number, number, number] } | null {
+  const active = motions.filter((m) => isPeriodic(m) && (m.kind === 'visibility' || (beat >= m.start - 1e-6 && beat <= m.end + 1e-6)));
+  if (active.length === 0) return null;
+  let mat = placingMatrix(memberBase);
+  const pivotBase: Placing = { position: [...pivotPos], rotation: [0, 0, 0], scale: [1, 1, 1] };
+  let changed = false;
+
+  for (const motion of active) {
+    if (motion.kind === 'orbit' && motion.aroundPivot !== false) {
+      if (beat >= motion.end - 1e-6) continue;
+      const t = beat - motion.start;
+      const period = Math.max(1e-3, motion.period);
+      const deg = ((360 * t) / period) * (motion.reverse === true ? -1 : 1);
+      const axis = Math.min(2, Math.max(0, Math.round(motion.axis)));
+      const rot: [number, number, number] = [0, 0, 0];
+      rot[axis] = deg;
+      // Revolve position around pivot while preserving the member's own upright orientation
+      // (a member sitting right on the pivot stays at the pivot — never flung off by motion.size)
+      const curPos = new Vector3().setFromMatrixPosition(mat);
+      const delta = placingMatrix({ position: pivotPos, rotation: rot, scale: [1, 1, 1] }).multiply(placingMatrix(pivotBase).invert());
+      const rotatedPos = curPos.clone().applyMatrix4(delta);
+      const p = new Vector3(), q = new Quaternion(), s = new Vector3();
+      mat.decompose(p, q, s);
+      mat = new Matrix4().compose(rotatedPos, q, s);
+      changed = true;
+      continue;
+    }
+    if (usesGroupPivot(motion)) {
+      const delta = movedLinkDelta(undefined, [motion], pivotBase, beat, audio);
+      if (delta !== null) {
+        mat = delta.multiply(mat);
+        changed = true;
+      }
+    } else {
+      // Non-pivot motion (bob, visibility, pure position delta/shake/audio) applied cleanly in member's own space
+      const p = new Vector3(), q = new Quaternion(), s = new Vector3();
+      mat.decompose(p, q, s);
+      const cur: Placing = { position: [p.x, p.y, -p.z], rotation: chromaRotation(q.toArray()), scale: [s.x, s.y, s.z] };
+      const np = movedValue(undefined, [motion], cur, 'position', beat, audio) ?? [...cur.position];
+      const nr = movedValue(undefined, [motion], cur, 'rotation', beat, audio) ?? [...cur.rotation];
+      const ns = movedValue(undefined, [motion], cur, 'scale', beat, audio) ?? [...cur.scale];
+      mat = placingMatrix({ position: np, rotation: nr, scale: ns });
+      changed = true;
+    }
+  }
+  if (!changed) return null;
+  const p = new Vector3(), q = new Quaternion(), s = new Vector3();
+  mat.decompose(p, q, s);
+  return {
+    position: [round(p.x), round(p.y), round(-p.z)],
+    rotation: chromaRotation(q.toArray()) as [number, number, number],
+    scale: [round(s.x), round(s.y), round(s.z)],
+  };
+}
+
+/**
+ * Compiles non-rig group motions that revolve/scale around `pivotPos` into per-member AnimateTrack
+ * events (Chroma-only, works with stagger!).
+ */
+export function pivotMemberEvents(
+  memberBase: Placing,
+  pivotPos: readonly [number, number, number],
+  motions: readonly SceneMotion[],
+  world: boolean,
+  track: string,
+  audio: AudioSampler | null = null,
+): Record<string, unknown>[] {
+  const periodic = motions.filter((m) => isPeriodic(m) && m.end > m.start);
+  if (periodic.length === 0) return [];
+  const from = Math.min(...periodic.map((m) => m.start));
+  const to = Math.max(...periodic.map((m) => m.end));
+  const posKey = world ? 'position' : 'localPosition';
+  const rotKey = world ? 'rotation' : 'localRotation';
+  const out: Record<string, unknown>[] = [];
+  if (from > 1e-6 && periodic.some((m) => m.kind === 'visibility')) {
+    const init = pivotMemberPlacing(memberBase, pivotPos, periodic, 0, audio);
+    if (init !== null) {
+      out.push({ b: 0, t: 'AnimateTrack', d: { track, duration: 0, [posKey]: [[...init.position, 0]], [rotKey]: [[...init.rotation, 0]], scale: [[...init.scale, 0]] } });
+    }
+  }
+  const minPeriod = Math.min(...periodic.map((m) => Math.max(0.0625, m.period || 1) / (m.kind === 'shake' || m.kind === 'audio' ? 2 : 16)));
+  const step = Math.max(1 / 16, minPeriod, (to - from) / 600);
+  const beats = new Set<number>();
+  for (let beat = from; beat < to; beat += step) beats.add(round(beat));
+  for (const m of periodic) {
+    beats.add(round(m.start));
+    beats.add(round(Math.max(m.start, m.end - 1e-3)));
+    beats.add(round(m.end));
+  }
+  beats.add(round(to));
+  const sorted = [...beats].filter((b) => b >= from - 1e-6 && b <= to + 1e-6).sort((a, b) => a - b);
+  const length = to - from;
+  const posPts: number[][] = [];
+  const rotPts: number[][] = [];
+  const sclPts: number[][] = [];
+  for (const beat of sorted) {
+    const val = pivotMemberPlacing(memberBase, pivotPos, periodic, beat, audio) ?? {
+      position: [...memberBase.position].map(round) as [number, number, number],
+      rotation: [...memberBase.rotation].map(round) as [number, number, number],
+      scale: [...memberBase.scale].map(round) as [number, number, number],
+    };
+    const share = length <= 0 ? 0 : round((beat - from) / length);
+    posPts.push([...val.position, share]);
+    rotPts.push([...val.rotation, share]);
+    sclPts.push([...val.scale, share]);
+  }
+  const sameAll = (pts: number[][], ref: readonly number[]) => pts.every((pt) => Math.abs(pt[0]! - ref[0]!) < 1e-4 && Math.abs(pt[1]! - ref[1]!) < 1e-4 && Math.abs(pt[2]! - ref[2]!) < 1e-4);
+  const d: Record<string, unknown> = { track, duration: round(length) };
+  if (!sameAll(posPts, memberBase.position)) d[posKey] = length <= 0 ? [posPts[0]!] : posPts;
+  if (!sameAll(rotPts, memberBase.rotation)) d[rotKey] = length <= 0 ? [rotPts[0]!] : rotPts;
+  if (!sameAll(sclPts, memberBase.scale)) d.scale = length <= 0 ? [sclPts[0]!] : sclPts;
+  if (Object.keys(d).length > 2) out.push({ b: round(from), t: 'AnimateTrack', d });
+  return out;
+}
+
 /**
  * A parent's motion written onto the track its children hang on (`linkTrack`): sampled — a quarter of a
  * beat apart, and on every key — as places, turns and sizes from where it stands. Its children (put on
@@ -286,40 +535,88 @@ export function offsetAnim(anim: SceneAnim, base: Placing, other: Placing, targe
  * have it do; or following the player's head or a hand, or a part going with a game value (energy,
  * combo, score, how far the song is) — in place of its keys while the block lasts.
  */
-export type MotionKind = 'orbit' | 'swing' | 'spin' | 'bob' | 'pulse' | 'follow' | 'depends';
-export const MOTION_KINDS: readonly MotionKind[] = ['orbit', 'swing', 'spin', 'bob', 'pulse', 'follow', 'depends'];
+export type MotionKind = 'transform' | 'visibility' | 'orbit' | 'swing' | 'spin' | 'bob' | 'pulse' | 'shake' | 'audio' | 'parent' | 'follow' | 'depends';
+export const MOTION_KINDS: readonly MotionKind[] = ['transform', 'visibility', 'bob', 'orbit', 'swing', 'spin', 'pulse', 'shake', 'audio', 'parent', 'follow', 'depends'];
 
 export interface SceneMotion {
   id: string;
-  /** What it moves: "o:<uid>" or a game object's Chroma id. */
+  /** What it moves: "o:<uid>", game Chroma id, or "grp:<groupId>". */
   target: string;
   kind: MotionKind;
   start: number;
   end: number;
-  /** The axis it goes round, along or about (x, y, z); `depends`: 3 — all of them (a size). */
+  /** The axis it goes round, along or about (x, y, z); 3 = all axes. */
   axis: number;
-  /** Beats a round, a swing there and back, a pulse. */
+  /** Beats per cycle / shake step. */
   period: number;
-  /** How far: an orbit's radius (m), a swing's angle (°), a bob's distance (m), a pulse's growth (×);
-   *  `depends`: how much the value makes. */
+  /** Amplitude / radius / angle / rise height / audio strength. */
   size: number;
-  /** The other way round. */
+  /** Reverse direction. */
   reverse?: boolean;
-  /** `follow`: 'head', 'left', 'right'; `depends`: 'energy', 'combo', 'score', 'progress'. */
+  /** `follow`: 'head'|'left'|'right'; `depends`: 'energy'|'combo'|'score'|'progress'. */
   source?: string;
-  /** `follow`: how smoothly (0: not at all; lower — smoother). */
   smooth?: number;
-  /** `follow`: how far from the head or hand (m, the world's axes). */
   offset?: number[];
-  /** `follow`: turned as the head or hand is too. */
   turn?: boolean;
-  /** `depends`: which part goes with the value. */
   part?: 'position' | 'rotation' | 'scale';
+  // --- Stage C extended clip fields ---
+  /** `transform`: relative offset / rotation / scale multiplier. */
+  deltaPos?: [number, number, number];
+  deltaRot?: [number, number, number];
+  deltaScale?: [number, number, number];
+  easing?: string;
+  pingPong?: boolean;
+  repeat?: number;
+  /** `visibility`: appear / disappear / showOnly + entrance style. */
+  visMode?: VisibilityMode;
+  visStyle?: VisibilityStyle;
+  /** `shake`: amplitude decay 0..1 across duration. */
+  decay?: number;
+  /** Deterministic seed for `shake` and `order: 'random'`. */
+  seed?: number;
+  /** `audio` (Equalizer): legacy single band ('bass'|'mid'|'high') when `eqMode === 'band'`. */
+  band?: AudioBand;
+  /** `audio` (Equalizer): full analog of Lights' Sound effect ('eq' | 'meter' | 'level' | 'band'). */
+  eqMode?: 'eq' | 'meter' | 'level' | 'band';
+  /** `audio` (Equalizer): for Scale mode, anchor bottom/base by shifting position along scaled axis by +Δscale/2. */
+  eqAnchorBase?: boolean;
+  /** `audio` (Equalizer): sensitivity multiplier after 10/97 percentile auto-ranging (default 1). */
+  eqGain?: number;
+  /** `audio` (Equalizer): lowest frequency in Hz (default 40). */
+  eqLowHz?: number;
+  /** `audio` (Equalizer): highest frequency in Hz (default 12000). */
+  eqHighHz?: number;
+  /** `audio` (Equalizer): decay time in beats (default 0.5). */
+  eqRelease?: number;
+  /** `audio` (Equalizer): sampling step in beats (default 1/8). */
+  eqStep?: number;
+  /** `audio` (Equalizer): per-member wave delay in beats for `eqMode === 'level'`. */
+  eqDelay?: number;
+  /** Runtime-only slot assigned per group/array member by scheduleMotionForMember (not persisted). */
+  eqIndex?: number;
+  eqCount?: number;
+  /** `parent`: temporary AssignTrackParent parent target ("o:<uid>", game id, "grp:<id>", "player"). */
+  parentTarget?: string;
+  // --- MoGraph group/array cascade fields ---
+  order?: GroupOrder;
+  /** Total stagger window in beats across group/array members (0 = simultaneous). */
+  spread?: number;
+  /** Linear amplitude falloff along member order (-1..1). */
+  falloff?: number;
+  /** Group motions: revolve/rotate/scale around the group's Pivot anchor instead of each object's own center (default true). */
+  aroundPivot?: boolean;
+  /** Timeline layer for organizing overlapping scene effects (default 0; all layers combine additively in 3D). */
+  layer?: number;
 }
 
-/** What a new motion of a kind starts as. */
+/** What a new motion/clip of a kind starts as. */
 export function defaultMotion(kind: MotionKind, target: string, start: number, id: string): SceneMotion {
   const base = { id, target, kind, start, end: start + 8 };
+  if (kind === 'transform') return { ...base, end: start + 4, axis: 1, period: 4, size: 0, deltaPos: [0, 2, 0], easing: 'easeInOutQuad' };
+  if (kind === 'visibility') return { ...base, end: start + 4, axis: 1, period: 1, size: 6, visMode: 'appear', visStyle: 'pop', easing: 'easeOutBack' };
+  if (kind === 'shake') return { ...base, end: start + 2, axis: 3, period: 0.25, size: 0.25, decay: 0.6, part: 'position', seed: 1 };
+  if (kind === 'audio') return { ...base, axis: 1, period: 0.25, size: 2.5, part: 'scale', eqMode: 'eq', eqAnchorBase: true, eqGain: 1, eqLowHz: 40, eqHighHz: 12000, eqRelease: 0.5, eqStep: 1 / 8, order: 'bottomToTop' };
+  if (kind === 'parent') return { ...base, end: start + 8, axis: 1, period: 1, size: 0, parentTarget: 'player' };
   if (kind === 'orbit') return { ...base, axis: 1, period: 8, size: 2 };
   if (kind === 'swing') return { ...base, axis: 2, period: 4, size: 30 };
   if (kind === 'spin') return { ...base, axis: 1, period: 8, size: 0 };
@@ -329,11 +626,28 @@ export function defaultMotion(kind: MotionKind, target: string, start: number, i
   return { ...base, axis: 3, period: 1, size: 1, source: 'energy', part: 'scale' };
 }
 
-/** The motions added to an object's keys (the rest take their place). */
-export const isPeriodic = (motion: SceneMotion) => motion.kind !== 'follow' && motion.kind !== 'depends';
+/** Sampled/evaluated motions & clips (vs base-value overrides and AssignTrackParent blocks). */
+export const isPeriodic = (motion: SceneMotion) => motion.kind !== 'follow' && motion.kind !== 'depends' && motion.kind !== 'parent';
 
 /** The parts a motion changes. */
 export function motionParts(motion: SceneMotion): AnimPart[] {
+  if (motion.kind === 'parent') return [];
+  if (motion.kind === 'transform') {
+    const out: AnimPart[] = [];
+    if (motion.deltaPos !== undefined && motion.deltaPos.some((v) => Math.abs(v) > 1e-6)) out.push('position');
+    if (motion.deltaRot !== undefined && motion.deltaRot.some((v) => Math.abs(v) > 1e-6)) out.push('rotation');
+    if (motion.deltaScale !== undefined && motion.deltaScale.some((v) => Math.abs(v - 1) > 1e-6)) out.push('scale');
+    return out.length > 0 ? out : ['position'];
+  }
+  if (motion.kind === 'visibility') {
+    return motion.visStyle === 'rise' || motion.visStyle === 'drop' ? ['scale', 'position'] : ['scale'];
+  }
+  if (motion.kind === 'shake') return [motion.part ?? 'position'];
+  if (motion.kind === 'audio') {
+    const p = motion.part ?? 'scale';
+    if (p === 'scale' && motion.eqAnchorBase === true) return ['scale', 'position'];
+    return [p];
+  }
   if (motion.kind === 'orbit' || motion.kind === 'bob') return ['position'];
   if (motion.kind === 'swing' || motion.kind === 'spin') return ['rotation'];
   if (motion.kind === 'pulse') return ['scale'];
@@ -366,21 +680,32 @@ function motionStep(motion: SceneMotion, part: AnimPart, beat: number, value: nu
 
 /** A part's value at a beat with its keys and the ready motions on then (null: neither — the thing's
  *  own value). `base`: its own values. */
-export function movedValue(anim: SceneAnim | undefined, motions: readonly SceneMotion[], base: Placing, part: AnimPart, beat: number): number[] | null {
+export function movedValue(anim: SceneAnim | undefined, motions: readonly SceneMotion[], base: Placing, part: AnimPart, beat: number, audio: AudioSampler | null = null): number[] | null {
   const keyed = animValue(anim, part, beat);
-  const on = motions.filter((motion) => isPeriodic(motion) && beat >= motion.start - 1e-6 && beat < motion.end - 1e-6 && motionParts(motion).includes(part));
-  if (on.length === 0 || (part !== 'position' && part !== 'rotation' && part !== 'scale')) return keyed;
+  if (part !== 'position' && part !== 'rotation' && part !== 'scale') return keyed;
+  const on = motions.filter((motion) => {
+    if (!isPeriodic(motion) || !motionParts(motion).includes(part)) return false;
+    if (motion.kind === 'visibility') return true;
+    return beat >= motion.start - 1e-6 && beat <= motion.end + 1e-6;
+  });
+  if (on.length === 0) return keyed;
   let value = keyed ?? [...base[part]];
-  for (const motion of on) value = motionStep(motion, part, beat, value);
+  for (const motion of on) {
+    if (motion.kind === 'transform' || motion.kind === 'visibility' || motion.kind === 'shake' || motion.kind === 'audio') {
+      const next = evalExtendedMotion(motion, part, beat, value, base, audio);
+      if (next !== null) value = next;
+    } else if (beat < motion.end - 1e-6) {
+      value = motionStep(motion, part, beat, value);
+    }
+  }
   return value;
 }
 
 /**
- * The parts with ready motions written as one event each: sampled — keys and motions together — from
- * the first of them to the last (and just after a motion ends: back to the keys). Returns the events and
- * the parts it wrote (`animEvents` leaves those out).
+ * The parts with ready motions written as one event each: uses native Heck `repeat` for clean single
+ * periodic cycles, otherwise samples keys + motions together. Returns events and handled parts.
  */
-export function motionEvents(anim: SceneAnim | undefined, motions: readonly SceneMotion[], base: Placing, world: boolean, track: string): { events: Record<string, unknown>[]; parts: Set<AnimPart> } {
+export function motionEvents(anim: SceneAnim | undefined, motions: readonly SceneMotion[], base: Placing, world: boolean, track: string, audio: AudioSampler | null = null): { events: Record<string, unknown>[]; parts: Set<AnimPart> } {
   const events: Record<string, unknown>[] = [];
   const parts = new Set<AnimPart>();
   const periodic = motions.filter(isPeriodic);
@@ -388,10 +713,27 @@ export function motionEvents(anim: SceneAnim | undefined, motions: readonly Scen
     const own = periodic.filter((motion) => motionParts(motion).includes(part) && motion.end > motion.start);
     if (own.length === 0) continue;
     parts.add(part);
+    // Stage D: Native Heck repeat for a clean single periodic motion without conflicting manual keys
+    if (own.length === 1) {
+      const native = tryNativeRepeatEvent(anim, own[0]!, part, base, world, track, (beat) => motionStep(own[0]!, part, beat, [...base[part as 'position']]));
+      if (native !== null) {
+        events.push(native);
+        continue;
+      }
+    }
     const span = partSpan(anim, part);
+    const name = part === 'scale' ? 'scale' : world ? part : part === 'position' ? 'localPosition' : 'localRotation';
     const from = Math.min(...own.map((motion) => motion.start), span?.from ?? Infinity);
     const to = Math.max(...own.map((motion) => motion.end), span?.to ?? -Infinity);
-    const step = Math.max(1 / 16, Math.min(...own.map((motion) => Math.max(1e-3, motion.period) / 16)), (to - from) / 1500);
+    // For visibility clips starting after beat 0, emit a clean b:0 initial state event (merged across all group members!)
+    // so the actual [from, to] animation keeps identical normalized duration and deduplicates into 1 pointDefinition.
+    if (from > 1e-6 && own.some((m) => m.kind === 'visibility')) {
+      const initVal = movedValue(anim, motions, base, part, 0, audio);
+      if (initVal !== null) {
+        events.push({ b: 0, t: 'AnimateTrack', d: { track, duration: 0, [name]: [[...initVal.map(round), 0]] } });
+      }
+    }
+    const step = Math.max(1 / 16, Math.min(...own.map((motion) => Math.max(0.0625, motion.period || 1) / (motion.kind === 'shake' || motion.kind === 'audio' ? 2 : 16))), (to - from) / 1500);
     const beats = new Set<number>();
     for (let beat = from; beat < to; beat += step) beats.add(round(beat));
     for (const motion of own) {
@@ -405,8 +747,7 @@ export function motionEvents(anim: SceneAnim | undefined, motions: readonly Scen
     const points = [...beats]
       .filter((beat) => beat >= from - 1e-6 && beat <= to + 1e-6)
       .sort((a, b) => a - b)
-      .map((beat) => [...(movedValue(anim, motions, base, part, beat) ?? [...base[part as 'position']]).map(round), length <= 0 ? 0 : round((beat - from) / length)]);
-    const name = part === 'scale' ? 'scale' : world ? part : part === 'position' ? 'localPosition' : 'localRotation';
+      .map((beat) => [...(movedValue(anim, motions, base, part, beat, audio) ?? [...base[part as 'position']]).map(round), length <= 0 ? 0 : round((beat - from) / length)]);
     events.push({ b: round(from), t: 'AnimateTrack', d: { track, duration: round(length), [name]: points } });
   }
   return { events, parts };
@@ -424,7 +765,7 @@ const DEPENDS: Record<string, (string | (string | number)[])[]> = {
 export function baseMotionEvents(motions: readonly SceneMotion[], base: Placing, world: boolean, track: string): Record<string, unknown>[] {
   const out: Record<string, unknown>[] = [];
   for (const motion of motions) {
-    if (isPeriodic(motion) || motion.end <= motion.start) continue;
+    if (isPeriodic(motion) || motion.kind === 'parent' || motion.end <= motion.start) continue;
     const d: Record<string, unknown> = { track, duration: round(motion.end - motion.start) };
     if (motion.kind === 'follow') {
       const who = FOLLOWED[motion.source ?? 'head'] ?? 'Head';

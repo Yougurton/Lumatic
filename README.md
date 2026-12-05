@@ -235,7 +235,7 @@ Roadmap items are plans, not release commitments. Scope and priorities may chang
 
 ## Credits and third-party content
 
-Lumatic builds on [ChroViewer](https://github.com/Umbranoxio/chroviewer), which provides rendering and beatmap/environment technology.
+Lumatic builds on [ChroViewer](https://github.com/Umbranoxio/chroviewer) (GPL-2.0-only), which provides rendering and beatmap/environment technology. The bundled environment descriptions are community-recreated presets originating from [ChroMapper](https://github.com/Caeden117/ChroMapper) (GPL-2.0), ported through ChroViewer, and adapted for Lumatic (ChroMapper → ChroViewer → Lumatic), rather than extracted Beat Saber game files.
 
 The project also includes or references third-party libraries, environment data, and assets. Their authors and license terms are documented in:
 
@@ -279,6 +279,8 @@ AI-generated code can contain bugs, incomplete implementations, or incorrect ass
 Lumatic is an active beta project. Please report bugs, regressions, and unexpected behaviour through [GitHub Issues](https://github.com/Yougurton/Lumatic/issues). Clear reproduction steps and small example projects are especially helpful.
 
 ## License
+
+Copyright © Yougurton
 
 Lumatic is licensed under **GNU General Public License v2.0 only (GPL-2.0-only)**. See [LICENSE](LICENSE) for the full license text.
 

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import { Editor } from './editor';
 import { nextGrid } from './grids';
 import type { Preview } from './preview';

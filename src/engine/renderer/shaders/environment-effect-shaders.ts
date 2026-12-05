@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Derived from ChroViewer (GPL-2.0-only, © Umbranoxio), modified for Lumatic
 import { ACES_CHUNK, FOG_CHUNK } from './chunks';
 
 export const CUSTOM_PARTICLES_VERT = /* glsl */ `

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import { DEFAULT_NJS, DIFFICULTY_NAMES, jumpEditor } from './jump';
 
 /**
@@ -27,6 +28,10 @@ export interface DifficultyEntry {
 const MODES: [string, string, string][] = [
   ['Standard', 'Standard', '⚔'],
   ['OneSaber', 'One Saber', '🗡'],
+  ['NoArrows', 'No Arrows', '●'],
+  ['Lightshow', 'Lightshow', '💡'],
+  ['Lawless', 'Lawless', '⚡'],
+  ['Legacy', 'Legacy', '🏛'],
 ];
 
 const WHAT: Record<'notes' | 'lights' | 'all', string> = { notes: 'notes', lights: 'lights', all: 'notes and lights' };

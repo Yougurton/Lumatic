@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import { tr } from './i18n';
 import { volumeControl, withGain } from './song-volume';
 import { decodeAudio, encodeOgg, findBpm, findDownbeat, playWithClicks } from './audio-tools';
@@ -207,9 +208,9 @@ export async function mapSettingsDialog(editor: Editor): Promise<void> {
             </div>
             <div class="nm-section">Song volume</div>
             <div data-id="volume"></div>
-            <div class="nm-section">Environment</div>
-            <div class="env-plate" data-id="env"></div>
-            <div class="nm-dim" data-id="env-info"></div>
+
+
+
             <div class="nm-section">Preview in the song list</div>
             <div class="nm-grid">
               <label>Preview from, s<input type="number" data-id="preview" step="any" min="0"></label>
@@ -224,6 +225,9 @@ export async function mapSettingsDialog(editor: Editor): Promise<void> {
           <section class="nm-col">
             <div class="nm-section">Difficulties</div>
             <div data-id="diffs"></div>
+            <div class="nm-section">Environment</div>
+            <div class="env-plate" data-id="env"></div>
+            <div class="nm-dim" data-id="env-info"></div>
           </section>
         </div>
       </div>
@@ -338,7 +342,13 @@ export async function mapSettingsDialog(editor: Editor): Promise<void> {
     if (hasBpmChanges) {
       for (const radio of box.querySelectorAll<HTMLInputElement>('input[name="keep"]')) radio.disabled = radio.value === 'time';
     }
-    box.addEventListener('keydown', (event) => event.stopPropagation());
+    box.addEventListener('keydown', (event) => {
+      event.stopPropagation();
+      if (event.key === 'Enter' && event.target instanceof HTMLInputElement) {
+        event.preventDefault();
+        if (event.target.type !== 'checkbox' && event.target.type !== 'radio') event.target.blur();
+      }
+    });
     const status = el('status');
     let audio: AudioBuffer | null = null;
     let detected: BpmResult | null = null;

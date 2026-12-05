@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#050608" />
+    <title>Manual — Lumatic</title>
+    <meta
+      name="description"
+      content="The Lumatic manual is in progress. Planned chapters cover audio, the timeline, effects, light-ID groups, the 3D preview, map checks, and export."
+    />
+    <link rel="icon" type="image/png" href="./favicon.png" />
+    <link rel="apple-touch-icon" href="./icon.png" />
+    <link rel="stylesheet" href="../src/web/site.css" />
+  </head>
+  <body data-page="manual">
+    <a class="st-skip" href="#main" data-i18n="skip">Skip to content</a>
+
+    <header class="st-header is-solid" data-header>
+      <div class="st-header-inner">
+        <a class="st-brand" href="./index.html" aria-label="Lumatic">
+          <img src="./lumatic-wordmark.svg" alt="Lumatic" width="112" height="48" />
+        </a>
+
+        <nav class="st-nav" aria-label="Main navigation" data-i18n-aria="aria.nav">
+          <a href="./index.html#features" data-i18n="nav.features">Features</a>
+          <a href="./index.html#workspace" data-i18n="nav.workspace">Workspace</a>
+          <a href="./index.html#download" data-i18n="nav.download">Download</a>
+          <a href="./index.html#news" data-i18n="nav.news">Releases</a>
+          <a href="./manual.html" aria-current="page" data-i18n="nav.manual">Manual</a>
+          <a href="./supporters.html" data-i18n="nav.supporters">Supporters</a>
+        </nav>
+
+        <div class="st-header-actions">
+          <button class="st-lang" type="button" data-language-toggle>RU</button>
+          <a class="st-btn st-btn-ghost st-btn-sm st-header-cta" href="./editor.html" data-i18n="cta.open">Open the editor</a>
+          <button
+            class="st-menu-btn"
+            type="button"
+            data-menu-toggle
+            aria-expanded="false"
+            aria-controls="st-drawer"
+            aria-label="Menu"
+            data-i18n-aria="aria.menu"
+          >
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6h14M3 10h14M3 14h14" /></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="st-drawer" id="st-drawer" data-drawer hidden>
+        <nav class="st-drawer-nav" aria-label="Menu" data-i18n-aria="aria.menu">
+          <a href="./index.html#features" data-i18n="nav.features">Features</a>
+          <a href="./index.html#workspace" data-i18n="nav.workspace">Workspace</a>
+          <a href="./index.html#download" data-i18n="nav.download">Download</a>
+          <a href="./index.html#news" data-i18n="nav.news">Releases</a>
+          <a href="./manual.html" aria-current="page" data-i18n="nav.manual">Manual</a>
+          <a href="./supporters.html" data-i18n="nav.supporters">Supporters</a>
+          <a class="st-btn st-btn-primary" href="./editor.html" data-i18n="cta.open">Open the editor</a>
+        </nav>
+      </div>
+    </header>
+
+    <main id="main" tabindex="-1">
+      <section class="st-doc-hero" aria-labelledby="doc-title">
+        <div class="st-shell">
+          <p class="st-eyebrow" data-i18n="doc.eyebrow.docs">Documentation</p>
+          <h1 id="doc-title" data-i18n="page.heading.manual">Manual</h1>
+          <p class="st-doc-lead" data-i18n="manual.lead">
+            The Lumatic manual is being written. This page will become the guide to every part of the editor — from your first map to advanced light shows.
+          </p>
+        </div>
+      </section>
+
+      <div class="st-shell st-doc-layout">
+        <aside class="st-doc-rail">
+          <nav class="st-doc-nav" aria-label="Pages" data-i18n-aria="aria.subnav">
+            <a href="./manual.html" aria-current="page" data-i18n="doc.manual">Manual</a>
+            <a href="./privacy.html" data-i18n="doc.privacy">Privacy</a>
+            <a href="./terms.html" data-i18n="doc.terms">Terms</a>
+            <a href="./licensing.html" data-i18n="doc.licensing">Licensing</a>
+          </nav>
+          <a class="st-doc-back" href="./index.html">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16 10H4M9 5l-5 5 5 5" /></svg>
+            <span data-i18n="doc.back">Back to home</span>
+          </a>
+        </aside>
+
+        <div class="st-doc-main">
+          <div class="st-doc-status">
+            <span class="st-tag st-tag-progress" data-i18n="manual.status">In progress</span>
+            <p data-i18n="manual.status.body">The chapters below are planned, not published yet. Until then, the release notes and the README are the best references.</p>
+          </div>
+
+          <section class="st-doc-section" aria-labelledby="chapters-title">
+            <h2 id="chapters-title" data-i18n="manual.chapters.title">Planned chapters</h2>
+            <div class="st-chapters">
+              <div class="st-chapter">
+                <span class="st-chapter-num" aria-hidden="true">01</span>
+                <div>
+                  <h3 data-i18n="manual.chapter.1.title">Getting started</h3>
+                  <p data-i18n="manual.chapter.1.body">Opening a map folder, the workspace layout, and saving.</p>
+                </div>
+                <span class="st-tag" data-i18n="manual.planned">Planned</span>
+              </div>
+              <div class="st-chapter">
+                <span class="st-chapter-num" aria-hidden="true">02</span>
+                <div>
+                  <h3 data-i18n="manual.chapter.2.title">Audio &amp; beat grid</h3>
+                  <p data-i18n="manual.chapter.2.body">BPM detection, beat alignment, silence, and song preparation.</p>
+                </div>
+                <span class="st-tag" data-i18n="manual.planned">Planned</span>
+              </div>
+              <div class="st-chapter">
+                <span class="st-chapter-num" aria-hidden="true">03</span>
+                <div>
+                  <h3 data-i18n="manual.chapter.3.title">Timeline &amp; layers</h3>
+                  <p data-i18n="manual.chapter.3.body">Placing events, working with layers, and arranging the show.</p>
+                </div>
+                <span class="st-tag" data-i18n="manual.planned">Planned</span>
+              </div>
+              <div class="st-chapter">
+                <span class="st-chapter-num" aria-hidden="true">04</span>
+                <div>
+                  <h3 data-i18n="manual.chapter.4.title">Effects &amp; parameters</h3>
+                  <p data-i18n="manual.chapter.4.body">Waves, gradients, strobes, and tuning every effect.</p>
+                </div>
+                <span class="st-tag" data-i18n="manual.planned">Planned</span>
+              </div>
+              <div class="st-chapter">
+                <span class="st-chapter-num" aria-hidden="true">05</span>
+                <div>
+                  <h3 data-i18n="manual.chapter.5.title">Light-ID groups &amp; templates</h3>
+                  <p data-i18n="manual.chapter.5.body">Organizing rigs and reusing group templates.</p>
+                </div>
+                <span class="st-tag" data-i18n="manual.planned">Planned</span>
+              </div>
+              <div class="st-chapter">
+                <span class="st-chapter-num" aria-hidden="true">06</span>
+                <div>
+                  <h3 data-i18n="manual.chapter.6.title">3D preview &amp; environments</h3>
+                  <p data-i18n="manual.chapter.6.body">Previewing the show and editing environments.</p>
+                </div>
+                <span class="st-tag" data-i18n="manual.planned">Planned</span>
+              </div>
+              <div class="st-chapter">
+                <span class="st-chapter-num" aria-hidden="true">07</span>
+                <div>
+                  <h3 data-i18n="manual.chapter.7.title">Map checks</h3>
+                  <p data-i18n="manual.chapter.7.body">Ranking criteria and practical mapping feedback.</p>
+                </div>
+                <span class="st-tag" data-i18n="manual.planned">Planned</span>
+              </div>
+              <div class="st-chapter">
+                <span class="st-chapter-num" aria-hidden="true">08</span>
+                <div>
+                  <h3 data-i18n="manual.chapter.8.title">Export &amp; Quest deployment</h3>
+                  <p data-i18n="manual.chapter.8.body">Map files and sending to a headset from the desktop build.</p>
+                </div>
+                <span class="st-tag" data-i18n="manual.planned">Planned</span>
+              </div>
+            </div>
+          </section>
+
+          <section class="st-doc-section" aria-labelledby="meanwhile-title">
+            <h2 id="meanwhile-title" data-i18n="manual.meanwhile.title">While the manual is in progress</h2>
+            <p data-i18n="manual.meanwhile.body">Release notes describe what each build changes, the README covers the current state of the project, and our Discord server is the fastest place to ask questions.</p>
+            <div class="st-doc-links">
+              <a class="st-btn st-btn-discord st-btn-sm" href="https://discord.gg/unGxjhVc8w" target="_blank" rel="noopener noreferrer">Discord</a>
+              <a class="st-btn st-btn-ghost st-btn-sm" href="./index.html#news" data-i18n="manual.releaseNotes">Release notes</a>
+              <a class="st-btn st-btn-ghost st-btn-sm" href="https://github.com/Yougurton/Lumatic#readme" target="_blank" rel="noopener noreferrer" data-i18n="manual.readme">README on GitHub</a>
+              <a class="st-btn st-btn-ghost st-btn-sm" href="https://github.com/Yougurton/Lumatic/issues" target="_blank" rel="noopener noreferrer" data-i18n="manual.reportIssue">Report an issue</a>
+            </div>
+          </section>
+        </div>
+      </div>
+    </main>
+
+    <footer class="st-footer">
+      <div class="st-shell st-footer-inner">
+        <div class="st-footer-brand">
+          <img src="./lumatic-wordmark.svg" alt="Lumatic" width="104" height="45" loading="lazy" />
+          <p data-i18n="footer.note">An independent community project, not affiliated with or endorsed by Beat Games. Rendering is based on ChroViewer.</p>
+          <p class="st-footer-license" data-i18n="footer.license">Free software licensed under GPL-2.0-only.</p>
+        </div>
+        <nav class="st-footer-links" aria-label="Links" data-i18n-aria="aria.footer">
+          <a href="./editor.html" data-i18n="cta.open">Open the editor</a>
+          <a href="./manual.html" aria-current="page" data-i18n="nav.manual">Manual</a>
+          <a href="https://github.com/Yougurton/Lumatic" target="_blank" rel="noopener noreferrer">GitHub</a>
+          <a href="https://discord.gg/unGxjhVc8w" target="_blank" rel="noopener noreferrer">Discord</a>
+          <a href="https://boosty.to/yougurton" target="_blank" rel="noopener noreferrer" data-i18n="footer.boosty">Support (Boosty)</a>
+          <a href="./licensing.html" data-i18n="footer.licensing">Licensing</a>
+          <a href="./privacy.html" data-i18n="footer.privacy">Privacy</a>
+          <a href="./terms.html" data-i18n="footer.terms">Terms</a>
+        </nav>
+      </div>
+    </footer>
+
+    <script type="module" src="../src/web/info-page.ts"></script>
+  </body>
+</html>

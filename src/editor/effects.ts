@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import { soundLevels, type SoundMode, type SoundSettings, type SoundSource } from './sound-effect';
 import { lerpHsv, resolveRgb, shiftHue, type SchemeColors } from './bake';
 import { generateGls, type GlsData } from './gls';
@@ -530,13 +531,20 @@ function soundClips(
   times.push(effect.end);
   // (the direction, as a wave's: which item takes which band / place in the meter / delay — side by
   // side from the middle sharing one)
-  const order = stepsOf(items.length, p.direction === 'pingpong' ? 'forward' : p.direction);
-  const places = Math.max(1, ...order.map((step) => step + 1));
+  const wholeGroup =
+    settings.mode === 'level' &&
+    settings.delay <= 0 &&
+    effect.target === undefined &&
+    effect.ids === null &&
+    (p.color2 === null || p.soundColorBy !== 'item');
+  const order = wholeGroup ? [0] : stepsOf(items.length, p.direction === 'pingpong' ? 'forward' : p.direction);
+  const places = wholeGroup ? 1 : Math.max(1, ...order.map((step) => step + 1));
   const { levels, peak } = soundLevels(source, settings, places, times, toSeconds, secondsPerBeat);
   const count = places;
   const out: LightClip[] = [];
-  items.forEach((item, slot) => {
-    const index = order[slot]!;
+  const targets: readonly (EffectItem | null)[] = wholeGroup ? [null] : items;
+  targets.forEach((item, slot) => {
+    const index = wholeGroup ? 0 : order[slot]!;
     const own = levels[index]!;
     const points = times.map((time, k) => {
       const topHere = peak[k] === index;
@@ -551,7 +559,7 @@ function soundClips(
     for (let k = 0; k + 1 < kept.length; k++) {
       const from = kept[k]!;
       const to = kept[k + 1]!;
-      const clip = make(from.time, to.time, from.color, slot);
+      const clip = make(from.time, to.time, from.color, wholeGroup ? -1 : slot);
       clip.startMode = 'on';
       clip.endColor = to.color;
       clip.endMode = k + 2 < kept.length ? 'stay' : 'off';
@@ -652,6 +660,37 @@ function fire(
   else if (p.pattern === 'all' || items.length === 0) burn(null, -1);
   else items.forEach((item, index) => burn(item, index));
   return out;
+}
+
+/**
+ * Whether an effect relies on Chroma (per-Light-ID targeting, custom groups, custom RGB colors,
+ * HSV/hue-shifting, GLS, or multi-lamp patterns). Returns false for effects that bake down to
+ * standard vanilla Beat Saber v3 whole-group events (e.g. Strobe, Two-color strobe, Pulse,
+ * Light by loudness, or whole-group Fire/Vibrato with scheme colors).
+ */
+export function effectNeedsChroma(effect: Pick<Effect, 'kind' | 'target' | 'ids' | 'params'>): boolean {
+  if (effect.target !== undefined || effect.ids !== null) return true;
+  const p = effect.params;
+  if (p.color.ref === 'custom') return true;
+  if (p.color2 !== null && p.color2.ref === 'custom') return true;
+  if (p.hsv === true) return true;
+  if (Math.abs(p.hueShift ?? 0) > 1e-6 || Math.abs(p.hueStep ?? 0) > 1e-6) return true;
+  if (effect.kind === 'strobe') return p.pattern !== 'all';
+  if (effect.kind === 'sound') {
+    const mode = p.soundMode ?? 'eq';
+    const delay = Math.max(0, p.soundDelay ?? 0);
+    return mode !== 'level' || delay > 0 || p.color2 !== null || p.peakColor != null;
+  }
+  if (effect.kind === 'fire') {
+    if (p.pattern !== 'all' || p.color2 !== null) return true;
+    if (p.wobble === 'vibrato') {
+      if (Math.abs(p.vibratoHue ?? 0) > 0.01) return true;
+      if (p.vibratoWaveColor != null) return true;
+      if ((p.vibratoIn ?? 0) > 0 || (p.vibratoOut ?? 0) > 0) return true;
+    }
+    return false;
+  }
+  return true;
 }
 
 /** What two lists of events amount to, compared (ids aside). */

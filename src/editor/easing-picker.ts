@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import { easingFromName, type EasingFunction } from '../engine/core/easing';
 import { translate } from './i18n';
 

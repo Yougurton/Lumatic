@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Derived from ChroViewer (GPL-2.0-only, © Umbranoxio), modified for Lumatic
 import { Matrix4, Quaternion, Vector3, type Object3D, type ShaderMaterial } from 'three';
 
 import { eventProgress, eventProviderBeat } from '../../core/animation/event-timing';

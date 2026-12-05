@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Derived from ChroViewer (GPL-2.0-only, © Umbranoxio), modified for Lumatic
 import { setSdfPointRadius } from '../materials/sdf-points';
 import { setSpectrumPropertyMultiplier } from './environment-spectrogram';
 import { MathUtils, Vector3, type Group, type ShaderMaterial } from 'three';

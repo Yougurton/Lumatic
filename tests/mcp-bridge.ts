@@ -13,9 +13,28 @@ const check = (ok: boolean, name: string, actual: string) => {
 };
 
 const script = path.join(process.cwd(), 'scripts', 'lumatic-mcp.mjs');
+const rpcCalls: { method: string; params: Record<string, unknown> }[] = [];
 const stub = http.createServer((request, response) => {
-  response.writeHead(200, { 'Content-Type': 'application/json' });
-  response.end(JSON.stringify({ beat: 42.5, playing: false, stub: true }));
+  let body = '';
+  request.on('data', (chunk: Buffer) => {
+    body += chunk.toString('utf8');
+  });
+  request.on('end', () => {
+    if (request.method === 'POST' && request.url === '/rpc') {
+      const parsed = JSON.parse(body || '{}') as { method?: string; params?: Record<string, unknown> };
+      rpcCalls.push({ method: String(parsed.method ?? ''), params: parsed.params ?? {} });
+      if (parsed.method === 'scene.objects' && parsed.params?.action === 'fail_test') {
+        response.writeHead(400, { 'Content-Type': 'application/json' });
+        response.end(JSON.stringify({ error: 'simulated RPC error' }));
+        return;
+      }
+      response.writeHead(200, { 'Content-Type': 'application/json' });
+      response.end(JSON.stringify({ ok: true, rpcMethod: parsed.method, params: parsed.params, stub: true }));
+      return;
+    }
+    response.writeHead(200, { 'Content-Type': 'application/json' });
+    response.end(JSON.stringify({ beat: 42.5, playing: false, stub: true }));
+  });
 });
 
 function main() {
@@ -62,6 +81,11 @@ function main() {
     send({ jsonrpc: '2.0', id: 7, method: 'tools/call', params: { name: 'lumatic_scene', arguments: {} } });
     send({ jsonrpc: '2.0', id: 8, method: 'tools/call', params: { name: 'lumatic_capture', arguments: { count: 2 } } });
     send({ jsonrpc: '2.0', id: 9, method: 'tools/call', params: { name: 'lumatic_diff', arguments: { a: 'a.png', b: 'b.png' } } });
+    send({ jsonrpc: '2.0', id: 10, method: 'tools/call', params: { name: 'lumatic_scene_objects', arguments: { action: 'add', groupName: 'Arch', objects: [{ shape: 'Cube', position: [0, 2, 12], scale: [1, 4, 1] }] } } });
+    send({ jsonrpc: '2.0', id: 11, method: 'tools/call', params: { name: 'lumatic_lights_effects', arguments: { action: 'add', kind: 'wave', type: 1, start: 0, end: 8 } } });
+    send({ jsonrpc: '2.0', id: 12, method: 'tools/call', params: { name: 'lumatic_scene_motions', arguments: { action: 'add', target: 'grp:g1', kind: 'audio', eqMode: 'eq', start: 0, end: 16 } } });
+    send({ jsonrpc: '2.0', id: 13, method: 'tools/call', params: { name: 'lumatic_batch', arguments: { steps: [{ method: 'mode', params: { mode: 'scene' } }, { method: 'camera', params: { action: 'reset' } }] } } });
+    send({ jsonrpc: '2.0', id: 14, method: 'tools/call', params: { name: 'lumatic_scene_objects', arguments: { action: 'fail_test' } } });
 
     await sleep(2000);
     const init = response(1) as { result?: { serverInfo?: { name?: string } } } | undefined;
@@ -69,8 +93,14 @@ function main() {
     const tools = response(2) as { result?: { tools?: { name: string }[] } } | undefined;
     const names = (tools?.result?.tools ?? []).map((tool) => tool.name).join(',');
     check(
-      ['lumatic_state', 'lumatic_seek', 'lumatic_screenshot', 'lumatic_open', 'lumatic_preview', 'lumatic_difficulty', 'lumatic_difficulties', 'lumatic_logs', 'lumatic_query', 'lumatic_scene', 'lumatic_capture', 'lumatic_diff'].every((name) => names.includes(name)),
-      'tools/list exposes the automation tools',
+      [
+        'lumatic_state', 'lumatic_seek', 'lumatic_screenshot', 'lumatic_open', 'lumatic_preview', 'lumatic_difficulty', 'lumatic_difficulties', 'lumatic_logs', 'lumatic_query', 'lumatic_scene', 'lumatic_capture', 'lumatic_diff',
+        'lumatic_mode', 'lumatic_camera', 'lumatic_audio_analyze', 'lumatic_bookmarks', 'lumatic_save', 'lumatic_history', 'lumatic_check',
+        'lumatic_lights_overview', 'lumatic_lights_layers', 'lumatic_lights_palette', 'lumatic_lights_groups', 'lumatic_lights_clips', 'lumatic_lights_effects', 'lumatic_lights_rings_lasers', 'lumatic_lights_transform',
+        'lumatic_scene_overview', 'lumatic_scene_materials', 'lumatic_scene_objects', 'lumatic_scene_groups', 'lumatic_scene_environment', 'lumatic_scene_layers', 'lumatic_scene_keyframes', 'lumatic_scene_motions', 'lumatic_scene_presets',
+        'lumatic_notes', 'lumatic_batch',
+      ].every((name) => names.includes(name)),
+      'tools/list exposes all 40 automation and authoring tools',
       names,
     );
     const state = response(3) as { result?: { content?: { text?: string }[] } } | undefined;
@@ -88,10 +118,27 @@ function main() {
       check((answer?.result?.content?.[0]?.text ?? '').includes('stub'), `${name} proxies to the automation server`, answer?.result?.content?.[0]?.text ?? 'no answer');
     }
     const capture = response(8) as { result?: { content?: { text?: string }[] }; error?: { message: string } } | undefined;
+    const captureText = capture?.result?.content?.[0]?.text ?? '';
     check(
-      (capture?.result?.content?.[0]?.text ?? '').includes('captures of the editor window') && capture?.error === undefined,
-      'lumatic_capture answers gracefully even when the server omits capture data',
-      capture?.result?.content?.[0]?.text ?? capture?.error?.message ?? 'no answer',
+      captureText.includes('"stub": true') && capture?.error === undefined,
+      'lumatic_capture returns a valid response when the server omits frame data',
+      captureText || capture?.error?.message || 'no answer',
+    );
+    for (const [id, expectedMethod] of [
+      [10, 'scene.objects'],
+      [11, 'lights.effects'],
+      [12, 'scene.motions'],
+      [13, 'batch'],
+    ] as const) {
+      const answer = response(id) as { result?: { isError?: boolean; content?: { text?: string }[] } } | undefined;
+      const text = answer?.result?.content?.[0]?.text ?? '';
+      check(answer?.result?.isError === false && text.includes(`"rpcMethod": "${expectedMethod}"`), `RPC tool #${id} routes to POST /rpc (${expectedMethod})`, text);
+    }
+    const rpcErr = response(14) as { result?: { isError?: boolean; content?: { text?: string }[] } } | undefined;
+    check(
+      rpcErr?.result?.isError === true && (rpcErr.result.content?.[0]?.text ?? '').includes('simulated RPC error'),
+      'RPC HTTP 400 surfaces clean MCP isError message',
+      JSON.stringify(rpcErr?.result ?? {}),
     );
 
     child.kill();

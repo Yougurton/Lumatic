@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import type { SchemeColors } from './bake';
 import { resolveRgb } from './bake';
 import type { ClipColor, LightClip } from './model';

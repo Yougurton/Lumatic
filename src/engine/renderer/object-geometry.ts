@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Derived from ChroViewer (GPL-2.0-only, © Umbranoxio), modified for Lumatic
 import { BoxGeometry, BufferAttribute, BufferGeometry, PlaneGeometry } from 'three';
 
 import type { ArcPathPoint, Vec3 } from '../core/placement/arc-spline';

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Derived from ChroViewer (GPL-2.0-only, © Umbranoxio), modified for Lumatic
 // recreated for ChroViewer's fog-light projection
 export type Vec3 = readonly [number, number, number];
 export type Mat16 = readonly [

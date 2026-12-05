@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import type { EnvironmentData } from '../engine/renderer/environment/types';
 import { boxGroupRows, lightGroupsOf, readBoxGroups, type BoxGroupBlock, type BoxGroupRow, type LightGroupInfo } from './box-groups';
 import type { BoxGroupSource } from './box-group-lanes';

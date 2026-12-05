@@ -98,8 +98,21 @@ Corresponding Ogg WASM sources and build scripts:
 | [Lonely's Chroma Environments](https://github.com/LonelyCen/Chroma-Environments) | Lonely; BTS Witch Edit — Fatalution | Free to use with attribution |
 
 Their complete notices are also included in \`dist/custom-envs/licenses\` inside \`app.asar\` and are
-repeated below. Beat Saber environment descriptions (\`environments/*.json\`) come from ChroViewer;
-they are game data (© Beat Games), not Lumatic code.
+repeated below. Environment descriptions (\`environments/*.json\`) are derived from ChroMapper (GPL-2.0)
+environment presets ported via ChroViewer (GPL-2.0) — community recreations, not extracted Beat Saber
+game files.
+
+## Bundled texture attributions
+
+- **Moon texture (\`public/environments/textures/705c4bd6-moon.png\`):** NASA Scientific Visualization Studio (SVS) CGI Moon Kit (via ChroViewer).
+
+## Website font
+
+- **[Sofia Sans](https://github.com/lettersoup/Sofia-Sans)** (\`public/fonts/SofiaSans-Variable.ttf\`), Copyright 2019 The Sofia Sans Project Authors — **SIL Open Font License 1.1** (\`public/fonts/SofiaSans-OFL.txt\`). Distributed as an unmodified, separate static font asset alongside the website (compatible with GPL-2.0-only as mere aggregation: Lumatic code remains GPL-2.0-only while the font itself remains under SIL OFL 1.1). Full license text is included below.
+
+## Map checking references
+
+- **[BeatSaber-MapCheck](https://github.com/KivalEvan/BeatSaber-MapCheck)** by KivalEvan — **MIT License**. Lumatic's map checker draws on BeatSaber-MapCheck's pattern-analysis rules and thresholds alongside BSMG, BeatLeader and ScoreSaber criteria.
 
 ## Full library license texts
 `;
@@ -114,6 +127,7 @@ for (const [name, file] of [
   ['ChaseEnvs — MIT', 'public/custom-envs/licenses/madchase.txt'],
   ['BSCEL — MIT', 'public/custom-envs/licenses/bscel.txt'],
   ["Lonely's Chroma Environments — author terms", 'public/custom-envs/licenses/lonely.txt'],
+  ['Sofia Sans — SIL OFL 1.1', 'public/fonts/SofiaSans-OFL.txt'],
 ]) {
   sections.push(`\n### ${name}\n\n${fs.readFileSync(path.join(root, file), 'utf8').trim().replace(/[ \t]+$/gmu, '')}\n`);
 }

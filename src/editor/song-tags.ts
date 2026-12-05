@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 /**
  * What a song file says about itself: its title, artist and cover picture — from ID3 (mp3; v2.2–2.4,
  * and v1 at the end), Vorbis comments (ogg/opus, flac — with flac's own picture block or the

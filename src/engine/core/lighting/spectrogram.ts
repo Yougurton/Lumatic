@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Derived from ChroViewer (GPL-2.0-only, © Umbranoxio), modified for Lumatic
 /**
  * The game's spectrum of the song, as its environments' spectrograms get it (BasicSpectrogramData):
  * 64 values of the left channel's spectrum (Unity's GetSpectrumData with a Blackman-Harris window),

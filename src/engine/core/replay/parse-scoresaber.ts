@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Derived from ChroViewer (GPL-2.0-only, © Umbranoxio), modified for Lumatic
 import { LZMA } from 'lzma-web/dist/lzma.js';
 import lzmaWorkerSource from 'lzma-web/dist/lzma_worker.js?raw';
 

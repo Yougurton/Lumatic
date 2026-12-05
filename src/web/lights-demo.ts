@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import { Preview, type LightInfo } from '../editor/preview';
 import {
   bakeLights,
@@ -47,6 +48,7 @@ import {
 } from '../editor/rings';
 import type { InfoColorScheme } from '../engine/core/beatmap/info';
 import { ringTickSeconds } from '../engine/core/lighting/ring-motion';
+import { setMaxRenderFrameRate } from '../engine/renderer/render-frame-pacing';
 import {
   DEFAULT_COLORS,
   type Rgb as EngineRgb,
@@ -750,7 +752,13 @@ export async function mountLightsDemo(
       '(prefers-reduced-motion: reduce)',
     ).matches;
 
-    preview = new Preview(canvas);
+    // Cap website sandbox to 45 FPS and 0.85x CSS resolution so 120Hz 3K laptops stay cool and quiet
+    setMaxRenderFrameRate(45);
+    preview = new Preview(canvas, {
+      mirrorQuality: 'none',
+      screenDisplacement: false,
+      renderScale: Math.min(0.85, 0.85 / Math.max(1, window.devicePixelRatio || 1)),
+    });
     preview.setActive(true);
     preview.view.setFreeCamera({
       position: [0, 1.7, 4],
@@ -1556,11 +1564,13 @@ export async function mountLightsDemo(
       ringsDirty = true;
     }
     let playing = !reducedMotion;
+    let offscreen = false;
+    let frameHandle: number | null = null;
     let frozenBeat = 0;
     let startedAt = performance.now();
 
     const currentBeat = () => {
-      if (!playing) return frozenBeat;
+      if (!playing || offscreen || document.hidden) return frozenBeat;
       const elapsedBeats =
         ((performance.now() - startedAt) / 1000) /
         SECONDS_PER_BEAT;
@@ -1574,6 +1584,32 @@ export async function mountLightsDemo(
       playButton.setAttribute('aria-pressed', String(playing));
     };
 
+    const anyCardHovered = () => cardSketches.some((s) => s.hovered);
+    const shouldRender3D = () => playing && !offscreen && !document.hidden;
+
+    const kickPausedFrame = () => {
+      if (shouldRender3D() || offscreen || document.hidden) return;
+      flushUpdates();
+      preview!.setSuspended(false);
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          if (!shouldRender3D()) preview!.setSuspended(true);
+        });
+      });
+    };
+
+    const syncLoop = () => {
+      const active3D = shouldRender3D();
+      preview!.setSuspended(!active3D);
+      const needsTick = active3D || (!offscreen && !document.hidden && (anyCardHovered() || effectsDirty || ringsDirty));
+      if (needsTick && frameHandle === null) {
+        frameHandle = requestAnimationFrame(tick);
+      } else if (!needsTick && frameHandle !== null) {
+        cancelAnimationFrame(frameHandle);
+        frameHandle = null;
+      }
+    };
+
     playButton.addEventListener('click', () => {
       if (playing) {
         frozenBeat = currentBeat();
@@ -1583,6 +1619,7 @@ export async function mountLightsDemo(
         playing = true;
       }
       updatePlayButton();
+      syncLoop();
     });
 
     preview.setBeatSource(currentBeat);
@@ -1602,14 +1639,14 @@ export async function mountLightsDemo(
     }
 
     const tick = () => {
+      frameHandle = null;
+      const hadDirty = effectsDirty || ringsDirty;
       flushUpdates();
+      if (hadDirty && !shouldRender3D()) kickPausedFrame();
 
-      if (!reducedMotion) {
+      if (!reducedMotion && !offscreen && !document.hidden) {
         const now = performance.now();
         for (const sketch of cardSketches) {
-          // (animates only while the card is hovered/focused, like the editor's
-          // library; the time is relative to the hover start so each card
-          // plays from its beginning)
           if (!sketch.hovered) continue;
           const sketchBeat =
             (now - sketch.since) / 1000 / SECONDS_PER_BEAT;
@@ -1624,9 +1661,40 @@ export async function mountLightsDemo(
 
       const progress = (currentBeat() % LOOP_BEATS) / LOOP_BEATS;
       playhead.style.left = `${progress * 100}%`;
-      requestAnimationFrame(tick);
+      if (shouldRender3D() || (!offscreen && !document.hidden && anyCardHovered())) {
+        frameHandle = requestAnimationFrame(tick);
+      }
     };
-    requestAnimationFrame(tick);
+
+    // Wake loop when user interacts with controls or hovers cards while paused
+    container.addEventListener('click', () => {
+      if (effectsDirty || ringsDirty) kickPausedFrame();
+    });
+    container.addEventListener('input', () => {
+      if (effectsDirty || ringsDirty) kickPausedFrame();
+    });
+    container.addEventListener('pointerenter', () => syncLoop(), true);
+
+    if ('IntersectionObserver' in window) {
+      const visObserver = new IntersectionObserver(
+        (entries) => {
+          const visible = entries.some((entry) => entry.isIntersecting);
+          if (visible === !offscreen) return;
+          if (!visible && playing) frozenBeat = currentBeat();
+          offscreen = !visible;
+          if (visible && playing) startedAt = performance.now();
+          syncLoop();
+        },
+        { threshold: 0.01 },
+      );
+      visObserver.observe(container);
+    }
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && playing) frozenBeat = currentBeat();
+      else if (!document.hidden && playing && !offscreen) startedAt = performance.now();
+      syncLoop();
+    });
+    syncLoop();
 
     canvas.hidden = false;
     status.hidden = true;

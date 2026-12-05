@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import type { Editor, SceneSnapshot } from './editor';
 import { tr } from './i18n';
 import { difficultyFile } from './map-io';

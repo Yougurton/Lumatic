@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import { laneTab, type BoxGroupBlock, type BoxGroupKind, type BoxGroupLane, type BoxGroupRow } from './box-groups';
 import { tr } from './i18n';
 import type { LaneHost } from './notes-timeline';
@@ -102,6 +103,33 @@ export class BoxGroupLanes {
     }
   }
 
+  private readonly blockIndexCache = new WeakMap<readonly BoxGroupBlock[], { sorted: readonly BoxGroupBlock[]; prefixMaxEnd: Float64Array }>();
+
+  private blockIndex(blocks: readonly BoxGroupBlock[]) {
+    let idx = this.blockIndexCache.get(blocks);
+    if (idx === undefined) {
+      let alreadySorted = true;
+      for (let i = 1; i < blocks.length; i++) {
+        if (blocks[i]!.beat < blocks[i - 1]!.beat) {
+          alreadySorted = false;
+          break;
+        }
+      }
+      const sorted = alreadySorted ? blocks : [...blocks].sort((a, b) => a.beat - b.beat);
+      const n = sorted.length;
+      const prefixMaxEnd = new Float64Array(n);
+      let maxEnd = -Infinity;
+      for (let i = 0; i < n; i++) {
+        const end = sorted[i]!.beat + sorted[i]!.length;
+        if (end > maxEnd) maxEnd = end;
+        prefixMaxEnd[i] = maxEnd;
+      }
+      idx = { sorted, prefixMaxEnd };
+      this.blockIndexCache.set(blocks, idx);
+    }
+    return idx;
+  }
+
   drawObjects(ctx: CanvasRenderingContext2D) {
     const host = this.host;
     const lines = this.lines();
@@ -122,10 +150,31 @@ export class BoxGroupLanes {
       if (line.kind === 'lane') {
         const lane = line.lane!;
         const colour = KIND_COLOURS[lane.kind];
-        for (const block of lane.blocks) {
-          if (block.beat > to || block.beat + block.length < from) continue;
+        const { sorted, prefixMaxEnd } = this.blockIndex(lane.blocks);
+        const n = sorted.length;
+        let lo = 0;
+        let hi = n;
+        while (lo < hi) {
+          const mid = (lo + hi) >>> 1;
+          if (prefixMaxEnd[mid]! < from) lo = mid + 1;
+          else hi = mid;
+        }
+        let lastTinyCol = -1e9;
+        for (let i = lo; i < n; i++) {
+          const block = sorted[i]!;
+          if (block.beat > to) break;
+          if (block.beat + block.length < from) continue;
           const { x, y, w, h } = this.rect(block, line);
           const chosen = block.id === picked;
+          if (w <= MIN_W && !chosen) {
+            const col = Math.floor(x);
+            if (col === lastTinyCol) continue;
+            lastTinyCol = col;
+            ctx.globalAlpha = 0.65;
+            ctx.fillStyle = colour;
+            ctx.fillRect(x, y, w, h);
+            continue;
+          }
           ctx.globalAlpha = chosen ? 0.95 : 0.6;
           ctx.fillStyle = colour;
           ctx.fillRect(x, y, w, h);
@@ -145,6 +194,7 @@ export class BoxGroupLanes {
             ctx.restore();
           }
         }
+        ctx.globalAlpha = 1;
       }
       // the name: stays at the left whatever the song's place
       const middle = line.top + line.height / 2;

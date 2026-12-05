@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import { onSettings, setSettings, settings } from './settings';
 import type { InfoColorScheme } from '../engine/core/beatmap/info';
 import { createDifficulty, type BasicEvent, type BpmEvent, type Difficulty } from '../engine/core/beatmap/types';
@@ -28,9 +29,16 @@ export interface LightInfo {
   moving: boolean;
 }
 
+export interface PreviewOptions {
+  mirrorQuality?: 'none' | 'low' | 'medium' | 'high';
+  screenDisplacement?: boolean;
+  renderScale?: number;
+}
+
 export class Preview {
   readonly view: MapView;
   private readonly lifecycle = new RendererLifecycle();
+  private readonly options: PreviewOptions;
   private songBpm = 120;
   private bpmEvents: BpmEvent[] = [];
   private colorScheme: InfoColorScheme | undefined;
@@ -47,10 +55,12 @@ export class Preview {
   private highlight: PreviewTick['highlight'] = null;
   revision = 0;
 
-  constructor(canvas: HTMLCanvasElement) {
+  constructor(canvas: HTMLCanvasElement, options: PreviewOptions = {}) {
+    this.options = options;
     this.lifecycle.attach(canvas);
+    if (options.renderScale !== undefined) this.lifecycle.setRenderScale(options.renderScale);
     // (the floor's reflections are made with the view: a change waits for a restart)
-    this.view = new MapView({ mirrorQuality: settings().mirror });
+    this.view = new MapView({ mirrorQuality: options.mirrorQuality ?? settings().mirror });
     this.lifecycle.setView(this.view);
     this.applySettings();
     onSettings(() => this.applySettings());
@@ -61,6 +71,14 @@ export class Preview {
   /** The notes in the game's view: shown, hidden (the notes side's track has them), or as the
    *  settings say. */
   private notesMode: 'auto' | 'show' | 'hide' = 'auto';
+  private workbenchShading = false;
+
+  setWorkbenchShading(on: boolean) {
+    if (this.workbenchShading === on) return;
+    this.workbenchShading = on;
+    this.view.setWorkbenchShading(on);
+    this.revision++;
+  }
 
   setNotesMode(mode: 'auto' | 'show' | 'hide') {
     if (mode === this.notesMode) return;
@@ -73,12 +91,17 @@ export class Preview {
     const shown = this.notesMode === 'show' || (this.notesMode === 'auto' && notes);
     this.view.setLightshowMode(shown ? 'full' : 'full-lightshow');
     this.view.setShowPlayerPlatform(platform);
-    this.view.setScreenDisplacementEffects(distortion);
+    this.view.setScreenDisplacementEffects(this.options.screenDisplacement ?? distortion);
     this.revision++;
   }
 
   setActive(active: boolean) {
     this.lifecycle.setActive(active);
+  }
+
+  /** Pause rendering without losing the canvas's last presented frame or its WebGL context. */
+  setSuspended(suspended: boolean) {
+    this.lifecycle.setSuspended(suspended);
   }
 
   setTiming(songBpm: number, bpmEvents: BpmEvent[], colorScheme: InfoColorScheme | undefined) {
@@ -107,6 +130,10 @@ export class Preview {
   /** The ring systems (big / small rings…). */
   environmentData() {
     return this.view.environmentData();
+  }
+
+  environmentNode(index: number) {
+    return this.view.environmentNode(index);
   }
 
   ringSystems() {
@@ -193,7 +220,7 @@ export class Preview {
   }
 
   /** The lightshow as events (jsonTime beats). */
-  setEvents(events: readonly OutEvent[]) {
+  setEvents(events: readonly OutEvent[], omitGlsColors = false) {
     this.events = events;
     this.revision++;
     const toSong = createBpmConverter(this.bpmEvents, this.songBpm);
@@ -201,7 +228,12 @@ export class Preview {
     difficulty.bpmEvents = this.bpmEvents;
     if (this.noodle !== null) difficulty.noodle = this.noodle;
     if (this.objects !== null) Object.assign(difficulty, this.objects);
-    if (this.boxGroups !== null) Object.assign(difficulty, this.boxGroups);
+    if (this.boxGroups !== null) {
+      if (!omitGlsColors) difficulty.lightColorEventBoxGroups = this.boxGroups.lightColorEventBoxGroups;
+      difficulty.lightRotationEventBoxGroups = this.boxGroups.lightRotationEventBoxGroups;
+      difficulty.lightTranslationEventBoxGroups = this.boxGroups.lightTranslationEventBoxGroups;
+      difficulty.fxEventBoxGroups = this.boxGroups.fxEventBoxGroups;
+    }
     difficulty.events = events.map((event): BasicEvent => {
       const customData: Record<string, unknown> = { ...(event.customData ?? {}) };
       if (event.color !== undefined) customData.color = event.color;
@@ -246,6 +278,7 @@ export class Preview {
       boxGroups: this.boxGroups,
       events: this.events,
       notesMode: this.notesMode,
+      workbenchShading: this.workbenchShading,
       options: {
         platform: settings().platform,
         distortion: settings().distortion,
@@ -273,6 +306,7 @@ export class Preview {
     setSettings({ ...state.options });
     this.setTiming(state.songBpm, state.bpmEvents, state.colorScheme);
     this.setNotesMode(state.notesMode);
+    this.setWorkbenchShading(state.workbenchShading === true);
     this.setNoodle(state.noodle);
     this.setObjects(state.objects);
     this.setJump(state.jump.speed, state.jump.offset);

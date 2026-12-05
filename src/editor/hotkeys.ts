@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 /**
  * The keys: what each does, its keys by default (where ChroMapper has the same thing, its keys —
  * from its Master.inputactions), and the user's own (kept in this computer's storage). A key is its

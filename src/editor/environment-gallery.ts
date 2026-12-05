@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import { isGLSCapableEnvironment } from '../engine/renderer/environment/environment-catalog';
 import { findPreset, PRESET_COLLECTIONS, PRESETS, type Preset } from './environment-mods';
 

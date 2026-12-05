@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Derived from ChroViewer (GPL-2.0-only, © Umbranoxio), modified for Lumatic
 import {
   AddEquation,
   BufferAttribute,
@@ -59,6 +61,7 @@ export interface FogUniforms {
   _CustomFogAttenuation: { value: number };
   _CustomFogHeightFogStartY: { value: number };
   _CustomFogHeightFogHeight: { value: number };
+  _WorkbenchShading: { value: number };
 }
 
 interface NullableTextureUniform {
@@ -244,6 +247,7 @@ export class BloomfogPipeline {
       _CustomFogAttenuation: { value: GAME_FOG_PARAMS.attenuation },
       _CustomFogHeightFogStartY: { value: GAME_FOG_PARAMS.startY },
       _CustomFogHeightFogHeight: { value: GAME_FOG_PARAMS.height },
+      _WorkbenchShading: { value: 0 },
     };
 
     const captureMaterial = (blendEquation: typeof AddEquation | typeof MaxEquation) =>

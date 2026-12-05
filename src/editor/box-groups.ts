@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import type { Difficulty, EventBox, EventBoxGroup, FloatFxEvent, LightColorEvent, LightRotationEvent, LightTransformEventBox, LightTranslationEvent } from '../engine/core/beatmap/types';
 import { expandGlsEvents } from '../engine/core/lighting/gls-events';
 import groupNames from './gls-groups.json';

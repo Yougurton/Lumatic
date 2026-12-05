@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import { tr } from './i18n';
 import type { Editor } from './editor';
 import { objectRightClick } from './object-menu';

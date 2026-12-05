@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import { Editor } from './editor/editor';
 import { refreshGameEnvironments } from './editor/game-environments';
 import { Inspector } from './editor/inspector';
@@ -28,16 +29,19 @@ import { NotePanel } from './editor/note-panel';
 import { NoteInspector } from './editor/note-inspector';
 import { FlyCamera } from './editor/fly-camera';
 import { DetachedPreview } from './editor/detached-preview';
-import { packForBeatSaver, packName } from './editor/beatsaver';
+import { collectBeatSaverNotices, packForBeatSaver, packName, type BeatSaverNotice } from './editor/beatsaver';
+import { summarizeAiProvenance } from './editor/ai-provenance';
+import { usesNoodlePlaces } from './editor/notes';
 import { startUpdates } from './editor/updates';
 import { EnvPanel, SHAPE_NAMES } from './editor/env-panel';
 import { EnvView, type GizmoMode } from './editor/env-view';
-import { SHAPES } from './editor/environment-mods';
+import { findPreset, fragmentRequirements, hasMods, SHAPES } from './editor/environment-mods';
 import { showMenu } from './editor/menu';
 import { SmoothScroll } from './editor/smooth-scroll';
 import { NoteTrack, TRACK_POSE } from './editor/note-track';
 import { mirrorObjects } from './editor/notes-timeline';
 import { setSettings } from './editor/settings';
+import { createAutomationRpc } from './editor/automation-api';
 
 // (the rings ticking as often as the settings say the game's do)
 setRingTickRate(settings().ringTicks);
@@ -163,8 +167,22 @@ byId('view-detach').addEventListener('click', () => {
 });
 byId('preview-attach').addEventListener('click', () => detachedPreview.close());
 function syncViewTools() {
-  byId('view-lights').classList.toggle('active', settings().previewLights);
-  byId('view-lights').title = settings().previewLights ? 'The map\'s lights are on in 3D. Turn off: every lamp glows white at 30 %' : 'The map\'s lights are off in 3D: lamps glow white at 30 %. Turn on';
+  const rendered = !editor.workbenchMode;
+  byId('view-lights').classList.toggle('active', rendered);
+  byId('view-lights').title = tr(rendered
+    ? 'Render preview: showing map lights as in-game. Click to switch to uniform Workbench lighting'
+    : 'Workbench lighting: uniform scene fill, moving lasers lit, animations active. Click for Render preview');
+  const envRender = document.getElementById('env-render');
+  if (envRender !== null) {
+    envRender.classList.toggle('active', rendered);
+    envRender.textContent = tr(rendered ? '✨ Render preview' : '🧊 Workbench');
+  }
+  const envLights = document.getElementById('env-light-events');
+  if (envLights !== null) {
+    envLights.hidden = rendered;
+    envLights.classList.toggle('active', editor.workbenchLightEvents);
+    envLights.textContent = tr('💡 Light events');
+  }
   const notesShown = editor.tab === 'notes' || settings().notes;
   byId('view-notes').classList.toggle('active', notesShown);
   (byId('view-notes') as HTMLButtonElement).disabled = editor.tab === 'notes';
@@ -175,10 +193,16 @@ function syncViewTools() {
   mode.textContent = editor.noteView === 'track' ? '🎮 As in game' : '🛤 Track';
   mode.title = editor.noteView === 'track' ? 'Show the notes as in the game: flying at the player' : 'Back to the editor\'s track: notes stand along it and are placed on the wall at the cursor';
 }
-byId('view-lights').addEventListener('click', () => setSettings({ previewLights: !settings().previewLights }));
+byId('view-lights').addEventListener('click', () => {
+  if (editor.envMode || editor.envDialogOpen) editor.setScenePreviewRender(editor.workbenchMode);
+  else setSettings({ previewLights: !settings().previewLights });
+});
+byId('env-render').addEventListener('click', () => editor.setScenePreviewRender(editor.workbenchMode));
+byId('env-light-events').addEventListener('click', () => editor.setWorkbenchLightEvents(!editor.workbenchLightEvents));
 byId('view-notes').addEventListener('click', () => setSettings({ notes: !settings().notes }));
 byId('view-reset').addEventListener('click', () => fly.reset());
 fly.onChange(syncViewTools);
+editor.onChange(syncViewTools);
 const noteTrack = new NoteTrack(editor, byId<HTMLCanvasElement>('preview'));
 // the Environment side: the scene's tree and settings, picking and handles in the 3D view
 const envPanel = new EnvPanel(editor, byId('env-scene'), byId('env-inspector'));
@@ -191,12 +215,46 @@ editor.showInScene = (keys) => {
   if (keys[0] !== undefined) envPanel.reveal(keys[0]);
 };
 envPanel.placeAhead = () => envView.placeAhead();
+const focusEnvSelection = () => {
+  const bounds = envView.selectionBounds();
+  if (bounds === null) {
+    editor.setStatus(tr('Select an object first to focus the camera on it'));
+    return;
+  }
+  fly.focusOn(bounds.center, bounds.radius);
+};
 envView.onMode = () => {
   for (const button of byId('env-tools-main').querySelectorAll<HTMLButtonElement>('button[data-mode]')) button.classList.toggle('active', button.dataset.mode === envView.mode);
+  const spaceBtn = byId('env-space');
+  spaceBtn.textContent = envView.space === 'world' ? tr('🌐 World') : tr('📐 Local');
+  spaceBtn.classList.toggle('active', envView.space === 'world');
   byId('env-snap').classList.toggle('active', envView.snap);
+  byId('env-corridor').classList.toggle('active', envView.showCorridor);
+  byId('env-links').classList.toggle('active', envView.showLinks);
 };
 for (const button of byId('env-tools-main').querySelectorAll<HTMLButtonElement>('button[data-mode]')) button.addEventListener('click', () => envView.setMode(button.dataset.mode as GizmoMode));
+byId('env-space').addEventListener('click', () => envView.setSpace(envView.space === 'local' ? 'world' : 'local'));
 byId('env-snap').addEventListener('click', () => envView.setSnap(!envView.snap));
+byId('env-corridor').addEventListener('click', () => {
+  envView.setShowCorridor(!envView.showCorridor);
+  editor.setStatus(tr(envView.showCorridor ? 'Note corridor shown in 3D' : 'Note corridor hidden'));
+});
+byId('env-links').addEventListener('click', () => {
+  envView.setShowLinks(!envView.showLinks);
+  editor.setStatus(tr(envView.showLinks ? 'Parent-link lines shown in 3D' : 'Parent-link lines hidden'));
+});
+byId('env-focus').addEventListener('click', focusEnvSelection);
+byId('env-camera').addEventListener('click', (event) => {
+  const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+  showMenu(rect.left, rect.bottom + 2, [
+    { label: '🧍 Player view', hint: 'default', action: () => fly.reset() },
+    { label: '⬇ Top view', hint: 'overhead', action: () => fly.setPose({ position: [0, 26, -10], yaw: 0, pitch: -1.48 }) },
+    { label: '➡ Side view', hint: 'profile', action: () => fly.setPose({ position: [20, 4.5, -9], yaw: Math.PI / 2, pitch: -0.14 }) },
+    null,
+    { label: '◎ Focus selected', hint: 'F', disabled: editor.envSelection.length === 0, action: focusEnvSelection },
+  ]);
+});
+envView.onMode();
 byId('env-auto').addEventListener('click', () => {
   editor.animAuto = !editor.animAuto;
   byId('env-auto').classList.toggle('active', editor.animAuto);
@@ -207,7 +265,45 @@ byId('env-add').addEventListener('click', (event) => {
   showMenu(rect.left, rect.bottom + 2, SHAPES.map((shape) => ({ label: SHAPE_NAMES[shape], action: () => envPanel.addShape(shape, false) })));
 });
 byId('env-add-light').addEventListener('click', () => envPanel.addShape('Cube', true));
-// (on the Environment side: Ctrl+D copies what's picked, Delete removes it — before the lights' keys)
+// Resizable horizontal splitter between Scene tree (#env-scene) and parameters (#env-inspector)
+(() => {
+  const splitEl = byId('env-side-split');
+  const sideEl = byId('side');
+  const STORAGE_KEY = 'lumatic.envTreeSplit';
+  const saved = Number(localStorage.getItem(STORAGE_KEY));
+  if (Number.isFinite(saved) && saved >= 15 && saved <= 85) {
+    sideEl.style.setProperty('--env-tree-split', `${saved.toFixed(1)}%`);
+  }
+  let dragging = false;
+  splitEl.addEventListener('mousedown', (event) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    dragging = true;
+    splitEl.classList.add('dragging');
+    document.body.style.cursor = 'row-resize';
+  });
+  window.addEventListener('mousemove', (event) => {
+    if (!dragging) return;
+    const rect = sideEl.getBoundingClientRect();
+    if (rect.height < 260) return;
+    const minPx = 110;
+    const clampedY = Math.max(minPx, Math.min(rect.height - minPx, event.clientY - rect.top));
+    const pct = Math.max(15, Math.min(85, (clampedY / rect.height) * 100));
+    sideEl.style.setProperty('--env-tree-split', `${pct.toFixed(1)}%`);
+    localStorage.setItem(STORAGE_KEY, pct.toFixed(1));
+  });
+  window.addEventListener('mouseup', () => {
+    if (!dragging) return;
+    dragging = false;
+    splitEl.classList.remove('dragging');
+    document.body.style.cursor = '';
+  });
+  splitEl.addEventListener('dblclick', () => {
+    sideEl.style.removeProperty('--env-tree-split');
+    localStorage.removeItem(STORAGE_KEY);
+  });
+})();
+// (on the Environment side: Ctrl+C/V copies keys or motions, Ctrl+D copies group/objects, Delete removes)
 window.addEventListener(
   'keydown',
   (event) => {
@@ -215,16 +311,33 @@ window.addEventListener(
     const target = event.target as HTMLElement;
     if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT') return;
     const ctrl = event.ctrlKey || event.metaKey;
-    if (ctrl && event.code === 'KeyC' && editor.animSelection.size > 0) editor.copyAnimKeys();
-    else if (ctrl && event.code === 'KeyV' && editor.pasteAnimKeys()) void 0;
-    else if (ctrl && event.code === 'KeyD') envPanel.copy();
+    if (ctrl && event.code === 'KeyC' && editor.motionSelection !== null) editor.copyMotion();
+    else if (ctrl && event.code === 'KeyC' && editor.animSelection.size > 0) editor.copyAnimKeys();
+    else if (ctrl && event.code === 'KeyV') {
+      const pasted = editor.lastSceneClipboard === 'motion'
+        ? (editor.pasteMotion() || editor.pasteAnimKeys())
+        : (editor.pasteAnimKeys() || editor.pasteMotion());
+      if (!pasted) return;
+    }
+    else if (ctrl && event.code === 'KeyD') {
+      if (editor.selectedSceneGroupId !== null) editor.duplicateSceneGroup(editor.selectedSceneGroupId, false);
+      else envPanel.copy();
+    }
+    else if (ctrl && event.code === 'KeyG') {
+      const g = editor.groupSelectedScene();
+      if (g !== null) editor.setStatus(tr('Group created: {0}', g.name));
+    }
     else if (!ctrl && (event.code === 'Delete' || event.code === 'Backspace')) {
       // (keys or a motion picked on the timeline: they go first, not the object)
       if (editor.animSelection.size > 0) editor.removeAnimKeys(new Set(editor.animSelection));
       else if (editor.motionSelection !== null) editor.removeMotion(editor.motionSelection);
       else envPanel.remove();
-    } else if (!ctrl && event.code === 'KeyK' && editor.envSelection.length > 0) editor.addAnimKeys(editor.envSelection, [envView.mode === 'rotate' ? 'rotation' : envView.mode === 'scale' ? 'scale' : 'position']);
-    else if (!ctrl && event.code === 'Escape' && editor.linkPicking !== null) {
+    } else if (!ctrl && !event.altKey && event.code === 'KeyF') focusEnvSelection();
+    else if (!ctrl && event.code === 'KeyK' && editor.envSelection.length > 0) editor.addAnimKeys(editor.envSelection, [envView.mode === 'rotate' ? 'rotation' : envView.mode === 'scale' ? 'scale' : 'position']);
+    else if (!ctrl && event.code === 'Escape' && editor.sceneTool !== null) {
+      editor.setSceneTool(null);
+      editor.setStatus(tr('Effect brush cleared'));
+    } else if (!ctrl && event.code === 'Escape' && editor.linkPicking !== null) {
       editor.linkPicking = null;
       editor.setStatus(tr('Attaching cancelled'));
       editor.emit('selection');
@@ -507,19 +620,30 @@ async function save() {
   }
 }
 
-/** What goes into the BeatSaver zip besides the map (null: cancelled): Lumatic's projects, the choice
- *  remembered. */
-function packOptions(): Promise<{ lumatic: boolean } | null> {
+/** What goes into the BeatSaver zip besides the map (null: cancelled): Lumatic's projects, plus
+ *  upfront mod requirement/suggestion and AI/MCP notices so the mapper sees them before packing. */
+function packOptions(notices: readonly BeatSaverNotice[]): Promise<{ lumatic: boolean } | null> {
   return new Promise((resolve) => {
     const shade = document.createElement('div');
     shade.className = 'ce-shade';
     const box = document.createElement('div');
-    box.className = 'ce-dialog adjust-dialog';
+    box.className = 'ce-dialog adjust-dialog ce-dialog-choose';
     box.innerHTML = `
       <div class="ce-dialog-title">Archive for BeatSaver</div>
       <div class="nm-dim">The map is saved; the archive gets Info.dat and the files it points to: the song, the cover, the difficulties.</div>
+      <div class="bs-notices" data-id="notices"></div>
       <label class="adjust-check"><input type="checkbox" data-id="lumatic"> Add Lumatic's files (the difficulties' projects: effects, groups, rings, to keep working in Lumatic)</label>
       <div class="ce-dialog-buttons"><button type="button" data-id="cancel">Cancel</button><button type="button" class="primary" data-id="pack">Pack</button></div>`;
+    const noticesBox = box.querySelector<HTMLElement>('[data-id="notices"]')!;
+    if (notices.length === 0) noticesBox.remove();
+    else {
+      for (const notice of notices) {
+        const div = document.createElement('div');
+        div.className = `bs-notice ${notice.level === 'error' ? 'bs-notice-err' : notice.level === 'info' ? 'bs-notice-info' : ''}`.trim();
+        div.textContent = `${notice.level === 'error' ? '⛔ ' : notice.level === 'warn' ? '⚠ ' : 'ℹ '}${notice.text}`;
+        noticesBox.append(div);
+      }
+    }
     shade.append(box);
     document.body.append(shade);
     const check = box.querySelector<HTMLInputElement>('[data-id="lumatic"]')!;
@@ -552,7 +676,36 @@ function packOptions(): Promise<{ lumatic: boolean } | null> {
 async function exportBeatSaver() {
   const map = editor.map;
   if (map === null) return;
-  const options = await packOptions();
+  // Collect live mod & AI notices before showing the export dialog so the mapper sees them upfront
+  let previewNotices: BeatSaverNotice[] = [];
+  try {
+    const infoName = map.folder.files.find((name) => name.toLowerCase() === 'info.dat');
+    const infoText = infoName === undefined ? '{}' : await map.folder.readText(infoName);
+    const project = editor.project;
+    const mods = project?.environmentMods;
+    const requiredMods = [...new Set([...fragmentRequirements(mods), ...(usesNoodlePlaces(editor.objects) ? ['Noodle Extensions'] : [])])];
+    const suggestedMods: string[] = [];
+    if (
+      project !== null &&
+      (project.clips.some((clip) => editor.isChromaClip(clip)) ||
+        (project.ringBlocks?.length ?? 0) > 0 ||
+        hasMods(mods))
+    ) {
+      suggestedMods.push('Chroma');
+    }
+    const ai = summarizeAiProvenance(project?.aiProvenance);
+    const usedPreset = findPreset(mods?.preset);
+    previewNotices = collectBeatSaverNotices(infoText, [], {
+      requiredMods,
+      suggestedMods,
+      aiNotes: ai.notes,
+      aiAny: ai.detected ? ai.scope : 'none',
+      customEnvironment: usedPreset !== undefined ? { name: usedPreset.name, author: usedPreset.author } : null,
+    });
+  } catch {
+    previewNotices = [];
+  }
+  const options = await packOptions(previewNotices);
   if (options === null) return;
   try {
     if (editor.dirty) await editor.save();
@@ -570,7 +723,14 @@ async function exportBeatSaver() {
     }
     const size = (pack.data.byteLength / 1024 / 1024).toFixed(1);
     editor.setStatus(tr('BeatSaver archive: {0} ({1} MB, {2} files)', where, size, pack.files.length));
-    if (pack.warnings.length > 0) window.alert(`${tr('The archive is saved, but BeatSaver may object:')}\n\n${pack.warnings.map((line) => `• ${line}`).join('\n')}`);
+    if (pack.warnings.length > 0) {
+      await choose(
+        tr('Archive for BeatSaver'),
+        `${tr('The archive is saved, but BeatSaver may object:')}\n\n${pack.warnings.map((line) => `• ${line}`).join('\n')}`,
+        ['OK'],
+        0,
+      );
+    }
   } catch (error) {
     console.error(error);
     editor.setStatus(tr('The archive wasn\'t made: {0}', error instanceof Error ? error.message : String(error)));
@@ -1026,7 +1186,7 @@ function applySplit() {
   const mode = editor.envMode ? 'scene' : editor.tab;
   const top = saved[mode];
   if (top !== undefined) app.style.gridTemplateRows = `auto ${String(Math.min(window.innerHeight - 220, Math.max(140, top)))}px 6px 1fr`;
-  else if (editor.envMode) app.style.gridTemplateRows = 'auto minmax(120px, 32%) 6px 1fr';
+  else if (editor.envMode) app.style.gridTemplateRows = 'auto minmax(180px, 54%) 6px 1fr';
   else app.style.gridTemplateRows = editor.tab === 'notes' ? 'auto minmax(160px, 62%) 6px 1fr' : '';
 }
 {
@@ -1180,15 +1340,11 @@ refreshToolbar();
     }
     return result;
   };
+  const automationRpc = createAutomationRpc({ editor, preview, fly, detachedPreview, setTab, refreshToolbar });
   Object.assign((window as unknown as { chroeditor: Record<string, unknown> }).chroeditor, {
     automation: {
-      state: () => ({
-        map: editor.map === null ? null : editor.map.folder.name,
-        difficulty: editor.row === null ? null : editor.row.key,
-        beat: Math.round(editor.playhead() * 1000) / 1000,
-        playing: editor.isPlaying(),
-        previewDetached: detachedPreview.active,
-      }),
+      state: () => automationRpc.state(),
+      rpc: (method: string, params?: Record<string, unknown>) => automationRpc.rpc(method, params),
       seek: (beat: number) => editor.seek(Math.max(0, Number.isFinite(beat) ? beat : 0)),
       play: () => {
         if (!editor.isPlaying()) editor.togglePlay();
@@ -1196,13 +1352,67 @@ refreshToolbar();
       pause: () => {
         if (editor.isPlaying()) editor.togglePlay();
       },
-      open: (folder: string) => {
-        void openRecentFolder(folder, settings().mapFolder || settings().gameFolder).then(openFolder);
+      open: async (folder: string, options?: { onDirty?: 'error' | 'save' | 'discard'; force?: boolean }) => {
+        const policy = options?.force === true ? 'discard' : (options?.onDirty ?? 'error');
+        if (editor.dirty) {
+          if (policy === 'error') {
+            return {
+              ok: false,
+              code: 'DIRTY_UNSAVED',
+              error: 'Unsaved changes on current difficulty. Call lumatic_save first, or pass onDirty: "save" or force: true.',
+            };
+          }
+          if (policy === 'save') await editor.save();
+        }
+        const found = await openRecentFolder(folder, settings().mapFolder || settings().gameFolder);
+        if (found === null) {
+          return { ok: false, code: 'FOLDER_NOT_FOUND', error: `Could not open map folder "${folder}".` };
+        }
+        const prevSuppress = editor.suppressAutosavePrompt;
+        editor.suppressAutosavePrompt = true;
+        try {
+          timeline.saveView();
+          await editor.open(found);
+          timeline.restoreView();
+          void refreshRecent();
+          refreshToolbar();
+        } finally {
+          editor.suppressAutosavePrompt = prevSuppress;
+        }
+        return { ok: true, state: automationRpc.state() };
       },
-      difficulties: () => editor.difficulties().map((row) => ({ key: row.key, label: row.label })),
-      difficulty: (key: string) => {
-        const row = editor.difficulties().find((row) => row.key === key);
-        if (row !== undefined) void editor.openDifficulty(row);
+      difficulties: () => editor.difficulties().map((row) => ({ key: row.key, label: row.label, environment: row.environmentId })),
+      difficulty: async (key: string, options?: { onDirty?: 'error' | 'save' | 'discard'; force?: boolean }) => {
+        const row = editor.difficulties().find((item) => item.key === key);
+        if (row === undefined) {
+          return {
+            ok: false,
+            code: 'DIFFICULTY_NOT_FOUND',
+            error: `Difficulty "${key}" not found. Call lumatic_difficulties to list valid keys.`,
+          };
+        }
+        const policy = options?.force === true ? 'discard' : (options?.onDirty ?? 'error');
+        if (editor.dirty) {
+          if (policy === 'error') {
+            return {
+              ok: false,
+              code: 'DIRTY_UNSAVED',
+              error: 'Unsaved changes on current difficulty. Call lumatic_save first, or pass onDirty: "save" or force: true.',
+            };
+          }
+          if (policy === 'save') await editor.save();
+        }
+        const prevSuppress = editor.suppressAutosavePrompt;
+        editor.suppressAutosavePrompt = true;
+        try {
+          timeline.saveView();
+          await editor.openDifficulty(row);
+          timeline.restoreView();
+          refreshToolbar();
+        } finally {
+          editor.suppressAutosavePrompt = prevSuppress;
+        }
+        return { ok: true, state: automationRpc.state() };
       },
       previewDetach: () => {
         void detachedPreview.detach().catch(() => undefined);

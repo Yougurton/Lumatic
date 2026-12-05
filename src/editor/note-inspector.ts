@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import { translate } from './i18n';
 import { numberDrum } from './grids';
 import type { Editor } from './editor';

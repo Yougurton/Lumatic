@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import { RU } from './i18n-ru';
 import { settings, type Language } from './settings';
 

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import type { Preview } from './preview';
 import type { PreviewSnapshot, RemoteEditorSnapshot } from './preview-state';
 

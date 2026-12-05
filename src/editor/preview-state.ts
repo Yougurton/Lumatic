@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import type { InfoColorScheme } from '../engine/core/beatmap/info';
 import type { BpmEvent, Difficulty } from '../engine/core/beatmap/types';
 import type { ChromaEnvironmentData } from '../engine/core/chroma-environment';
@@ -71,6 +72,7 @@ export interface PreviewSnapshot {
   boxGroups: Pick<Difficulty, 'lightColorEventBoxGroups' | 'lightRotationEventBoxGroups' | 'lightTranslationEventBoxGroups' | 'fxEventBoxGroups'> | null;
   events: readonly OutEvent[];
   notesMode: 'auto' | 'show' | 'hide';
+  workbenchShading?: boolean;
   options: { platform: boolean; distortion: boolean; notes: boolean; ringTicks: number; trackScale: number; trackBehind: number; visionLine: boolean; fps: boolean; previewLights: boolean };
   horizontalFov: number | null;
   freeCamera: { position: [number, number, number]; yaw: number; pitch: number } | null;

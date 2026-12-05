@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
 
 import type { EnvironmentData, EnvironmentObjectData, ObjectReference } from '../engine/renderer/environment/types';

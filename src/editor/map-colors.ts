@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import type { InfoColorScheme } from '../engine/core/beatmap/info';
 import type { Rgb } from './model';
 
@@ -105,11 +106,13 @@ export function readMapColors(text: string): MapColors | null {
   const scheme = ((info._colorSchemes ?? []) as Json[]).find((item) => OURS.has(String((item.colorScheme as Json | undefined)?.colorSchemeId)));
   if (scheme !== undefined) {
     const colors = scheme.colorScheme as Json;
+    const data = difficultyData(info).find((entry) => entry._envColorWhite !== undefined || entry._envColorWhiteBoost !== undefined);
     const get = (key: string, fallback: Rgb) => fromObject(colors[key]) ?? fallback;
     const left = get('environmentColor0', [1, 0, 0]);
     const right = get('environmentColor1', [0, 0, 1]);
-    const white = get('environmentColorW', [0.7, 0.7, 0.7]);
-    return { left, right, white, leftBoost: get('environmentColor0Boost', left), rightBoost: get('environmentColor1Boost', right), whiteBoost: get('environmentColorWBoost', white), notes: hasNoteColors(info), leftNote: get('saberAColor', left), rightNote: get('saberBColor', right), obstacle: get('obstaclesColor', right) };
+    const white = fromObject(colors.environmentColorW) ?? fromObject(data?._envColorWhite) ?? [0.7, 0.7, 0.7];
+    const whiteBoost = fromObject(colors.environmentColorWBoost) ?? fromObject(data?._envColorWhiteBoost) ?? white;
+    return { left, right, white, leftBoost: get('environmentColor0Boost', left), rightBoost: get('environmentColor1Boost', right), whiteBoost, notes: hasNoteColors(info), leftNote: get('saberAColor', left), rightNote: get('saberBColor', right), obstacle: get('obstaclesColor', right) };
   }
   for (const data of difficultyData(info)) {
     const left = fromObject(data._envColorLeft);
@@ -186,16 +189,15 @@ export function writeMapColors(text: string, colors: MapColors | null): string {
         useOverride: true,
         colorScheme: {
           colorSchemeId: SCHEME,
-          // (a v2 scheme changes the notes too: they keep theirs unless asked)
+          // (a v2.1 scheme has no environmentColorW/WBoost — writing them breaks CustomJSONData in Beat Saber 1.40.8;
+          //  white & whiteBoost are stored in SongCore's _customData._envColorWhite / _envColorWhiteBoost below)
           saberAColor: object(colors.leftNote, true),
           saberBColor: object(colors.rightNote, true),
           obstaclesColor: object(colors.obstacle, true),
           environmentColor0: object(colors.left, true),
           environmentColor1: object(colors.right, true),
-          environmentColorW: object(colors.white, true),
           environmentColor0Boost: object(colors.leftBoost, true),
           environmentColor1Boost: object(colors.rightBoost, true),
-          environmentColorWBoost: object(colors.whiteBoost, true),
         },
       };
       const index = at >= 0 ? at : schemes.length;

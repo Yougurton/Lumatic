@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
 import { environmentLookupIds } from '../engine/renderer/environment/chroma-environment';
 import type { EnvironmentData } from '../engine/renderer/environment/types';
@@ -135,11 +136,11 @@ export function objectBox(data: EnvironmentData, index: number): Box | null {
  * The boxes to show for an object: its own mesh's, or — a holder without one — its children's (down
  * to `depth` levels), each with where it stands in the world.
  */
-export function shownBoxes(data: EnvironmentData, index: number, children: (index: number) => readonly number[], depth = 3): { box: Box; matrix: Matrix4 }[] {
+export function shownBoxes(data: EnvironmentData, index: number, children: (index: number) => readonly number[], depth = 3, matrixOf?: (index: number) => Matrix4): { box: Box; matrix: Matrix4 }[] {
   const own = objectBox(data, index);
-  if (own !== null) return [{ box: own, matrix: worldMatrix(data, index) }];
+  if (own !== null) return [{ box: own, matrix: matrixOf !== undefined ? matrixOf(index) : worldMatrix(data, index) }];
   if (depth <= 0) return [];
-  return children(index).flatMap((child) => shownBoxes(data, child, children, depth - 1));
+  return children(index).flatMap((child) => shownBoxes(data, child, children, depth - 1, matrixOf));
 }
 
 /**

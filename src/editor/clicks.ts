@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import type { Editor } from './editor';
 import { settings } from './settings';
 
@@ -21,8 +22,10 @@ export class Clicks {
 
   private tick() {
     const editor = this.editor;
-    const { metronome, eventClicks, clickVolume } = settings();
-    const noteHits = settings().noteHits && settings().noteHitVolume > 0 && editor.tab === 'notes';
+    const { metronome, eventClicks, clickVolume, noteHitsMode, noteHitVolume } = settings();
+    const noteHits =
+      noteHitVolume > 0 &&
+      (noteHitsMode === 'all' || (noteHitsMode === 'notes' && editor.tab === 'notes'));
     if (!editor.isPlaying() || (!metronome && !eventClicks && !noteHits) || (clickVolume <= 0 && !noteHits)) {
       this.until = null;
       return;

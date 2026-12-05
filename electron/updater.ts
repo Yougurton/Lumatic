@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import { app, net } from 'electron';
 import { spawn } from 'node:child_process';
 import { createWriteStream, promises as fs } from 'node:fs';

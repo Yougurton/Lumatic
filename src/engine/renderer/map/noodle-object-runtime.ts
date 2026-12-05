@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Derived from ChroViewer (GPL-2.0-only, © Umbranoxio), modified for Lumatic
 import type { PointSampleContext } from '../../core/animation/point-definition';
 import type { Rgb } from '../../core/colors';
 import type { NoodleObjectData, NoodleBeatmapData } from '../../core/noodle-data';
