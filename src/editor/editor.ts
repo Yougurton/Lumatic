@@ -1025,7 +1025,7 @@ export class Editor {
     this.preview.setBoxGroups(difficulty);
     this.ringEnhancementKey = '';
     this.ringAnimationKey = '';
-    await this.preview.setEnvironment(environment, difficulty.chromaEnvironment);
+    const environmentLoaded = await this.preview.setEnvironment(environment, difficulty.chromaEnvironment);
     // (the rows named as the environment names its light groups)
     setEnvironmentTracks(this.preview.environmentData()?.eventTracks);
     this.lightInfo = this.preview.lights();
@@ -1180,7 +1180,11 @@ export class Editor {
     await this.findGeometryRings();
     this.buildRows();
     this.rebuildPreview(true);
-    this.setStatus(`${map.parsed.mapMeta.title} — ${row.label} (${environment})`);
+    this.setStatus(
+      environmentLoaded
+        ? `${map.parsed.mapMeta.title} — ${row.label} (${environment})`
+        : tr('Could not load environment "{0}". If you are offline, connect to the internet once to cache it.', environment),
+    );
     this.emit('all');
     // (left unsaved before — a hang, a crash: what was autosaved offered back)
     void this.offerAutosave(row).catch((error: unknown) => console.error('[lumatic] autosave check failed', error));

@@ -2738,6 +2738,30 @@
         display: flex;
         flex-direction: column;
       }
+      .set-offline-summary {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        padding: 10px 14px;
+      }
+      .nm-dim.set-offline-size {
+        white-space: normal;
+        overflow: visible;
+        text-overflow: clip;
+        overflow-wrap: anywhere;
+      }
+      .set-offline-controls {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        padding: 10px 14px;
+        border-top: 1px solid #22242c;
+      }
+      .set-offline-controls button {
+        flex: 1 1 120px;
+        min-width: 0;
+        white-space: normal;
+      }
       .set-card-body > .set-row,
       .set-card-body > .set-check-rule {
         padding: 10px 14px;
@@ -4638,6 +4662,7 @@
         <button id="zoom-fit" title="Whole song">⇔</button>
         <button id="zoom-in" title="Zoom in (Ctrl+wheel)">+</button>
         <button id="app-settings" title="Settings: language, pasting, view, sound, saving, hotkeys">⚙</button>
+        <button id="offline-update" hidden></button>
         <button id="preview-attach" hidden title="Dock the detached 3D view back into the main window">↙ Dock 3D</button>
         <span class="grow"></span>
       </header>
@@ -4659,6 +4684,40 @@
         <aside id="env-inspector"></aside>
       </section>
     </div>
-    <script type="module" src="../src/main.ts"></script>
+    <script type="module">
+      // Prepare the cached editor shell before loading the application modules. On a
+      // first visit this lets the service worker capture every tool request; later visits
+      // can load the same editor while offline. Electron keeps using its native files.
+      if (import.meta.env.PROD && window.chroeditorNative === undefined) {
+        window.__lumaticOfflineReady = false;
+        if ('serviceWorker' in navigator && window.isSecureContext) {
+          try {
+            const page = new URL(document.baseURI);
+            const scope = new URL('./', page);
+            await navigator.serviceWorker.register(new URL('service-worker.js', scope), {
+              scope: scope.pathname,
+              updateViaCache: 'none',
+            });
+            await Promise.race([
+              navigator.serviceWorker.ready,
+              new Promise((resolve) => window.setTimeout(resolve, 20000)),
+            ]);
+            if (!navigator.serviceWorker.controller) {
+              await Promise.race([
+                new Promise((resolve) => navigator.serviceWorker.addEventListener('controllerchange', resolve, { once: true })),
+                new Promise((resolve) => window.setTimeout(resolve, 5000)),
+              ]);
+            }
+            window.__lumaticOfflineReady = navigator.serviceWorker.controller !== null;
+            if (window.__lumaticOfflineReady && navigator.storage?.persist !== undefined) {
+              void navigator.storage.persist().catch(() => false);
+            }
+          } catch (error) {
+            console.warn('[lumatic] offline support could not be prepared', error);
+          }
+        }
+      }
+      await import('../src/main.ts');
+    </script>
   </body>
 </html>

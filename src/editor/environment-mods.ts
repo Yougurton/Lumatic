@@ -8,6 +8,7 @@ import { localOf, worldMatrix } from './env-scene';
 import { arrayPlacings, type SceneArray } from './env-array';
 import { GEOMETRY_RING_MATERIALS, geometryRingFragment } from './geometry-rings';
 import { memberWindow, optimizeHeckFragment, orderMembers, scheduleMotionForMember, tempParentEvents, type AudioSampler } from './scene-clips';
+import { tr } from './i18n';
 
 /**
  * Changes to the environment a map carries in its custom data (Chroma environment enhancements):
@@ -521,7 +522,12 @@ export function loadPreset(id: string) {
   let loading = presetCache.get(id);
   if (loading === undefined) {
     loading = fetch(`custom-envs/${preset?.id ?? id}.json`).then(async (response) => {
-      if (!response.ok) throw new Error(`No environment ${id}`);
+      if (!response.ok) {
+        const message = response.status === 504
+          ? await response.text()
+          : tr('No environment {0}', id);
+        throw new Error(message);
+      }
       const data = (await response.json()) as Record<string, unknown>;
       return {
         environmentName: String(data.environmentName ?? ''),

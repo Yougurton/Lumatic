@@ -8,7 +8,7 @@
     <title>Privacy — Lumatic</title>
     <meta
       name="description"
-      content="How the Lumatic website handles data: no accounts, no analytics, local storage for language and a release cache, and public GitHub release data fetched by your browser."
+      content="How the Lumatic website and browser editor handle local preferences, remembered folders, offline app resources, and public GitHub release data."
     />
     <link rel="icon" type="image/png" href="./favicon.png" />
     <link rel="apple-touch-icon" href="./icon.png" />
@@ -94,18 +94,18 @@
           </section>
 
           <section class="st-doc-section">
-            <h2 data-i18n="privacy.storage.title">Local storage</h2>
-            <p data-i18n="privacy.storage.body">Two things are stored in your browser’s localStorage: your language choice (lumatic.settings) and a short-lived cache of public release notes (lumatic.landing.news, about one hour). They stay on your device and are not sent to us.</p>
+            <h2 data-i18n="privacy.storage.title">Browser storage</h2>
+            <p data-i18n="privacy.storage.body">The website may store your language and a short-lived release-notes cache in localStorage. The browser editor also stores its preferences there, remembers the last map folder in IndexedDB (your browser may ask permission again), and caches the editor and shared renderer files plus resources for environments you open. Map files and backups stay in the folder you choose. This data stays on your device and is not sent to Lumatic; your browser may clear it with site data.</p>
           </section>
 
           <section class="st-doc-section">
             <h2 data-i18n="privacy.requests.title">Requests your browser makes</h2>
-            <p data-i18n="privacy.requests.body">The landing page fetches public release data from api.github.com to show what’s new. Opening GitHub links or downloading a release contacts GitHub’s servers directly from your browser, under GitHub’s own privacy policy. The site itself is static and collects nothing.</p>
+            <p data-i18n="privacy.requests.body">The browser editor downloads its app files from this website. The offline shell includes a few shared renderer assets; environment data and textures are cached on demand when you load an environment. The landing page fetches public release data from api.github.com; opening GitHub links or downloading a release contacts GitHub directly under GitHub’s privacy policy. Lumatic does not receive your map files or browser-stored data.</p>
           </section>
 
           <section class="st-doc-section">
             <h2 data-i18n="privacy.editor.title">The editor is separate</h2>
-            <p data-i18n="privacy.editor.body">The Lumatic editor works with files on your own device. This policy covers the website only and does not describe the desktop app’s behavior.</p>
+            <p data-i18n="privacy.editor.body">The browser editor reads and writes map files directly in the folder you select; it does not upload them to Lumatic. Its remembered folder handle, preferences, and offline cache are local browser data. The desktop app uses its own storage and is not covered by this website policy.</p>
           </section>
 
           <section class="st-doc-section">

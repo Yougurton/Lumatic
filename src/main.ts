@@ -12,7 +12,7 @@ import { environmentDialog } from './editor/environment-dialog';
 import { newMapDialog } from './editor/new-map';
 import { mapLibraryDialog } from './editor/map-library';
 import { canSendToQuest, questDialog } from './editor/quest-dialog';
-import { copyMapToWip, isDesktop, openMapFolder, openRecentFolder, recentFolders, saveFileAs, type MapFolder } from './editor/platform';
+import { copyMapToWip, isDesktop, openMapFolder, openRecentFolder, recentFolders, rememberMapFolder, saveFileAs, type MapFolder } from './editor/platform';
 import { Preview } from './editor/preview';
 import { MAX_RATE, MIN_RATE, Timeline } from './editor/timeline';
 import { adjustDialog } from './editor/adjust-dialog';
@@ -379,6 +379,11 @@ const playButton = byId<HTMLButtonElement>('play');
 const difficultySelect = byId<HTMLSelectElement>('difficulty');
 const saveButton = byId<HTMLButtonElement>('save');
 const recentSelect = byId<HTMLSelectElement>('recent');
+const offlineUpdateButton = byId<HTMLButtonElement>('offline-update');
+
+if (!isDesktop() && window.__lumaticOfflineReady === false) {
+  editor.setStatus(tr('Offline support could not be prepared. Stay online while editing.'));
+}
 
 function formatTime(seconds: number) {
   const minutes = Math.floor(seconds / 60);
@@ -506,6 +511,7 @@ async function openFolder(folder: MapFolder | null) {
   try {
     timeline.saveView();
     await editor.open(folder);
+    await rememberMapFolder(folder);
     timeline.restoreView();
     void refreshRecent();
   } catch (error) {
@@ -547,12 +553,14 @@ editor.onDirty = () => {
 };
 
 async function refreshRecent() {
-  if (!isDesktop()) return;
   const list = await recentFolders();
   recentSelect.hidden = list.length === 0;
   recentSelect.replaceChildren(
     Object.assign(document.createElement('option'), { value: '', textContent: 'Recent…' }),
-    ...list.map((path) => Object.assign(document.createElement('option'), { value: path, textContent: path.split(/[\\/]/).at(-1) ?? path, title: path })),
+    ...list.map((path) => {
+      const name = isDesktop() ? path.split(/[\\/]/).at(-1) ?? path : path;
+      return Object.assign(document.createElement('option'), { value: path, textContent: name, title: isDesktop() ? path : name });
+    }),
   );
 }
 void refreshRecent();
@@ -582,8 +590,62 @@ async function newMap() {
 recentSelect.addEventListener('change', () => {
   const path = recentSelect.value;
   recentSelect.value = '';
-  if (path !== '') void openRecentFolder(path, settings().mapFolder || settings().gameFolder).then(openFolder);
+  if (path !== '') {
+    void openRecentFolder(path, settings().mapFolder || settings().gameFolder)
+      .then(openFolder)
+      .catch((error: unknown) => {
+        console.error(error);
+        editor.setStatus(error instanceof Error ? error.message : String(error));
+      });
+  }
 });
+
+if (!isDesktop() && 'serviceWorker' in navigator) {
+  const scope = new URL('./', document.baseURI).pathname;
+  void navigator.serviceWorker.getRegistration(scope).then((registration) => {
+    if (registration === undefined) return;
+
+    const showIfWaiting = () => {
+      if (registration.waiting === null) return;
+      offlineUpdateButton.hidden = false;
+      offlineUpdateButton.textContent = tr('Update ready');
+      offlineUpdateButton.title = tr('Save your map before applying the editor update');
+    };
+    const watchInstalling = () => registration.installing?.addEventListener('statechange', showIfWaiting);
+    showIfWaiting();
+    watchInstalling();
+    registration.addEventListener('updatefound', watchInstalling);
+
+    offlineUpdateButton.addEventListener('click', async () => {
+      const waiting = registration.waiting;
+      if (waiting === null) return;
+      if (editor.dirty) {
+        if (!window.confirm('Save unsaved changes and apply the update?')) return;
+        try {
+          await editor.save();
+        } catch (error) {
+          console.error(error);
+          editor.setStatus(tr('Could not save before the update: {0}', error instanceof Error ? error.message : String(error)));
+          return;
+        }
+        if (editor.dirty) {
+          editor.setStatus(tr('The update was not applied because the map is still unsaved.'));
+          return;
+        }
+      } else if (!window.confirm('Applying the update reloads the editor. You may need to reopen your map folder. Continue?')) {
+        return;
+      }
+
+      offlineUpdateButton.disabled = true;
+      const controlled = new Promise<void>((resolve) => {
+        navigator.serviceWorker.addEventListener('controllerchange', () => resolve(), { once: true });
+      });
+      waiting.postMessage({ type: 'SKIP_WAITING' });
+      await controlled;
+      window.location.reload();
+    });
+  }).catch((error: unknown) => console.warn('[lumatic] could not check for an offline update', error));
+}
 difficultySelect.addEventListener('change', () => {
   const row = editor.difficulties().find((item) => item.key === difficultySelect.value);
   if (row === undefined) return;
@@ -1077,7 +1139,10 @@ Object.assign(window, {
   },
 });
 window.addEventListener('beforeunload', (event) => {
-  if (!isDesktop() && editor.dirty) event.preventDefault();
+  if (!isDesktop() && editor.dirty) {
+    event.preventDefault();
+    event.returnValue = '';
+  }
 });
 
 // a press on the timeline, the 3D view or any other drawing (not on a field): the field typed into

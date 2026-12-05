@@ -8,6 +8,7 @@ import { DEFAULT_SETTINGS, setSettings, settings, type Settings } from './settin
 import { oggQualitySlider } from './grids';
 import { CHECK_RULES, CHECK_SOURCES, rulesOf, type CheckRule, type CheckSource } from './checks';
 import { BOOSTY_URL, DISCORD_URL, SUPPORTER_TIERS } from '../shared/supporters';
+import { clearDownloadedEnvironments, offlineCacheSummary } from './offline-cache';
 
 /**
  * "Settings": organized into clear sections with grouped cards. Changes apply immediately
@@ -170,6 +171,72 @@ export function settingsDialog(restart: () => void, editorRef: Editor) {
     return input;
   };
   const percent = (value: number) => `${String(Math.round(value * 100))}%`;
+  const offlineCacheCard = () => {
+    const summary = Object.assign(document.createElement('span'), { className: 'nm-dim', textContent: tr('Not measured') });
+    const measure = Object.assign(document.createElement('button'), { type: 'button', textContent: tr('Measure size') });
+    const clear = Object.assign(document.createElement('button'), { type: 'button', textContent: tr('Clear environment cache'), disabled: true });
+    const formatSize = (bytes: number) => {
+      if (bytes < 1024) return `${String(bytes)} B`;
+      if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+      return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+    };
+    let measuredEnvironments = 0;
+    const measureCache = async () => {
+      measure.disabled = true;
+      summary.textContent = tr('Measuring the offline cache…');
+      try {
+        const info = await offlineCacheSummary();
+        if (info === null) {
+          summary.textContent = tr('Offline cache is unavailable in this browser.');
+          clear.disabled = true;
+          measuredEnvironments = 0;
+          return;
+        }
+        measuredEnvironments = info.environments;
+        summary.textContent = info.files === 0
+          ? tr('The offline cache is empty.')
+          : tr('{0} · {1} files · {2} environments', formatSize(info.bytes), info.files, info.environments);
+        clear.disabled = measuredEnvironments === 0;
+      } catch (error) {
+        summary.textContent = tr('Could not read the offline cache: {0}', error instanceof Error ? error.message : String(error));
+        clear.disabled = true;
+        measuredEnvironments = 0;
+      } finally {
+        measure.disabled = false;
+      }
+    };
+    measure.addEventListener('click', () => void measureCache());
+    clear.addEventListener('click', async () => {
+      if (measuredEnvironments === 0) return;
+      if (!window.confirm('Remove the downloaded environment files? The editor tools and map files will stay. Environments will need to be opened online again.')) return;
+      clear.disabled = true;
+      try {
+        await clearDownloadedEnvironments();
+        await measureCache();
+      } catch (error) {
+        summary.textContent = tr('Could not clear the offline cache: {0}', error instanceof Error ? error.message : String(error));
+      } finally {
+        clear.disabled = measuredEnvironments === 0;
+      }
+    });
+    const storedLabel = Object.assign(document.createElement('div'), { className: 'set-name', textContent: tr('Stored offline data') });
+    const description = Object.assign(document.createElement('div'), {
+      className: 'nm-dim set-hint',
+      textContent: tr('This counts Lumatic’s cached editor files and environment assets. It does not include map files in your selected folder.'),
+    });
+    summary.className = 'nm-dim set-offline-size';
+    const info = document.createElement('div');
+    info.className = 'set-offline-summary';
+    info.append(storedLabel, description, summary);
+    const controls = document.createElement('div');
+    controls.className = 'set-offline-controls';
+    controls.append(measure, clear);
+    return card(
+      tr('Offline cache'),
+      info,
+      controls,
+    );
+  };
 
   const sections: Record<Section, () => HTMLElement[]> = {
     general: () => [
@@ -418,6 +485,7 @@ export function settingsDialog(restart: () => void, editorRef: Editor) {
       return out;
     },
     saving: () => [
+      ...(window.chroeditorNative === undefined ? [offlineCacheCard()] : []),
       card(
         'Autosave & backups',
         row(

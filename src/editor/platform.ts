@@ -25,6 +25,108 @@ export interface MapFolder {
   readOnly?: boolean;
 }
 
+interface BrowserFolderRecord {
+  handle: FileSystemDirectoryHandle;
+  name: string;
+}
+
+const BROWSER_FOLDER_DB = 'lumatic-browser-folders';
+const BROWSER_FOLDER_STORE = 'folders';
+const LAST_BROWSER_FOLDER = 'last';
+let browserFolderHandle: FileSystemDirectoryHandle | null = null;
+let browserFolderName: string | null = null;
+let browserFolderDb: Promise<IDBDatabase | null> | null = null;
+const browserHandles = new WeakMap<MapFolder, FileSystemDirectoryHandle>();
+
+function openBrowserFolderDb(): Promise<IDBDatabase | null> {
+  if (typeof indexedDB === 'undefined') return Promise.resolve(null);
+  if (browserFolderDb !== null) return browserFolderDb;
+
+  browserFolderDb = new Promise((resolve) => {
+    let settled = false;
+    const finish = (database: IDBDatabase | null) => {
+      if (settled) {
+        database?.close();
+        return;
+      }
+      settled = true;
+      resolve(database);
+    };
+    try {
+      const request = indexedDB.open(BROWSER_FOLDER_DB, 1);
+      request.onupgradeneeded = () => {
+        if (!request.result.objectStoreNames.contains(BROWSER_FOLDER_STORE)) {
+          request.result.createObjectStore(BROWSER_FOLDER_STORE);
+        }
+      };
+      request.onsuccess = () => {
+        const database = request.result;
+        database.onversionchange = () => {
+          database.close();
+          browserFolderDb = null;
+        };
+        finish(database);
+      };
+      request.onerror = () => finish(null);
+      request.onblocked = () => finish(null);
+    } catch {
+      finish(null);
+    }
+  });
+  return browserFolderDb;
+}
+
+async function loadBrowserFolder(): Promise<BrowserFolderRecord | null> {
+  if (browserFolderHandle !== null && browserFolderName !== null) {
+    return { handle: browserFolderHandle, name: browserFolderName };
+  }
+  const database = await openBrowserFolderDb();
+  if (database === null) return null;
+
+  return new Promise((resolve) => {
+    try {
+      const request = database.transaction(BROWSER_FOLDER_STORE, 'readonly').objectStore(BROWSER_FOLDER_STORE).get(LAST_BROWSER_FOLDER);
+      request.onsuccess = () => {
+        const value: unknown = request.result;
+        if (typeof value !== 'object' || value === null) {
+          resolve(null);
+          return;
+        }
+        const record = value as Partial<BrowserFolderRecord>;
+        if (record.handle?.kind !== 'directory' || typeof record.name !== 'string') {
+          resolve(null);
+          return;
+        }
+        browserFolderHandle = record.handle;
+        browserFolderName = record.name;
+        resolve({ handle: record.handle, name: record.name });
+      };
+      request.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+async function rememberBrowserFolder(handle: FileSystemDirectoryHandle): Promise<void> {
+  browserFolderHandle = handle;
+  browserFolderName = handle.name;
+  const database = await openBrowserFolderDb();
+  if (database === null) return;
+
+  await new Promise<void>((resolve) => {
+    try {
+      const transaction = database.transaction(BROWSER_FOLDER_STORE, 'readwrite');
+      transaction.objectStore(BROWSER_FOLDER_STORE).put({ handle, name: handle.name } satisfies BrowserFolderRecord, LAST_BROWSER_FOLDER);
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => resolve();
+      transaction.onabort = () => resolve();
+    } catch {
+      resolve();
+    }
+  });
+}
+
 /** The newest release against this app (electron/updater.ts). */
 export interface UpdateInfo {
   current: string;
@@ -149,6 +251,7 @@ export const gameEnvironments = () => window.chroeditorNative?.game;
 declare global {
   interface Window {
     chroeditorNative?: NativeApi;
+    __lumaticOfflineReady?: boolean;
     __chroeditorTestFolder?: Record<string, string | ArrayBuffer>;
     /** Tests: where a new map goes. */
     __chroeditorNewFolder?: Record<string, string | ArrayBuffer>;
@@ -276,7 +379,14 @@ async function handleFolder(handle: FileSystemDirectoryHandle): Promise<MapFolde
       folder.files = await list();
     },
   };
+  browserHandles.set(folder, handle);
   return folder;
+}
+
+/** Remember a browser folder only once it has actually opened as the working map. */
+export async function rememberMapFolder(folder: MapFolder): Promise<void> {
+  const handle = browserHandles.get(folder);
+  if (handle !== undefined) await rememberBrowserFolder(handle);
 }
 
 /** "Open a map": its folder (null: cancelled). */
@@ -289,7 +399,8 @@ export async function openMapFolder(): Promise<MapFolder | null> {
   if (window.__chroeditorTestFolder !== undefined) return memoryFolder('test', window.__chroeditorTestFolder);
   if (window.showDirectoryPicker !== undefined) {
     try {
-      return await handleFolder(await window.showDirectoryPicker({ mode: 'readwrite' }));
+      const handle = await window.showDirectoryPicker({ mode: 'readwrite' });
+      return await handleFolder(handle);
     } catch {
       return null;
     }
@@ -298,15 +409,36 @@ export async function openMapFolder(): Promise<MapFolder | null> {
 }
 
 export async function recentFolders(): Promise<string[]> {
-  return (await window.chroeditorNative?.recentFolders()) ?? [];
+  const native = window.chroeditorNative;
+  if (native !== undefined) return native.recentFolders();
+  const remembered = await loadBrowserFolder();
+  return remembered === null ? [] : [remembered.name];
 }
 
 export async function openRecentFolder(path: string, gameFolder = ''): Promise<MapFolder | null> {
   const native = window.chroeditorNative;
-  if (native === undefined) return null;
-  const kind = gameFolder === '' ? null : await native.maps?.kind(path, gameFolder).catch(() => null);
-  const opened = await native.openRecent(path);
-  return opened === null ? null : nativeFolder(native, opened, kind === 'levels');
+  if (native !== undefined) {
+    const kind = gameFolder === '' ? null : await native.maps?.kind(path, gameFolder).catch(() => null);
+    const opened = await native.openRecent(path);
+    return opened === null ? null : nativeFolder(native, opened, kind === 'levels');
+  }
+
+  // `recentFolders()` hydrates this in-memory reference before it is shown in the UI.
+  // Invoke requestPermission synchronously from the select's trusted change event, before
+  // any IndexedDB work, so Chromium can present its permission prompt if needed.
+  const handle = browserFolderHandle;
+  if (handle === null || handle.name !== path) return null;
+  const permissionHandle = handle as FileSystemDirectoryHandle & {
+    queryPermission?: (descriptor?: { mode?: 'read' | 'readwrite' }) => Promise<PermissionState>;
+    requestPermission?: (descriptor?: { mode?: 'read' | 'readwrite' }) => Promise<PermissionState>;
+  };
+  const permission = permissionHandle.requestPermission !== undefined
+    ? await permissionHandle.requestPermission({ mode: 'readwrite' })
+    : permissionHandle.queryPermission !== undefined
+      ? await permissionHandle.queryPermission({ mode: 'readwrite' })
+      : 'denied';
+  if (permission !== 'granted') throw new Error('Permission to reopen the remembered folder was not granted. Choose it again with Open.');
+  return handleFolder(handle);
 }
 
 export async function openLibraryMap(folder: string, kind: MapLibraryKind): Promise<MapFolder | null> {
@@ -332,7 +464,8 @@ export async function createMapFolder(suggested: string): Promise<MapFolder | nu
   if (window.__chroeditorNewFolder !== undefined) return memoryFolder(suggested, window.__chroeditorNewFolder);
   if (window.showDirectoryPicker !== undefined) {
     try {
-      const folder = await handleFolder(await window.showDirectoryPicker({ mode: 'readwrite' }));
+      const handle = await window.showDirectoryPicker({ mode: 'readwrite' });
+      const folder = await handleFolder(handle);
       if (folder.files.some((name) => name.toLowerCase() === 'info.dat')) throw new Error('This folder already has a map (Info.dat)');
       return folder;
     } catch (error) {
