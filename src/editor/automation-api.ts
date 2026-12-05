@@ -62,6 +62,7 @@ import {
 } from './rings';
 import { SCENE_EFFECT_CARDS } from './scene-effect-cards';
 import { captureScenePresetFromSelection, deleteScenePreset, loadScenePresets, upsertScenePreset, type SceneEffectPreset } from './scene-presets';
+import { settings } from './settings';
 import { soundLevels } from './sound-effect';
 import { BPM_EVENT_TYPE, type Editor, type Row } from './editor';
 import type { FlyCamera } from './fly-camera';
@@ -615,6 +616,7 @@ export function createAutomationRpc(deps: AutomationDeps) {
           if (Array.isArray(cand.arcs)) objects.arcs = cand.arcs as MapArc[];
           if (Array.isArray(cand.chains)) objects.chains = cand.chains as MapChain[];
           const info = targetRow?.infoDifficulty ?? editor.row?.infoDifficulty;
+          const checkSettings = settings();
           const halfJump =
             info === undefined
               ? undefined
@@ -624,9 +626,15 @@ export function createAutomationRpc(deps: AutomationDeps) {
             seconds: (b) => editor.beatToSeconds(b),
             songSeconds: editor.duration,
             difficulty: info?.difficulty,
+            environment: targetRow?.environmentId ?? editor.row?.environmentId ?? 'DefaultEnvironment',
+            checkProfile: checkSettings.checkProfile,
             halfJump,
             songBpm: editor.songBpm,
-            disabled: ignoreRules,
+            njs: info?.noteJumpSpeed && info.noteJumpSpeed > 0 ? info.noteJumpSpeed : 16,
+            njsDeclared: info?.noteJumpSpeed ?? 0,
+            njsOffset: info?.noteStartBeatOffset ?? 0,
+            standards: checkSettings.checkSources,
+            disabled: [...new Set([...checkSettings.disabledChecks, ...ignoreRules])],
           });
           return {
             ok: true,

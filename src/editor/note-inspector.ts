@@ -39,7 +39,11 @@ export class NoteInspector {
   ) {
     editor.onChange(() => this.render());
     onSettings((now, before) => {
-      if (now.disabledChecks === before.disabledChecks && now.checkSources === before.checkSources) return;
+      if (
+        now.disabledChecks === before.disabledChecks &&
+        now.checkSources === before.checkSources &&
+        now.checkProfile === before.checkProfile
+      ) return;
       this.shownKey = '';
       this.render();
     });
@@ -53,6 +57,8 @@ export class NoteInspector {
   /** A click on a find selects what's at fault — and stays on the finds. */
   private keepView = false;
   private ignoredOpen = false;
+  /** The finds grouped by rule: the user's open/closed choice per rule (`details` is rebuilt each render). */
+  private groupOpen = new Map<string, boolean>();
 
   render() {
     const editor = this.editor;
@@ -112,6 +118,7 @@ export class NoteInspector {
   private jumpIssues() {
     const editor = this.editor;
     const info = editor.row?.infoDifficulty;
+    if (settings().checkProfile === 'mapcheck') return [];
     if (info === undefined || settings().disabledChecks.includes('jump')) return [];
     const njs = info.noteJumpSpeed > 0 ? info.noteJumpSpeed : 16;
     const jump = jumpOf(editor.songBpm, njs, info.noteStartBeatOffset);
@@ -399,14 +406,87 @@ export class NoteInspector {
     const list = document.createElement('div');
     list.className = 'ni-check-list';
     const shown = 60;
-    list.append(...issues.slice(0, shown).map(item));
-    if (issues.length > shown) {
-      const more = Object.assign(document.createElement('button'), { type: 'button', className: 'ni-check-more', textContent: `Show all (${String(issues.length)})` });
-      more.addEventListener('click', () => {
-        more.remove();
-        list.append(...issues.slice(shown).map(item));
+    const fillList = (target: HTMLElement, items: MapIssue[]) => {
+      target.append(...items.slice(0, shown).map(item));
+      if (items.length > shown) {
+        const more = Object.assign(document.createElement('button'), { type: 'button', className: 'ni-check-more', textContent: `Show all (${String(items.length)})` });
+        more.addEventListener('click', () => {
+          more.remove();
+          target.append(...items.slice(shown).map(item));
+        });
+        target.append(more);
+      }
+    };
+    // grouped by rule, each group a fold: errors first, then warnings, then the rest.
+    // MapCheck's parity results live under the doubleDirectional ID — shown as their own
+    // Parity error / Parity warning groups so the list reads like MapCheck's sections.
+    const groupOf = (issue: MapIssue): { key: string; label: string; rule: string } => {
+      if (issue.rule === 'doubleDirectional') {
+        if (issue.text === 'Parity error') return { key: 'doubleDirectional\u0000parity-error', label: 'Parity error', rule: issue.rule };
+        if (issue.text === 'Parity warning') return { key: 'doubleDirectional\u0000parity-warning', label: 'Parity warning', rule: issue.rule };
+      }
+      return { key: issue.rule, label: names.get(issue.rule)?.name ?? issue.rule, rule: issue.rule };
+    };
+    const groups = new Map<string, { label: string; rule: string; items: MapIssue[] }>();
+    for (const issue of issues) {
+      const group = groupOf(issue);
+      const own = groups.get(group.key);
+      if (own === undefined) groups.set(group.key, { label: group.label, rule: group.rule, items: [issue] });
+      else own.items.push(issue);
+    }
+    const ruleOrder = new Map(CHECK_RULES.map((rule, index) => [rule.id, index]));
+    const severityOf = (items: MapIssue[]) => (items.some((issue) => issue.level === 'error') ? 0 : items.some((issue) => issue.level === 'warn') ? 1 : 2);
+    const sorted = [...groups.entries()].sort((a, b) => severityOf(a[1].items) - severityOf(b[1].items) || (ruleOrder.get(a[1].rule) ?? CHECK_RULES.length) - (ruleOrder.get(b[1].rule) ?? CHECK_RULES.length));
+    for (const [key, group] of sorted) {
+      const { label, rule, items } = group;
+      const info = names.get(rule);
+      const severity = severityOf(items);
+      const className = `ni-check-group${severity === 0 ? ' has-error' : severity === 1 ? ' has-warn' : ''}`;
+      const head = (tag: 'summary' | 'div') => {
+        const headEl = document.createElement(tag);
+        headEl.className = 'ni-check-head';
+        headEl.title = info === undefined ? rule : `${info.name} (${info.source}): ${translate(info.about)}`;
+        headEl.append(
+          Object.assign(document.createElement('span'), { className: 'ni-check-icon', textContent: severity === 0 ? '⛔' : severity === 1 ? '⚠' : 'ℹ' }),
+          Object.assign(document.createElement('span'), { className: 'ni-check-group-name', textContent: label }),
+          Object.assign(document.createElement('span'), { className: 'ni-check-group-count', textContent: String(items.length) }),
+        );
+        return headEl;
+      };
+      // small groups stay open for good: only five or more finds fold
+      if (items.length < 5) {
+        const plain = document.createElement('div');
+        plain.className = className;
+        plain.append(head('div'));
+        const body = document.createElement('div');
+        body.className = 'ni-check-list';
+        fillList(body, items);
+        plain.append(body);
+        list.append(plain);
+        continue;
+      }
+      const fold = document.createElement('details');
+      fold.className = className;
+      const open = this.groupOpen.get(key) ?? false;
+      fold.append(head('summary'));
+      const body = document.createElement('div');
+      body.className = 'ni-check-list';
+      let filled = false;
+      const fill = () => {
+        if (filled) return;
+        filled = true;
+        fillList(body, items);
+      };
+      if (open) {
+        fold.open = true;
+        fill();
+      }
+      fold.addEventListener('toggle', () => {
+        this.groupOpen.set(key, fold.open);
+        if (fold.open) fill();
       });
-      list.append(more);
+      fold.append(body);
+      list.append(fold);
     }
     box.append(list);
     // the ignored ones: at the end, folded

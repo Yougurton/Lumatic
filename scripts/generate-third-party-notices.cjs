@@ -112,7 +112,8 @@ game files.
 
 ## Map checking references
 
-- **[BeatSaber-MapCheck](https://github.com/KivalEvan/BeatSaber-MapCheck)** by KivalEvan — **MIT License**. Lumatic's map checker draws on BeatSaber-MapCheck's pattern-analysis rules and thresholds alongside BSMG, BeatLeader and ScoreSaber criteria.
+- **[BeatSaber-MapCheck](https://github.com/KivalEvan/BeatSaber-MapCheck)** by Kival Evan — **MIT License**. Lumatic's adapted swing segmentation and matching note-check algorithms are based on commit 56d16718ceff4f2df8804321037ad6a54a415398.
+- **[bsmap](https://github.com/KivalEvan/BeatSaber-JSMap)** by Kival Evan — **MIT License**. MapCheck's swing analysis uses bsmap 2.3.5; Lumatic adapts only the relevant local algorithms and does not include the bsmap dependency.
 
 ## Full library license texts
 `;
@@ -128,6 +129,7 @@ for (const [name, file] of [
   ['BSCEL — MIT', 'public/custom-envs/licenses/bscel.txt'],
   ["Lonely's Chroma Environments — author terms", 'public/custom-envs/licenses/lonely.txt'],
   ['Sofia Sans — SIL OFL 1.1', 'public/fonts/SofiaSans-OFL.txt'],
+  ['BeatSaber-MapCheck and bsmap — MIT', 'licenses/mapcheck-mit.txt'],
 ]) {
   sections.push(`\n### ${name}\n\n${fs.readFileSync(path.join(root, file), 'utf8').trim().replace(/[ \t]+$/gmu, '')}\n`);
 }

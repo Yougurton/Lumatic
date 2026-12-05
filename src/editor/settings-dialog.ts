@@ -7,6 +7,7 @@ import { hotkeysDialog } from './hotkeys-dialog';
 import { DEFAULT_SETTINGS, setSettings, settings, type Settings } from './settings';
 import { oggQualitySlider } from './grids';
 import { CHECK_RULES, CHECK_SOURCES, rulesOf, type CheckRule, type CheckSource } from './checks';
+import { MAPCHECK_DEFAULT_DISABLED_CHECKS, type CheckProfile } from './check-presets';
 import { BOOSTY_URL, DISCORD_URL, SUPPORTER_TIERS } from '../shared/supporters';
 import { clearDownloadedEnvironments, offlineCacheSummary } from './offline-cache';
 
@@ -382,7 +383,7 @@ export function settingsDialog(restart: () => void, editorRef: Editor) {
             [
               ['Off', 'off'],
               ['Notes tab only', 'notes'],
-              ['All modes', 'all', 'Hear note hits in Notes, Lights and Scene tabs'],
+              ['All modes', 'all', 'Hear note hits in Notes, Lights and Scene tabs — wherever the notes are shown'],
             ],
             () => settings().noteHitsMode,
             (value) => change({ noteHitsMode: value, noteHits: value !== 'off' }),
@@ -416,16 +417,45 @@ export function settingsDialog(restart: () => void, editorRef: Editor) {
         change({ disabledChecks: [...off] });
       };
       const all = (on: boolean) => {
-        change({ disabledChecks: on ? [] : CHECK_RULES.map((rule) => rule.id) });
+        change({
+          disabledChecks: on ? [] : CHECK_RULES.map((rule) => rule.id),
+          ...(on ? { checkProfile: 'lumatic' as const } : {}),
+        });
         for (const box of boxes) box.checked = on;
+        drawProfiles();
       };
       const presets: [CheckSource, string, string][] = [
         ['BSMG', 'BSMG', 'BSMG\'s guide (bsmg.wiki)'],
         ['BL', 'BeatLeader', 'BeatLeader\'s ranking criteria'],
         ['SS', 'ScoreSaber', 'ScoreSaber\'s ranking criteria'],
       ];
+      const profiles: [CheckProfile, string, string][] = [
+        ['mapcheck', tr('MapCheck Default'), tr('Use MapCheck Default activation and matching algorithms; source selectors remain independent.')],
+        ['lumatic', tr('Lumatic + extras'), tr('Enable Lumatic-only rules alongside checks shared with MapCheck.')],
+      ];
       const presetRow = document.createElement('span');
       presetRow.className = 'steps-buttons';
+      const profileRow = document.createElement('span');
+      profileRow.className = 'steps-buttons';
+      const drawProfiles = () =>
+        profileRow.replaceChildren(
+          ...profiles.map(([id, label, hint]) => {
+            const button = Object.assign(document.createElement('button'), { type: 'button', textContent: label, title: hint });
+            button.classList.toggle('active', settings().checkProfile === id);
+            button.addEventListener('click', () => {
+              const wanted = new Set(rulesOf(settings().checkSources));
+              const profileDisabled = id === 'mapcheck' ? MAPCHECK_DEFAULT_DISABLED_CHECKS : [];
+              const disabledChecks = CHECK_RULES
+                .filter((rule) => !wanted.has(rule.id) || profileDisabled.includes(rule.id))
+                .map((rule) => rule.id);
+              change({ checkProfile: id, disabledChecks });
+              for (const box of boxes) box.checked = !disabledChecks.includes(box.dataset.rule ?? '');
+              drawProfiles();
+              drawPresets();
+            });
+            return button;
+          }),
+        );
       const drawPresets = () =>
         presetRow.replaceChildren(
           ...presets.map(([id, label, hint]) => {
@@ -438,14 +468,21 @@ export function settingsDialog(restart: () => void, editorRef: Editor) {
               if (now.size === 0) return;
               const sources = CHECK_SOURCES.filter((source) => now.has(source));
               const wanted = new Set(rulesOf(sources));
-              change({ checkSources: sources, disabledChecks: CHECK_RULES.filter((rule) => !wanted.has(rule.id)).map((rule) => rule.id) });
-              for (const box of boxes) box.checked = wanted.has(box.dataset.rule ?? '');
+              const profileDisabled = settings().checkProfile === 'mapcheck' ? MAPCHECK_DEFAULT_DISABLED_CHECKS : [];
+              const disabledChecks = CHECK_RULES
+                .filter((rule) => !wanted.has(rule.id) || profileDisabled.includes(rule.id))
+                .map((rule) => rule.id);
+              change({ checkSources: sources, disabledChecks });
+              const disabled = new Set(disabledChecks);
+              for (const box of boxes) box.checked = !disabled.has(box.dataset.rule ?? '');
               drawPresets();
+              drawProfiles();
             });
             return button;
           }),
         );
       drawPresets();
+      drawProfiles();
       const quickBtns = document.createElement('div');
       quickBtns.className = 'steps-buttons';
       const onBtn = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Turn all on' });
@@ -462,6 +499,7 @@ export function settingsDialog(restart: () => void, editorRef: Editor) {
       const out: HTMLElement[] = [
         card(
           'Criteria',
+          row(tr('Checker preset'), profileRow, tr('Choose which checker behavior is the default. BSMG/BL/SS source selectors remain available.')),
           row('Criteria', presetRow, 'Tick one or more sites: their rules are turned on, and where thresholds differ (hot start, bombs, wall length) the strictest of the picked is used. Single rules can be unticked below.'),
           row('Quick toggle', quickBtns),
         ),

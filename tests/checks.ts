@@ -2,6 +2,7 @@ import { checkMap, CHECK_RULES, type CheckLightEvent, type CheckSource, type Det
 import { cardNeedsChroma, EFFECTS } from '../src/editor/effect-cards';
 import { effectNeedsChroma, generateEffect, type Effect, type EffectItem } from '../src/editor/effects';
 import { findAttachedArcs, syncAttachedArcs, type MapArc, type MapObjects } from '../src/editor/notes';
+import { MAPCHECK_DEFAULT_DISABLED_CHECKS, MAPCHECK_PROFILE_RULES, type CheckProfile } from '../src/editor/check-presets';
 
 /**
  * The map checker: each rule caught on a small made-up pattern, false positives fixed, and left quiet on a clean map.
@@ -40,12 +41,20 @@ const map = (part: Partial<MapObjects>): MapObjects => ({ notes: [], bombs: [], 
 const run = (
   part: Partial<MapObjects>,
   songSeconds = 130,
-  extra?: { standards?: CheckSource[]; halfJump?: number; events?: CheckLightEvent[]; detectedGrid?: DetectedBeatGrid | null; songBpm?: number; bpmChangeBeats?: number[]; seconds?: (beat: number) => number },
-) => checkMap({ objects: map(part), seconds: extra?.seconds ?? ((beat) => beat / 2), songSeconds, difficulty: 'Expert', ...extra });
+  extra?: { standards?: CheckSource[]; halfJump?: number; njs?: number; njsDeclared?: number; njsOffset?: number; environment?: string; checkProfile?: CheckProfile; disabled?: string[]; events?: CheckLightEvent[]; detectedGrid?: DetectedBeatGrid | null; songBpm?: number; bpmChangeBeats?: number[]; seconds?: (beat: number) => number },
+) => checkMap({
+  objects: map(part),
+  seconds: extra?.seconds ?? ((beat) => beat / 2),
+  songSeconds,
+  difficulty: 'Expert',
+  checkProfile: extra?.checkProfile ?? 'lumatic',
+  disabled: extra?.disabled ?? (extra?.checkProfile === 'mapcheck' ? MAPCHECK_DEFAULT_DISABLED_CHECKS : undefined),
+  ...extra,
+});
 const rules = (
   part: Partial<MapObjects>,
   songSeconds?: number,
-  extra?: { standards?: CheckSource[]; halfJump?: number; events?: CheckLightEvent[]; detectedGrid?: DetectedBeatGrid | null; songBpm?: number; bpmChangeBeats?: number[]; seconds?: (beat: number) => number },
+  extra?: { standards?: CheckSource[]; halfJump?: number; njs?: number; njsDeclared?: number; njsOffset?: number; environment?: string; checkProfile?: CheckProfile; disabled?: string[]; events?: CheckLightEvent[]; detectedGrid?: DetectedBeatGrid | null; songBpm?: number; bpmChangeBeats?: number[]; seconds?: (beat: number) => number },
 ) => new Set(run(part, songSeconds, extra).map((issue) => issue.rule));
 /** Notes enough to fill the map (from beat 8 to 200, down/up alternating) — no issue of their own;
  *  the patterns tried go after them (from beat 210). */
@@ -59,19 +68,48 @@ const filler = () => {
 };
 
 check('rules have names', CHECK_RULES.every((rule) => rule.name.length > 0));
+const checkRuleIds = new Set(CHECK_RULES.map((rule) => rule.id));
+check('MapCheck profile IDs all exist in Lumatic', MAPCHECK_PROFILE_RULES.every((rule) => checkRuleIds.has(rule)));
+check('MapCheck Default exclusions all exist in Lumatic', MAPCHECK_DEFAULT_DISABLED_CHECKS.every((rule) => checkRuleIds.has(rule)));
+check('MapCheck Default only excludes rules outside its profile', MAPCHECK_PROFILE_RULES.every((rule) => !MAPCHECK_DEFAULT_DISABLED_CHECKS.includes(rule)));
+check(
+  'MapCheck preset explicitly classifies every Lumatic check',
+  CHECK_RULES.every((rule) => MAPCHECK_PROFILE_RULES.includes(rule.id as (typeof MAPCHECK_PROFILE_RULES)[number]) || MAPCHECK_DEFAULT_DISABLED_CHECKS.includes(rule.id)),
+);
+check('MapCheck Default preserves its disabled shrado module', MAPCHECK_DEFAULT_DISABLED_CHECKS.includes('shradoAngle'));
+check('beatSync is on by default in the MapCheck profile (a Lumatic extra, not a MapCheck module)', MAPCHECK_PROFILE_RULES.includes('beatSync') && !MAPCHECK_DEFAULT_DISABLED_CHECKS.includes('beatSync'));
+check('MapCheck Default keeps BSMG/BL/SS sources independent', CHECK_RULES.find((rule) => rule.id === 'handclap')?.source === 'BSMG · BL' && CHECK_RULES.find((rule) => rule.id === 'parallel')?.source === 'BL · SS');
 const clean = rules({ notes: filler() }, 110);
 check('clean map', clean.size === 0, [...clean]);
 check('stacked', rules({ notes: [...filler(), n(210.5, 0, 0, 0, 1), n(210.5, 0, 0, 1, 1)] }).has('stacked'));
+check('stacked bombs respect difficulty NJS', rules({ bombs: [bomb(211, 0, 0), bomb(212.5, 0, 0)] }, 130, { njs: 1 }).has('stacked'));
+check('stacked bombs do not collide above the NJS threshold', !rules({ bombs: [bomb(211, 0, 0), bomb(212.5, 0, 0)] }, 130, { njs: 2 }).has('stacked'));
+check('MapCheck profile excludes Lumatic note-bomb stacking', !rules({ notes: [...filler(), n(211, 0, 0, 0, 1)], bombs: [bomb(211, 0, 0)] }, 130, { checkProfile: 'mapcheck' }).has('stacked'));
+check('Lumatic profile retains note-bomb stacking', rules({ notes: [...filler(), n(211, 0, 0, 0, 1)], bombs: [bomb(211, 0, 0)] }, 130, { checkProfile: 'lumatic' }).has('stacked'));
 check('handclap', rules({ notes: [...filler(), n(211, 1, 1, 0, 3), n(211, 2, 1, 1, 2)] }).has('handclap'));
 check('parallel', rules({ notes: [...filler(), n(211, 0, 2, 0, 1), n(211, 1, 2, 0, 1)] }).has('parallel'));
+check(
+  'parallel uses MapCheck precomputed angle with angle offsets',
+  rules({ notes: [...filler(), n(211, 0, 0, 0, 0, 30), n(211, 1, 0, 0, 5)] }).has('parallel'),
+);
 check('stack ok', !rules({ notes: [...filler(), n(211, 0, 2, 0, 1), n(211, 0, 1, 0, 1)] }).has('parallel'));
 check('same swing angle', rules({ notes: [...filler(), n(211, 0, 2, 0, 1), n(211, 0, 1, 0, 0)] }).has('sameSwingAngle'));
 const preSwingIssues = run({ notes: [...filler(), n(211, 1, 1, 0, 1), n(211, 1, 2, 1, 8)] }).filter((issue) => issue.rule === 'preSwing');
 check('pre swing', preSwingIssues.length === 1 && preSwingIssues[0]!.text.includes('blue note') && preSwingIssues[0]!.text.includes('red note'), preSwingIssues);
+check(
+  'MapCheck hitbox path ignores a nearby object that precedes the swing',
+  !rules({ notes: [...filler(), n(210.8, 1, 2, 1, 8), n(211, 1, 1, 0, 1)] }, 130, { checkProfile: 'mapcheck' }).has('preSwing'),
+);
+check(
+  'MapCheck hitbox path still checks objects in the same 10 ms window',
+  rules({ notes: [...filler(), n(211, 1, 1, 0, 1), n(211, 1, 2, 1, 8)] }, 130, { checkProfile: 'mapcheck' }).has('preSwing'),
+);
 check('double directional', rules({ notes: [...filler(), n(211, 0, 0, 0, 1), n(211.5, 0, 0, 0, 1)] }).has('doubleDirectional'));
 check('bomb reset', !run({ notes: [...filler(), n(211, 0, 0, 0, 1), n(212.5, 0, 0, 0, 1)], bombs: [bomb(211.75, 0, 2)] }).some((issue) => issue.rule === 'doubleDirectional' && issue.beat === 212.5));
 check('far DD warns', run({ notes: [...filler(), n(211, 0, 0, 0, 1), n(214, 0, 0, 0, 1)] }).some((issue) => issue.rule === 'doubleDirectional' && issue.beat === 214 && issue.level === 'warn'));
 check('close DD errs', run({ notes: [...filler(), n(211, 0, 0, 0, 1), n(211.5, 0, 0, 0, 1)] }).some((issue) => issue.rule === 'doubleDirectional' && issue.beat === 211.5 && issue.level === 'error'));
+check('MapCheck profile does not apply Lumatic pause reset to DD', run({ notes: [...filler(), n(211, 0, 0, 0, 1), n(216, 0, 0, 0, 1)] }, 130, { checkProfile: 'mapcheck' }).some((issue) => issue.rule === 'doubleDirectional' && issue.beat === 216));
+check('Lumatic profile retains its pause reset to DD', !run({ notes: [...filler(), n(211, 0, 0, 0, 1), n(216, 0, 0, 0, 1)] }, 130, { checkProfile: 'lumatic' }).some((issue) => issue.rule === 'doubleDirectional' && issue.beat === 216));
 check('vision block', rules({ notes: [...filler(), n(211, 1, 1, 0, 1), n(211.25, 0, 0, 1, 1)] }).has('visionBlock'));
 check('vision block: the other half free', !rules({ notes: [...filler(), n(211, 1, 1, 0, 1), n(211.25, 3, 0, 1, 1)] }).has('visionBlock'));
 check('vision block: the right one hides the right half', rules({ notes: [...filler(), n(211, 2, 1, 1, 1), n(211.25, 3, 0, 1, 1)] }).has('visionBlock'));
@@ -80,6 +118,11 @@ check('hammer hit', rules({ notes: [...filler(), n(211, 0, 1, 0, 1)], bombs: [bo
 check('bomb spacing', rules({ notes: filler(), bombs: [bomb(211, 0, 2), bomb(211.02, 0, 2)] }).has('bombSpacing'));
 check('in wall', rules({ notes: [...filler(), n(221, 3, 0, 1, 1)], walls: [wall(220, 3, 0, 4, 1, 5)] }).has('inWall'));
 check('wall short', rules({ notes: filler(), walls: [wall(220, 0, 0, 0.01, 1, 5)] }).has('wallShape'));
+check('MapCheck short-obstacle detects a short full-height playable wall', rules({ notes: filler(), walls: [wall(220, 1, 0, 0.01, 1, 5)] }, 130, { checkProfile: 'mapcheck' }).has('wallShape'));
+check(
+  'MapCheck short-obstacle check ignores a short wall hidden by a longer same-side wall',
+  !rules({ notes: filler(), walls: [wall(215, 1, 0, 2, 1, 5), wall(215.5, 1, 0, 0.01, 1, 5)] }, 130, { checkProfile: 'mapcheck' }).has('wallShape'),
+);
 check('danger dash', rules({ notes: filler(), walls: [wall(220, 1, 0, 2, 2, 5)] }).has('dangerDash'));
 check('crouch fine', !rules({ notes: filler(), walls: [wall(220, 0, 2, 2, 4, 3)] }).has('dangerDash'));
 check('rapid dodge', rules({ notes: filler(), walls: [wall(220, 1, 0, 0.3, 1, 5), wall(220.5, 2, 0, 0.3, 1, 5), wall(221, 1, 0, 0.3, 1, 5), wall(221.5, 2, 0, 0.3, 1, 5)] }).has('rapidDodge'));
@@ -90,9 +133,59 @@ check('short map', rules({ notes: [n(8, 1, 0, 0, 1), n(20, 1, 0, 0, 0)] }).has('
 const fast = [];
 for (let t = 105; t < 109; t += 0.08) fast.push(n(t * 2, 0, 0, 0, Math.round(t / 0.08) % 2));
 check('fast stream', rules({ notes: [...filler(), ...fast] }).has('fastStream'));
+const fastBurst = Array.from({ length: 8 }, (_, index) => n(210 + index * 0.16, 0, 0, 0, index % 2));
+check(
+  'MapCheck profile uses the default effective-BPM warning',
+  run({ notes: [...filler(), ...fastBurst] }, 130, { checkProfile: 'mapcheck', songBpm: 145 }).some((issue) => issue.rule === 'fastStream' && issue.level === 'warn'),
+);
+check(
+  'Lumatic profile keeps its sustained fast-stream threshold',
+  !run({ notes: [...filler(), ...fastBurst] }, 130, { checkProfile: 'lumatic', songBpm: 145 }).some((issue) => issue.rule === 'fastStream'),
+);
+check(
+  'MapCheck profile includes the upstream very-low jump-distance warning',
+  run({ notes: filler() }, 230, { checkProfile: 'mapcheck', njs: 16, njsDeclared: 16, njsOffset: -0.73, songBpm: 145 })
+    .some((issue) => issue.rule === 'jump' && issue.text.includes('Very low jump distance')),
+);
 check('switched off', !checkMap({ objects: map({ notes: [n(1, 0, 0, 0, 1), ...filler()] }), seconds: (beat) => beat / 2, songSeconds: 120, disabled: ['hotStart'] }).some((issue) => issue.rule === 'hotStart'));
 
 check('DD by parity', run({ notes: [...filler(), n(211, 0, 0, 0, 6), n(212, 1, 0, 0, 7)] }).some((issue) => issue.rule === 'doubleDirectional' && issue.beat === 212));
+const parityRuleOnly = CHECK_RULES.map((rule) => rule.id).filter((rule) => rule !== 'doubleDirectional');
+const mapCheckParityRun = (notes: ReturnType<typeof n>[], bombs: ReturnType<typeof bomb>[] = []) =>
+  checkMap({
+    objects: map({ notes, bombs }),
+    seconds: (beat) => beat / 2,
+    songSeconds: 130,
+    difficulty: 'ExpertPlus',
+    checkProfile: 'mapcheck',
+    disabled: parityRuleOnly,
+  }).filter((issue) => issue.rule === 'doubleDirectional');
+const parityWarningFixture = mapCheckParityRun([n(10, 1, 1, 0, 0), n(12, 1, 1, 0, 2)]);
+check(
+  'MapCheck parity warning is surfaced under the existing DD rule ID',
+  parityWarningFixture.some((issue) => issue.text.startsWith('Parity warning') && issue.level === 'warn' && issue.beat === 12) &&
+    !CHECK_RULES.some((rule) => rule.id === 'parity'),
+  parityWarningFixture,
+);
+const parityErrorFixture = mapCheckParityRun([n(10, 1, 1, 0, 0), n(12, 1, 1, 0, 0)]);
+check(
+  'MapCheck parity error and DD warning are both retained',
+  parityErrorFixture.some((issue) => issue.text.startsWith('Parity error') && issue.level === 'error' && issue.beat === 12) &&
+    parityErrorFixture.some((issue) => issue.text.startsWith('Double directional') && issue.level === 'warn' && issue.beat === 12),
+  parityErrorFixture,
+);
+check(
+  'MapCheck center bomb resets parity',
+  !mapCheckParityRun(
+    [n(10, 1, 1, 0, 0), n(12, 1, 1, 0, 0), n(14, 1, 1, 0, 1)],
+    [bomb(11, 1, 2)],
+  ).some((issue) => issue.text.startsWith('Parity error') && issue.beat === 12),
+);
+check(
+  'MapCheck profile does not apply parity findings to Lumatic mode',
+  !run({ notes: [n(10, 1, 1, 0, 0), n(12, 1, 1, 0, 2)] }, 130, { checkProfile: 'lumatic' })
+    .some((issue) => issue.text.startsWith('Parity ')),
+);
 check('cross', rules({ notes: [...filler(), n(211, 2, 1, 0, 2), n(211, 1, 1, 1, 3)] }).has('cross'));
 check('visual clutter', rules({ notes: [...filler(), n(211, 0, 2, 0, 1), n(211, 0, 1, 0, 8)] }).has('visualClutter'));
 const sky = [];
@@ -120,25 +213,78 @@ check('FP fixed: fmt uses "s" not "from"', run({ notes: [n(1, 0, 0, 0, 1), ...fi
 check('FP fixed: standards gating skips coldEnd/longOutro/mapLength when only BSMG', !rules({ notes: [n(8, 1, 0, 0, 1), n(20, 1, 0, 0, 0)] }, 11, { standards: ['BSMG'] }).has('coldEnd'));
 
 // ----- New MapCheck / BSMG / BL / SS rules -----
-check('hitboxInline', rules({ notes: [...filler(), n(211, 1, 0, 0, 1), n(211.2, 1, 0, 1, 0)] }).has('hitboxInline'));
-check('hitboxStaircase', rules({ notes: [...filler(), n(211, 1, 1, 0, 1), n(211.2, 2, 0, 1, 0)] }).has('hitboxStaircase'));
-check('shradoAngle', rules({ notes: [...filler(), n(211, 0, 0, 0, 1), n(211.5, 2, 1, 0, 5)] }).has('shradoAngle'));
-check('inlineSharpAngle', rules({ notes: [...filler(), n(211, 1, 0, 0, 1), n(211.375, 1, 0, 0, 3)] }).has('inlineSharpAngle'));
-check('varyingSwingSpeed', rules({ notes: [...filler(), n(211, 0, 0, 0, 1), n(211.25, 0, 0, 0, 0), n(211.75, 0, 0, 0, 1)] }).has('varyingSwingSpeed'));
-check('slowSlider', rules({ notes: [...filler(), n(211, 0, 2, 0, 1), n(211.25, 0, 1, 0, 1)] }).has('slowSlider'));
+check('hitboxInline respects NJS', rules({ notes: [...filler(), n(211, 1, 0, 0, 1), n(211.2, 1, 0, 1, 0)] }, 130, { njs: 8 }).has('hitboxInline'));
+check('hitboxInline is clear above the NJS threshold', !rules({ notes: [...filler(), n(211, 1, 0, 0, 1), n(211.2, 1, 0, 1, 0)] }, 130, { njs: 15 }).has('hitboxInline'));
+check('hitboxStaircase', rules({ notes: [...filler(), n(211, 1, 1, 0, 1), n(211.2, 2, 0, 1, 4)] }, 130, { njs: 8 }).has('hitboxStaircase'));
+check('shradoAngle', rules({ notes: [...filler(), n(211, 0, 0, 0, 7), n(211.25, 2, 1, 0, 0)] }).has('shradoAngle'));
+check('inlineSharpAngle', rules({ notes: [...filler(), n(211, 1, 0, 0, 1), n(211.25, 1, 0, 0, 3)] }).has('inlineSharpAngle'));
+const compressedLateSeconds = (beat: number) => beat <= 200 ? beat / 2 : 100 + (beat - 200) * 0.1;
+check(
+  'varyingSwingSpeed within one MapCheck swing',
+  rules({ notes: [...filler(), n(211, 0, 0, 0, 1), n(211.3, 1, 0, 0, 1), n(211.9, 2, 0, 0, 1)] }, 130, { seconds: compressedLateSeconds }).has('varyingSwingSpeed'),
+);
+check(
+  'slowSlider within one MapCheck swing',
+  rules({ notes: [...filler(), n(211, 0, 2, 0, 1), n(211.5, 0, 1, 0, 1)] }, 130, { seconds: compressedLateSeconds }).has('slowSlider'),
+);
 check('offbeatPrecision catches odd fraction', rules({ notes: [...filler(), n(211.137, 0, 0, 0, 1)] }).has('offbeatPrecision'));
+check('MapCheck offbeat precision uses warning severity', run({ notes: [...filler(), n(211.137, 0, 0, 0, 1)] }, 130, { checkProfile: 'mapcheck' }).some((issue) => issue.rule === 'offbeatPrecision' && issue.level === 'warn'));
 check('offbeatPrecision allows 1/3 triplet', !rules({ notes: [...filler(), n(211 + 1 / 3, 0, 0, 0, 1)] }).has('offbeatPrecision'));
 check('centerWallRecovery', rules({ notes: filler(), walls: [wall(215, 1, 0, 0.5, 1, 5), wall(215.75, 2, 0, 0.5, 1, 5)] }).has('centerWallRecovery'));
+check('MapCheck centerObstacle flags a two-wide center wall', rules({ notes: filler(), walls: [wall(215, 1, 0, 2, 2, 5)] }, 130, { checkProfile: 'mapcheck' }).has('centerWallRecovery'));
+check(
+  'centerWallRecovery catches MapCheck overlapping side walls',
+  rules({ notes: filler(), walls: [wall(215, 0, 0, 2, 2, 5), wall(215.75, 2, 0, 2, 2, 5)] }, 130, { checkProfile: 'mapcheck' }).has('centerWallRecovery'),
+);
 check('improperChain catches bad link count as info', run({ notes: filler(), chains: [chain(211, 0, 0, 0, 1, 211.5, 0, 0, 1, 1)] }).some((i) => i.rule === 'improperChain' && i.level === 'info'));
-check('FP fixed: valid v3 chain on head note is NOT improperChain', !rules({ notes: [...filler(), n(211, 0, 0, 0, 1)], chains: [chain(211, 0, 0, 0, 1, 211.5, 0, 0, 4, 1)] }).has('improperChain'));
+check('MapCheck: valid v3 chain attaches in the head direction', !rules({ notes: [...filler(), n(211, 0, 0, 0, 3)], chains: [chain(211, 0, 0, 0, 3, 211.5, 1, 0, 4, 1)] }, 130, { checkProfile: 'mapcheck' }).has('improperChain'));
+check('MapCheck improperChain rejects a mismatched head direction', run({ notes: [...filler(), n(211, 0, 0, 0, 3)], chains: [chain(211, 0, 0, 0, 1, 211.5, 1, 0, 4, 1)] }, 130, { checkProfile: 'mapcheck' }).some((issue) => issue.rule === 'improperChain' && issue.level === 'error'));
+check('MapCheck improperChain does not accept a stale head note', run({ notes: [...filler(), n(210, 0, 0, 0, 3)], chains: [chain(211, 0, 0, 0, 3, 211.5, 1, 0, 4, 1)] }, 130, { checkProfile: 'mapcheck' }).some((issue) => issue.rule === 'improperChain' && issue.level === 'error'));
 check('handclap catches diagonal inward clash (↗ + ↖)', rules({ notes: [...filler(), n(211, 1, 2, 0, 5), n(211, 2, 2, 1, 4)] }).has('handclap'));
 check('handclap catches adjacent outward clash (↖ + ↗)', rules({ notes: [...filler(), n(211, 1, 0, 0, 4), n(211, 2, 0, 1, 5)] }).has('handclap'));
 check('preSwing catches 2-cell hitbox path (blue ← behind red)', rules({ notes: [...filler(), n(211, 2, 0, 0, 0), n(211, 0, 0, 1, 2)] }).has('preSwing'));
 check('FP fixed: horizontal -> 135° diagonal is NOT doubleDirectional', !rules({ notes: [...filler(), n(211, 1, 0, 0, 1), n(212, 2, 1, 0, 3), n(214, 1, 0, 0, 4)] }).has('doubleDirectional'));
 check('excessiveDouble flags map with >45% doubles', rules({ notes: Array.from({ length: 24 }, (_, k) => [n(8 + k * 2, 1, 0, 0, k % 2), n(8 + k * 2, 2, 0, 1, k % 2)]).flat() }, 110).has('excessiveDouble'));
 check('vision block catches center bomb', rules({ notes: [...filler(), n(211.25, 0, 0, 0, 1)], bombs: [bomb(211, 1, 1)] }).has('visionBlock'));
+check(
+  'MapCheck vision block uses the original window on middle-row blockers',
+  rules({ notes: [...filler(), n(211, 1, 1, 0, 1), n(211.3, 0, 0, 1, 1)] }, 130, { checkProfile: 'mapcheck' }).has('visionBlock'),
+);
+check(
+  'MapCheck vision block keeps one find per beat for hidden doubles',
+  run({ notes: [...filler(), n(210, 1, 1, 0, 1), n(210, 2, 1, 1, 1), n(210.3, 0, 0, 0, 1), n(210.3, 3, 0, 1, 1)] }, 130, { checkProfile: 'mapcheck' })
+    .filter((issue) => issue.rule === 'visionBlock').length === 1,
+);
+check(
+  'MapCheck vision block keeps notes closer than the red line',
+  rules({ notes: [...filler(), n(211, 1, 1, 0, 1), n(214, 0, 0, 1, 1)] }, 130, { checkProfile: 'mapcheck', songBpm: 240, seconds: (beat) => beat * 0.125 }).has('visionBlock'),
+);
+check(
+  'MapCheck vision block ignores a note sitting on the red line itself',
+  !rules({ notes: [...filler(), n(211, 1, 1, 0, 1), n(215, 0, 0, 1, 1)] }, 130, { checkProfile: 'mapcheck', songBpm: 240, seconds: (beat) => beat * 0.125 }).has('visionBlock'),
+);
 check('unlitBomb catches bomb in prolonged dark', rules({ notes: filler(), bombs: [bomb(20, 0, 0)] }, 110, { events: [{ beat: 2, type: 0, value: 1 }, { beat: 4, type: 0, value: 0 }] }).has('unlitBomb'));
 check('insufficientLight catches empty lightshow', rules({ notes: filler() }, 110, { events: [] }).has('insufficientLight'));
+check(
+  'insufficientLight uses MapCheck ten-lit-event threshold',
+  rules({ notes: filler() }, 20, { checkProfile: 'mapcheck', events: Array.from({ length: 10 }, (_, beat) => ({ beat, type: 0, value: 1 })) }).has('insufficientLight'),
+);
+check(
+  'unlitBomb uses MapCheck reaction window as well as Lumatic dark-duration check',
+  rules({ notes: filler(), bombs: [bomb(2.1, 0, 0)] }, 20, { environment: 'WeaveEnvironment', checkProfile: 'mapcheck', events: [{ beat: 0, type: 0, value: 1 }, { beat: 1, type: 0, value: 0 }] }).has('unlitBomb'),
+);
+check(
+  'MapCheck unlitBomb window is skipped in v2 environments while Lumatic rule remains',
+  !rules({ notes: filler(), bombs: [bomb(2.1, 0, 0)] }, 20, { environment: 'DefaultEnvironment', checkProfile: 'mapcheck', events: [{ beat: 0, type: 0, value: 1 }, { beat: 1, type: 0, value: 0 }] }).has('unlitBomb'),
+);
+check(
+  'MapCheck lighting counts environment-specific light groups',
+  !rules({ notes: filler() }, 10, { environment: 'WeaveEnvironment', checkProfile: 'mapcheck', events: Array.from({ length: 11 }, (_, beat) => ({ beat, type: 6, value: 1 })) }).has('insufficientLight'),
+);
+check(
+  'MapCheck unlitBomb observes custom event color brightness',
+  rules({ notes: filler(), bombs: [bomb(1, 0, 0)] }, 20, { environment: 'WeaveEnvironment', checkProfile: 'mapcheck', events: [{ beat: 0, type: 0, value: 1, color: [0, 0, 0, 1] }] }).has('unlitBomb'),
+);
 check('longOutro suppressed when lights active near end', !rules({ notes: filler() }, 130, { events: [{ beat: 240, type: 0, value: 1 }] }).has('longOutro'));
 
 // ----- Measured beat-grid sync (beatSync) & anti-false-positive guards -----
@@ -207,6 +353,32 @@ check('arc stays ordered (b <= tb) when head dragged past tail', attachedArc.b =
 arcHeadNote.b = 4.5;
 syncAttachedArcs(arcObj, headBindings);
 check('arc restores original head/tail when dragged back', attachedArc.b === 4.5 && attachedArc.tb === 8 && attachedArc.mu === 1 && attachedArc.tmu === 1.2, attachedArc);
+const crossColorHeadArc: MapArc = { id: 'a-cross-head', c: 0, b: 4, x: 1, y: 0, d: 1, mu: 1, tb: 8, tx: 2, ty: 1, tc: 0, tmu: 1, m: 0 };
+check(
+  'MapCheck arcs catches an opposite-colour endpoint',
+  rules({ notes: [...filler(), n(4, 1, 0, 0, 1), n(4, 1, 0, 1, 1)], arcs: [crossColorHeadArc] }, 130, { checkProfile: 'mapcheck' }).has('arcs'),
+);
+const unattachedTailArc: MapArc = { id: 'a-near-tail', c: 0, b: 4, x: 1, y: 0, d: 1, mu: 1, tb: 8, tx: 2, ty: 1, tc: 3, tmu: 1, m: 0 };
+check(
+  'MapCheck arcs catches a cross-colour object on an unattached tail cut',
+  rules({ notes: [...filler(), n(4, 1, 0, 0, 1), n(8.25, 3, 1, 1, 0)], arcs: [unattachedTailArc] }, 130, { checkProfile: 'mapcheck' }).has('arcs'),
+);
+const disconnectedArc: MapArc = { id: 'a-disconnected', c: 0, b: 4, x: 1, y: 0, d: 1, mu: 1, tb: 8, tx: 2, ty: 1, tc: 0, tmu: 1, m: 0 };
+check(
+  'MapCheck arcs catches same-colour notes inside an arc',
+  rules({ notes: [...filler(), n(4, 1, 0, 0, 1), n(6, 2, 1, 0, 1), n(8, 2, 1, 0, 0)], arcs: [disconnectedArc] }, 130, { checkProfile: 'mapcheck' }).has('arcs'),
+);
+const intersectedArc: MapArc = { id: 'a-intersected', c: 0, b: 4, x: 0, y: 0, d: 3, mu: 0.1, tb: 8, tx: 2, ty: 0, tc: 3, tmu: 0.1, m: 0 };
+check(
+  'MapCheck arcs catches a bomb intersecting the arc curve',
+  rules({ notes: [...filler(), n(4, 0, 0, 0, 3), n(8, 2, 0, 0, 3)], bombs: [bomb(6, 1, 0)], arcs: [intersectedArc] }, 130, { checkProfile: 'mapcheck' }).has('arcs'),
+);
+const tailBeatArc: MapArc = { id: 'a-tail-beat', c: 0, b: 211, x: 1, y: 1, d: 0, mu: 1, tb: 213, tx: 1, ty: 2, tc: 0, tmu: 1, m: 0 };
+check(
+  'MapCheck intersecting arc reports an object sitting at the arc tail beat',
+  run({ notes: [...filler(), n(211, 1, 1, 0, 0), n(213, 1, 0.9, 0, 1)], arcs: [tailBeatArc] }, 130, { checkProfile: 'mapcheck' })
+    .some((issue) => issue.text === 'Arc intersects another object' && issue.beat === 213),
+);
 // When both note and arc are explicitly selected together, arc is NOT double-bound
 check('explicitly selected arc is skipped by findAttachedArcs', findAttachedArcs([arcHeadNote], arcObj.arcs, new Set([arcHeadNote.id, attachedArc.id])).length === 0);
 // Colour swap on both notes updates arc colour

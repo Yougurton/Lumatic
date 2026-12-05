@@ -1,5 +1,21 @@
 // SPDX-License-Identifier: GPL-2.0-only
 import { wallKindOf, type MapNote, type MapObjects, type MapWall } from './notes';
+import {
+  mapCheckChainLinks,
+  mapCheckDistance,
+  mapCheckDirectionDifference,
+  mapCheckDirectionAngle,
+  mapCheckInline,
+  mapCheckIsEndNote,
+  mapCheckPrecalculatedAngle,
+  mapCheckNextSwing,
+  mapCheckPosition,
+  mapCheckPointsAt,
+  mapCheckSwingable,
+  mapCheckSwings,
+} from './mapcheck-swing';
+import { mapCheckParity } from './mapcheck-parity';
+import type { CheckProfile } from './check-presets';
 
 /**
  * What's wrong with a difficulty's notes, bombs, walls, arcs, chains and lights — aligned with
@@ -32,41 +48,41 @@ export interface CheckRule {
 }
 
 export const CHECK_RULES: CheckRule[] = [
-  { id: 'stacked', name: 'Merged objects', source: 'BSMG · BL · SS', group: 'notes', about: 'Two notes, or a note and a bomb, in one cell at the same time' },
-  { id: 'handclap', name: 'Handclap', source: 'BSMG · BL', group: 'notes', about: 'A red and a blue note at the same time swing the hands into each other (controller clash)' },
-  { id: 'parallel', name: 'Parallel notes', source: 'BL · SS', group: 'notes', about: 'Notes of one colour in one swing sit side by side across the swing, not along it' },
+  { id: 'stacked', name: 'Merged objects', source: 'BSMG · BL · SS', group: 'notes', about: 'Notes overlap within 10 ms, or bombs overlap within one NJS hitbox' },
+  { id: 'handclap', name: 'Handclap', source: 'BSMG · BL', group: 'notes', about: 'A red and a blue note within 10 ms may cause the hands to clash during a swing' },
+  { id: 'parallel', name: 'Parallel notes', source: 'BL · SS', group: 'notes', about: 'Same-colour notes within 10 ms point in similar directions but cannot be part of one swing' },
   { id: 'sameSwingAngle', name: 'Cut direction within a swing', source: 'BL · SS', group: 'notes', about: 'Arrows of one colour at the same time differ by more than 45°' },
-  { id: 'preSwing', name: 'Pre-swing path', source: 'BL · SS', group: 'notes', about: 'A note sits in the other colour saber\'s pre-swing' },
-  { id: 'postSwing', name: 'Hitbox abuse', source: 'BSMG · SS', group: 'notes', about: 'Right after a hit, a note of the other colour sits in its follow-through' },
-  { id: 'hitboxInline', name: 'Inline hitbox clash', source: 'BSMG · BL · SS', group: 'notes', about: 'Two consecutive notes in the exact same cell within 150 ms (MapCheck)' },
-  { id: 'hitboxStaircase', name: 'Staircase hitbox clash', source: 'BSMG · BL', group: 'notes', about: 'A note appears within 150 ms diagonally beside the exit of a previous swing (reverse staircase)' },
-  { id: 'doubleDirectional', name: 'Double directional (DD)', source: 'BSMG · BL · SS', group: 'notes', about: 'Two swings of one colour in the same parity without a bomb reset or pause: closer than 1.5 beats — error, farther (under 2 s) — warning' },
-  { id: 'shradoAngle', name: 'Shrado angle', source: 'BSMG · BL · SS', group: 'notes', about: 'Fast cross-lane transition (< 350 ms) with a sharp 135°+ wrist snap (MapCheck)' },
-  { id: 'inlineSharpAngle', name: 'Sharp inline angle', source: 'BSMG · BL · SS', group: 'notes', about: 'Fast consecutive notes on the same column (< 250 ms) turning sharply (90°–135°)' },
-  { id: 'varyingSwingSpeed', name: 'Varying swing speed', source: 'BSMG · BL', group: 'notes', about: 'Sudden tempo/interval jump (≥ 1.65×) inside a fast single-hand stream without a pause (MapCheck)' },
-  { id: 'slowSlider', name: 'Slow slider', source: 'BSMG · BL', group: 'notes', about: 'Same-colour, same-direction notes along a cut at an awkward 85–145 ms gap (too slow for a slider, too fast to reset)' },
-  { id: 'visionBlock', name: 'Vision block (VB)', source: 'BSMG · BL · SS', group: 'notes', about: 'A note or bomb in the middle of the middle row hides its half of the grid (75 ms – half jump, capped at 750 ms)' },
+  { id: 'preSwing', name: 'Pre-swing path', source: 'BL · SS', group: 'notes', about: 'Opposite-colour objects overlap a note\'s pre-swing hitbox' },
+  { id: 'postSwing', name: 'Hitbox abuse', source: 'BSMG · SS', group: 'notes', about: 'A note occupies the other colour\'s saber exit shortly after a swing' },
+  { id: 'hitboxInline', name: 'Inline hitbox clash', source: 'BSMG · BL · SS', group: 'notes', about: 'Opposite-colour notes in one inline cell overlap under the difficulty NJS' },
+  { id: 'hitboxStaircase', name: 'Staircase hitbox clash', source: 'BSMG · BL', group: 'notes', about: 'An opposite-colour note intersects a reverse-stair swing hitbox under the difficulty NJS' },
+  { id: 'doubleDirectional', name: 'Double directional (DD)', source: 'BSMG · BL · SS', group: 'notes', about: 'Same-direction swings; MapCheck parity results are shown as their own Parity sub-groups within this rule' },
+  { id: 'shradoAngle', name: 'Shrado angle', source: 'BSMG · BL · SS', group: 'notes', about: 'A red down-right or blue down-left swing followed by an up swing within 150 ms' },
+  { id: 'inlineSharpAngle', name: 'Sharp inline angle', source: 'BSMG · BL · SS', group: 'notes', about: 'A note within 0.25 grid units of another note within 150 ms changes swing direction sharply' },
+  { id: 'varyingSwingSpeed', name: 'Varying swing speed', source: 'BSMG · BL', group: 'notes', about: 'Different note-to-note speeds within one detected swing' },
+  { id: 'slowSlider', name: 'Slow slider', source: 'BSMG · BL', group: 'notes', about: 'A swing requires more than 25 ms per grid cell' },
+  { id: 'visionBlock', name: 'Vision block (VB)', source: 'BSMG · BL · SS', group: 'notes', about: 'A middle-row note or bomb blocks its side within a difficulty-specific and half-jump timing window' },
   { id: 'angleOffset', name: 'Angle offset', source: 'SS', group: 'notes', about: 'Arrow notes need an angle offset of 0, dot notes a multiple of 45°' },
   { id: 'sliderSpacing', name: 'Uneven slider', source: 'BL', group: 'notes', about: 'A slider of 3+ notes has unequal spacing' },
-  { id: 'fastStream', name: 'EBPM over 350', source: 'SS', group: 'notes', about: 'One hand faster than 350 EBPM for more than 8 beats (or faster than 425)' },
+  { id: 'fastStream', name: 'Effective BPM', source: 'SS', group: 'notes', about: 'MapCheck profile uses its EBPM and EBPM-swing limits; Lumatic profile flags >350 sustained or >425 EBPM' },
   { id: 'hammerHit', name: 'Hammer hit', source: 'BSMG · BL · SS', group: 'bombs', about: 'An arrow note points at a bomb in its follow-through or pre-swing (error ≤ 60 ms, warning ≤ 250 ms)' },
   { id: 'bombSpacing', name: 'Bombs too close', source: 'BL · SS', group: 'bombs', about: 'Bombs in one cell closer than 20 ms (SS) or 30 ms (BL)' },
   { id: 'inWall', name: 'Note in a wall', source: 'BL · SS', group: 'walls', about: 'A note or bomb inside a wall' },
   { id: 'wallShape', name: 'Bad wall', source: 'BL · SS', group: 'walls', about: 'Zero/negative width, height or duration, shorter than 15 ms (BL: 13.8 ms), neither full nor crouch, or out of vertical bounds' },
   { id: 'dangerDash', name: 'Danger dash', source: 'BSMG · SS', group: 'walls', about: 'Full walls cover both middle lanes — the player is pushed to the edge (3-wide wall)' },
-  { id: 'centerWallRecovery', name: 'Wall recovery time', source: 'BSMG · BL · SS', group: 'walls', about: 'Less than 250 ms (SS) or 235 ms (BL) recovery between opposing dodge walls or after a center wall before a center note' },
+  { id: 'centerWallRecovery', name: 'Center obstacle and wall recovery', source: 'BSMG · BL · SS', group: 'walls', about: 'A wide center obstacle or less than 250 ms (SS) / 235 ms (BL) recovery between opposing walls' },
   { id: 'rapidDodge', name: 'Rapid dodge walls', source: 'BSMG · BL', group: 'walls', about: 'Dodge walls move the head more than 3 times a second' },
-  { id: 'arcs', name: 'Arcs', source: 'BSMG · BL · SS', group: 'arcs', about: 'An arc not attached to a note, reversed, overlapping, or with multiplier outside 0.1–1.5 (SS)' },
-  { id: 'improperChain', name: 'Improper chain', source: 'BSMG · BL · SS', group: 'arcs', about: 'Info notice for a chain with unusual tail beat, link count < 2, or squish outside (0, 1]' },
+  { id: 'arcs', name: 'Arcs', source: 'BSMG · BL · SS', group: 'arcs', about: 'Improperly attached, disconnected, or intersecting arcs; reversed or overlapping arcs and SS multiplier limits' },
+  { id: 'improperChain', name: 'Improper chain', source: 'BSMG · BL · SS', group: 'arcs', about: 'A chain head has no compatible note, or the tail beat, link count, or squish is invalid' },
   { id: 'chains', name: 'Chains', source: 'SS', group: 'arcs', about: 'ScoreSaber doesn\'t rank maps with chains' },
   { id: 'hotStart', name: 'Hot start', source: 'BSMG · BL · SS', group: 'timing', about: 'First objects before 1.5 s (SS), 1.33 s (BL) or 2 s (BSMG)' },
   { id: 'coldEnd', name: 'Cold end', source: 'BL · SS', group: 'timing', about: 'Less than 2 s of song after the last object' },
   { id: 'longOutro', name: 'Long outro', source: 'SS', group: 'timing', about: 'More than 15 s without notes and lights after the last object' },
   { id: 'mapLength', name: 'Map length', source: 'BL · SS', group: 'timing', about: 'Under 45 s from the first note to the last (BL); a song under 20 s or over 10 minutes (SS)' },
-  { id: 'offbeatPrecision', name: 'Offbeat precision', source: 'BSMG', group: 'timing', about: 'Object timing not aligned to standard musical beat fractions (1/1–1/64, triplets, quintuplets)' },
+  { id: 'offbeatPrecision', name: 'Offbeat precision', source: 'BSMG', group: 'timing', about: 'Swing starts fall outside 1/8 and 1/6 beat precision; bombs retain Lumatic snap checks' },
   { id: 'beatSync', name: 'Off measured beat grid', source: 'BSMG · BL · SS', group: 'timing', about: 'Notes drift off the audio beat grid measured by Lumatic (often caused by mid-song BPM changes or wrong song offset)' },
-  { id: 'unlitBomb', name: 'Unlit bomb', source: 'BL · SS', group: 'lights', about: 'A bomb appears while all basic lighting has been completely dark for over 1.5 s' },
-  { id: 'insufficientLight', name: 'Insufficient lighting', source: 'BL · SS', group: 'lights', about: 'Too few light events or a long dark stretch (> 12 s) during active gameplay' },
+  { id: 'unlitBomb', name: 'Unlit bomb', source: 'BL · SS', group: 'lights', about: 'No basic lighting near a bomb, or all basic lights have been dark for over 1.5 s' },
+  { id: 'insufficientLight', name: 'Insufficient lighting', source: 'BL · SS', group: 'lights', about: 'Ten or fewer lit events, too few events for the song length, or a long dark stretch during gameplay' },
   { id: 'cross', name: 'Cross', source: 'BSMG', group: 'notes', about: 'Crossed hands swing directly into each other on the same row or converging diagonally' },
   { id: 'disembodied', name: 'Disembodied notes', source: 'BSMG', group: 'walls', about: 'A note hidden behind a wall: a wall in its cell ends right before it' },
   { id: 'bombWall', name: 'Bomb wall', source: 'BSMG', group: 'bombs', about: 'Bombs at one time cover almost the whole grid (9+ cells of 12)' },
@@ -83,8 +99,8 @@ export const CHECK_RULES: CheckRule[] = [
   { id: 'visualClutter', name: 'Visual clutter', source: 'BSMG', group: 'situational', about: 'An arrow and a dot of one colour in one swing (info when aligned, warning when off-axis)' },
   { id: 'armTangle', name: 'Arm tangle', source: 'BSMG', group: 'situational', about: 'Crossed hands swing opposite ways vertically' },
   { id: 'facePuncher', name: 'Face puncher', source: 'BSMG', group: 'situational', about: 'A crossover into the other side\'s top corner swinging up and out' },
-  { id: 'excessiveDouble', name: 'Excessive doubles', source: 'BSMG · BL', group: 'situational', about: 'Over 45% of swings in the map are simultaneous red+blue doubles (MapCheck / BeatLeader)' },
-  { id: 'jump', name: 'NJS, JD and NPS', source: 'BSMG', group: 'timing', about: 'Note jump speed, jump distance, reaction time and notes per second against BSMG\'s tables' },
+  { id: 'excessiveDouble', name: 'Excessive doubles', source: 'BSMG · BL', group: 'situational', about: 'Simultaneous red and blue swing starts exceed 60% of the larger hand\'s swing count' },
+  { id: 'jump', name: 'NJS, JD and NPS', source: 'BSMG', group: 'timing', about: 'MapCheck profile checks NJS, jump distance and reaction time; Lumatic profile also compares BSMG ranges and NPS' },
 ];
 
 /** The rules a standard has. */
@@ -102,6 +118,8 @@ export interface CheckLightEvent {
   type: number;
   value: number;
   floatValue?: number;
+  color?: [number, number, number, number];
+  customData?: Record<string, unknown>;
 }
 
 export interface DetectedBeatGrid {
@@ -120,16 +138,26 @@ export interface CheckInput {
   difficulty?: string;
   /** Rules switched off. */
   disabled?: Iterable<string>;
+  /** MapCheck Default's matching algorithms in both profiles; the Lumatic profile adds Lumatic's own extra checks and thresholds. */
+  checkProfile?: CheckProfile;
   /** Whose thresholds (default: all — the strictest of each). */
   standards?: Iterable<CheckSource>;
   /** The difficulty's half jump (beats): BSMG's vision blocks last that long. */
   halfJump?: number;
   /** Baked lighting events (optional — enables unlitBomb, insufficientLight, and lighting-aware longOutro). */
   events?: readonly CheckLightEvent[];
+  /** The difficulty's environment, used for MapCheck's environment-specific basic light types. */
+  environment?: string;
   /** Editor-measured audio beat grid (optional — enables beatSync drift detection independent of map BPM changes). */
   detectedGrid?: DetectedBeatGrid | null;
   /** Base song BPM from Info.dat (optional — used to calibrate constant-BPM maps against minor detector bias). */
   songBpm?: number;
+  /** Effective NJS for hitbox checks (Lumatic fallback: 16; MapCheck profile uses its difficulty fallback). */
+  njs?: number;
+  /** Raw Info.dat value: zero means MapCheck should report that fallback NJS is in use. */
+  njsDeclared?: number;
+  /** NJS offset from Info.dat. */
+  njsOffset?: number;
   /** Beats where mid-song BPM change events occur (optional — improves beatSync diagnosis). */
   bpmChangeBeats?: readonly number[];
 }
@@ -178,47 +206,210 @@ function isPrecisionBeat(beat: number): boolean {
 
 /** Basic lighting event types (Back Lasers, Ring Lights, Left/Right Lasers, Center Lights). */
 const BASIC_LIGHT_TYPES = new Set([0, 1, 2, 3, 4]);
+const MAPCHECK_V2_ENVIRONMENTS = new Set([
+  'DefaultEnvironment', 'OriginsEnvironment', 'TriangleEnvironment', 'NiceEnvironment',
+  'BigMirrorEnvironment', 'DragonsEnvironment', 'KDAEnvironment', 'MonstercatEnvironment',
+  'CrabRaveEnvironment', 'PanicEnvironment', 'RocketEnvironment', 'GreenDayEnvironment',
+  'GreenDayGrenadeEnvironment', 'TimbalandEnvironment', 'FitBeatEnvironment',
+  'LinkinParkEnvironment', 'BTSEnvironment', 'KaleidoscopeEnvironment', 'InterscopeEnvironment',
+  'SkrillexEnvironment', 'BillieEnvironment', 'HalloweenEnvironment', 'GagaEnvironment',
+  'Halloween2Environment',
+]);
+/** Non-light BasicTrackDefinitions entries adapted from bsmap 2.3.5, used by pinned MapCheck. */
+const MAPCHECK_NONLIGHT_TYPES: Record<string, readonly number[]> = {
+  DefaultEnvironment: [8, 9, 12, 13],
+  OriginsEnvironment: [8, 12, 13],
+  TriangleEnvironment: [8, 9, 12, 13],
+  NiceEnvironment: [8, 9, 12, 13],
+  BigMirrorEnvironment: [8, 9, 12, 13],
+  DragonsEnvironment: [8, 9, 12, 13],
+  KDAEnvironment: [12, 13],
+  MonstercatEnvironment: [8, 9, 12, 13],
+  CrabRaveEnvironment: [8, 9, 12, 13],
+  PanicEnvironment: [8, 9, 12, 13],
+  RocketEnvironment: [12, 13],
+  GreenDayGrenadeEnvironment: [12, 13],
+  GreenDayEnvironment: [8, 9, 12, 13],
+  TimbalandEnvironment: [8, 9, 12, 13],
+  FitBeatEnvironment: [8, 9, 12, 13],
+  LinkinParkEnvironment: [8, 12, 13],
+  BTSEnvironment: [8, 9, 12, 13, 40],
+  InterscopeEnvironment: [8, 9, 12, 13, 16, 17],
+  SkrillexEnvironment: [8, 9, 12, 13],
+  BillieEnvironment: [8, 9, 12, 13],
+  HalloweenEnvironment: [12, 13],
+  GagaEnvironment: [12, 13, 16, 17, 18, 19],
+  PyroEnvironment: [40],
+  TheSecondEnvironment: [9],
+  LizzoEnvironment: [16, 17],
+  QueenEnvironment: [40],
+  LinkinPark2Environment: [40, 41],
+  TheRollingStonesEnvironment: [40],
+  DaftPunkEnvironment: [40, 41, 42, 43],
+  BritneyEnvironment: [12],
+  MetallicaEnvironment: [13],
+  Halloween2Environment: [12, 13],
+  GlassDesertEnvironment: [8, 9, 12, 13],
+};
+
+function isMapCheckLightType(type: number, environment = 'DefaultEnvironment'): boolean {
+  return !(MAPCHECK_NONLIGHT_TYPES[environment] ?? []).includes(type);
+}
+
+function isMapCheckLowBrightness(event: CheckLightEvent): boolean {
+  if ((event.floatValue ?? 1) < 0.25) return true;
+  const customColor = event.color ?? event.customData?._color ?? event.customData?.color;
+  if (!Array.isArray(customColor)) return false;
+  const rgb = customColor.slice(0, 3).filter((value): value is number => typeof value === 'number');
+  const alpha = customColor[3];
+  return (typeof alpha === 'number' && alpha < 0.25) || (rgb.length === 3 && Math.max(...rgb) < 0.25);
+}
 
 export function checkMap(input: CheckInput): MapIssue[] {
   const off = new Set(input.disabled ?? []);
+  const mapCheckProfile = input.checkProfile === 'mapcheck';
   const picked = new Set<CheckSource>(input.standards ?? CHECK_SOURCES);
   const bl = picked.has('BL');
   const ss = picked.has('SS');
   const bsmgOn = picked.has('BSMG');
   const issues: MapIssue[] = [];
   const counts = new Map<string, number>();
-  const add = (rule: string, level: IssueLevel, beat: number, ids: string[], text: string) => {
+  const countLimits = new Map<string, number>();
+  const add = (rule: string, level: IssueLevel, beat: number, ids: string[], text: string, limit = CAP) => {
     if (off.has(rule)) return;
     const count = (counts.get(rule) ?? 0) + 1;
     counts.set(rule, count);
-    if (count <= CAP) issues.push({ rule, level, beat, ids, text, key: '' });
+    countLimits.set(rule, Math.max(countLimits.get(rule) ?? CAP, limit));
+    if (count <= limit) issues.push({ rule, level, beat, ids, text, key: '' });
   };
   const on = (rule: string) => !off.has(rule);
   const { objects } = input;
   const sec = input.seconds;
+  const mapCheckFallbackNjs: Record<string, number> = {
+    Easy: 10,
+    Normal: 10,
+    Hard: 10,
+    Expert: 12,
+    ExpertPlus: 16,
+  };
+  const declaredNjs = input.njsDeclared ?? input.njs ?? 0;
+  const mapCheckNjs = declaredNjs > 0 ? declaredNjs : mapCheckFallbackNjs[input.difficulty ?? ''] ?? 16;
+  const njs = mapCheckProfile
+    ? mapCheckNjs
+    : input.njs !== undefined && input.njs > 0
+      ? input.njs
+      : 16;
+  const songBpm = input.songBpm && input.songBpm > 0 ? input.songBpm : 120;
+  let baseMapCheckHalfJump = 4;
+  while (mapCheckNjs * (60 / songBpm) * baseMapCheckHalfJump > 17.999) baseMapCheckHalfJump /= 2;
+  if (baseMapCheckHalfJump < 1) baseMapCheckHalfJump = 1;
+  const mapCheckHalfJump = Math.max(baseMapCheckHalfJump + (input.njsOffset ?? 0), 0.25);
+  const visionHalfJump = mapCheckProfile ? mapCheckHalfJump : input.halfJump ?? 1;
   const notes = [...objects.notes].sort((a, b) => a.b - b.b);
   const bombs = [...objects.bombs].sort((a, b) => a.b - b.b);
   const walls = [...objects.walls].sort((a, b) => a.b - b.b);
   const chains = [...objects.chains].sort((a, b) => a.b - b.b);
+  const mapCheckSwingRules = [
+    'varyingSwingSpeed',
+    'slowSlider',
+    'offbeatPrecision',
+    'excessiveDouble',
+  ];
+  const alignedSwings =
+    mapCheckSwingRules.some(on) || (mapCheckProfile && on('fastStream')) ? mapCheckSwings(notes, sec) : [];
+  const doubleNoteIds = new Set<string>();
+  if (on('postSwing')) {
+    for (let i = 0; i < notes.length; i++) {
+      for (let j = i + 1; j < notes.length && notes[j]!.b - notes[i]!.b < 0.01; j++) {
+        if (notes[i]!.c !== notes[j]!.c) {
+          doubleNoteIds.add(notes[i]!.id);
+          doubleNoteIds.add(notes[j]!.id);
+        }
+      }
+    }
+  }
+  const hasLocalBombReset = (before: Pick<MapNote, 'b' | 'x'>, after: Pick<MapNote, 'b' | 'x'>) => {
+    let low = 0;
+    let high = bombs.length;
+    const firstPossibleBeat = before.b + SAME;
+    while (low < high) {
+      const mid = (low + high) >>> 1;
+      if (bombs[mid]!.b <= firstPossibleBeat) low = mid + 1;
+      else high = mid;
+    }
+    for (let i = low; i < bombs.length && bombs[i]!.b < after.b - SAME; i++) {
+      const bomb = bombs[i]!;
+      if (
+        sec(bomb.b) - sec(before.b) >= 0.04 &&
+        bomb.x >= Math.min(before.x, after.x) - 1 &&
+        bomb.x <= Math.max(before.x, after.x) + 1
+      ) {
+        return true;
+      }
+    }
+    return false;
+  };
+  const postSwingPairs = new Set<string>();
+  const addPostSwing = (beat: number, ids: string[], text: string) => {
+    const key = [...ids].sort().join('|');
+    if (postSwingPairs.has(key)) return;
+    postSwingPairs.add(key);
+    add('postSwing', 'warn', beat, ids, text);
+  };
 
   // ----- objects in one another --------------------------------------------------------------
   if (on('stacked')) {
-    const cells = new Map<string, { id: string; b: number; bomb: boolean }[]>();
-    const put = (item: { id: string; b: number; x: number; y: number }, bomb: boolean) => {
-      const cell = `${String(item.x)},${String(item.y)}`;
-      let list = cells.get(cell);
-      if (list === undefined) cells.set(cell, (list = []));
-      list.push({ id: item.id, b: item.b, bomb });
-    };
-    for (const note of notes) put(note, false);
-    for (const bomb of bombs) put(bomb, true);
-    for (const list of cells.values()) {
-      list.sort((a, b) => a.b - b.b);
-      for (let i = 1; i < list.length; i++) {
-        const a = list[i - 1]!;
-        const b = list[i]!;
-        if (a.bomb && b.bomb) continue;
-        if (Math.abs(sec(b.b) - sec(a.b)) < 0.01) add('stacked', 'error', b.b, [a.id, b.id], a.bomb || b.bomb ? 'A note and a bomb in one cell at the same time' : 'Two notes in one cell at the same time');
+    // MapCheck stacked notes: color notes within 10 ms in the same inline hitbox.
+    let lastStackedNoteTime = 0;
+    for (let i = 0; i < notes.length; i++) {
+      const current = notes[i]!;
+      const currentTime = sec(current.b);
+      if (currentTime < lastStackedNoteTime + 0.01) continue;
+      for (let j = i + 1; j < notes.length; j++) {
+        const other = notes[j]!;
+        const dt = sec(other.b) - currentTime;
+        if (dt > 0.01) break;
+        if (mapCheckInline(current, other)) {
+          add('stacked', 'error', other.b, [current.id, other.id], 'Two notes overlap in one cell at the same time');
+          lastStackedNoteTime = currentTime;
+        }
+      }
+    }
+
+    // MapCheck stacked bombs: same cell and either under 20 ms apart or visible in one NJS hitbox.
+    for (let i = 0; i < bombs.length; i++) {
+      const current = bombs[i]!;
+      for (let j = i + 1; j < bombs.length; j++) {
+        const other = bombs[j]!;
+        const dt = sec(other.b) - sec(current.b);
+        if (dt > 1) break;
+        if (mapCheckInline(current, other) && (njs < dt * 2 || dt < 0.02)) {
+          add('stacked', 'error', current.b, [current.id, other.id], 'Bombs overlap in one cell');
+        }
+      }
+    }
+
+    if (!mapCheckProfile) {
+      // Lumatic's extra note/bomb same-cell collision is not part of MapCheck's stacked checks.
+      const cells = new Map<string, { id: string; b: number; bomb: boolean }[]>();
+      const put = (item: { id: string; b: number; x: number; y: number }, isBomb: boolean) => {
+        const cell = `${String(item.x)},${String(item.y)}`;
+        let list = cells.get(cell);
+        if (list === undefined) cells.set(cell, (list = []));
+        list.push({ id: item.id, b: item.b, bomb: isBomb });
+      };
+      for (const note of notes) put(note, false);
+      for (const bomb of bombs) put(bomb, true);
+      for (const list of cells.values()) {
+        list.sort((a, b) => a.b - b.b);
+        for (let i = 1; i < list.length; i++) {
+          const a = list[i - 1]!;
+          const b = list[i]!;
+          if (a.bomb === b.bomb) continue;
+          if (Math.abs(sec(b.b) - sec(a.b)) < 0.01) {
+            add('stacked', 'error', b.b, [a.id, b.id], 'A note and a bomb in one cell at the same time');
+          }
+        }
       }
     }
   }
@@ -230,6 +421,56 @@ export function checkMap(input: CheckInput): MapIssue[] {
     if (last !== undefined && Math.abs(last[0]!.b - note.b) < SAME) last.push(note);
     else moments.push([note]);
   }
+  // MapCheck handclap and parallel-note checks use a 10 ms timing window.
+  if (on('handclap') || on('parallel')) {
+    let lastHandclapTime = 0;
+    let lastParallelTime = 0;
+    for (let i = 0; i < notes.length; i++) {
+      const current = notes[i]!;
+      const currentTime = sec(current.b);
+      for (let j = i + 1; j < notes.length; j++) {
+        const other = notes[j]!;
+        const dt = sec(other.b) - currentTime;
+        if (dt > 0.01) break;
+
+        if (
+          on('handclap') &&
+          current.c !== other.c &&
+          current.d !== 8 &&
+          other.d !== 8 &&
+          currentTime >= lastHandclapTime + 0.01
+        ) {
+          const distance = mapCheckDistance(current, other);
+          const points = (tolerance: number) =>
+            mapCheckPointsAt(current, other, tolerance) && mapCheckPointsAt(other, current, tolerance);
+          const forwardClash =
+            (distance <= 1 && points(45)) ||
+            (distance <= 1.5 && points(30)) ||
+            (distance <= 2 && points(15));
+          const reverseClash =
+            (distance <= 1 && !mapCheckPointsAt(current, other, 134.999) && !mapCheckPointsAt(other, current, 134.999)) ||
+            (distance <= 1.5 && !mapCheckPointsAt(current, other, 159.999) && !mapCheckPointsAt(other, current, 159.999));
+          if (forwardClash || reverseClash) {
+            add('handclap', 'error', current.b, [current.id, other.id], 'Handclap: red and blue swing into each other');
+            lastHandclapTime = currentTime;
+          }
+        }
+
+        if (
+          on('parallel') &&
+          current.c === other.c &&
+          current.d !== 8 &&
+          other.d !== 8 &&
+          mapCheckDirectionDifference(mapCheckPrecalculatedAngle(current), mapCheckPrecalculatedAngle(other)) <= 45 &&
+          !mapCheckSwingable(current, other, 30) &&
+          currentTime >= lastParallelTime + 0.01
+        ) {
+          add('parallel', 'error', current.b, [current.id, other.id], 'Parallel notes: notes of one colour in one swing sit across the swing');
+          lastParallelTime = currentTime;
+        }
+      }
+    }
+  }
   for (const moment of moments) {
     const beat = moment[0]!.b;
     for (let i = 0; i < moment.length; i++) {
@@ -238,115 +479,164 @@ export function checkMap(input: CheckInput): MapIssue[] {
         const b = moment[j]!;
         const ca = cutOf(a);
         const cb = cutOf(b);
-        if (a.c !== b.c) {
-          const [red, blue] = a.c === 0 ? [a, b] : [b, a];
-          const cr = cutOf(red);
-          const cBlue = cutOf(blue);
-          if (cr !== null && cBlue !== null) {
-            const dx = blue.x - red.x;
-            const dy = blue.y - red.y;
-            const dist = Math.hypot(dx, dy);
-            if (dist > 0 && dist <= 2 + 1e-6) {
-              const ab: [number, number] = [dx / dist, dy / dist];
-              const ba: [number, number] = [-ab[0], -ab[1]];
-              const angR = angleBetween(cr, ab);
-              const angB = angleBetween(cBlue, ba);
-              const isHandclap =
-                (dist <= 1 + 1e-6 && angR <= 45.01 && angB <= 45.01) ||
-                (dist <= 1.5 + 1e-6 && angR <= 30.01 && angB <= 30.01) ||
-                (dist <= 2 + 1e-6 && angR <= 15.01 && angB <= 15.01) ||
-                (dist <= 1 + 1e-6 && angR >= 134.99 && angB >= 134.99) ||
-                (dist <= 1.5 + 1e-6 && angR >= 159.99 && angB >= 159.99);
-              if (isHandclap) add('handclap', 'error', beat, [red.id, blue.id], 'Handclap: red and blue swing into each other');
-            }
-          }
-          // Hitbox / pre-swing path: other colour sits 1–2 cells directly behind this note's cut ray
-          for (const [note, other] of [
-            [a, b],
-            [b, a],
-          ] as const) {
-            const cut = cutOf(note);
-            if (cut === null) continue;
-            const dx = other.x - note.x;
-            const dy = other.y - note.y;
-            const dist = Math.hypot(dx, dy);
-            if (dist > 0 && dist <= 2.2) {
-              const dot = (dx * -cut[0] + dy * -cut[1]) / dist;
-              const onRay =
-                (Math.round(note.x - cut[0]) === other.x && Math.round(note.y - cut[1]) === other.y) ||
-                (Math.round(note.x - cut[0] * 2) === other.x && Math.round(note.y - cut[1] * 2) === other.y);
-              if (dot > 0.94 && onRay) add('preSwing', 'error', beat, [note.id, other.id], `Pre-swing path: ${other.c === 0 ? 'the red' : 'the blue'} note is in the back-swing of a ${note.c === 0 ? 'red' : 'blue'} note`);
-            }
-          }
-        } else if (ca !== null && cb !== null) {
+        if (a.c === b.c && ca !== null && cb !== null) {
           if (angleBetween(ca, cb) > 45.5) add('sameSwingAngle', 'error', beat, [a.id, b.id], `Cut direction diverges by ${String(Math.round(angleBetween(ca, cb)))}° within one swing`);
-          else {
-            // side by side across the average cut vector, not along it (avoids false positives on 45° curved stacks)
-            const line: [number, number] = [b.x - a.x, b.y - a.y];
-            const length = Math.hypot(line[0], line[1]);
-            if (length > 0) {
-              const avgX = ca[0] + cb[0];
-              const avgY = ca[1] + cb[1];
-              const avgLen = Math.hypot(avgX, avgY) || 1;
-              const along = Math.abs((line[0] * (avgX / avgLen) + line[1] * (avgY / avgLen)) / length);
-              if (along < Math.cos((50 * Math.PI) / 180)) add('parallel', 'error', beat, [a.id, b.id], 'Parallel notes: notes of one colour in one swing sit across the swing');
-            }
-          }
         }
       }
     }
   }
 
-  // ----- inline hitbox clash & staircase hitbox clash (MapCheck) -----------------------------
-  if (on('hitboxInline') || on('hitboxStaircase')) {
-    for (let i = 0; i < notes.length; i++) {
-      const a = notes[i]!;
-      const ta = sec(a.b);
-      const ca = cutOf(a);
-      for (let j = i + 1; j < notes.length; j++) {
-        const b = notes[j]!;
-        const dt = sec(b.b) - ta;
-        if (dt >= 0.15) break;
-        if (dt < 0.01) continue;
-        // Same exact cell within < 150ms (excluding true stacked already caught at <10ms)
-        if (on('hitboxInline') && a.x === b.x && a.y === b.y) {
-          add('hitboxInline', 'error', b.b, [a.id, b.id], `Inline hitbox clash: consecutive notes in the same cell ${ms(dt)} apart`);
+  // ----- MapCheck hitbox family ---------------------------------------------------------------
+  const swingContexts: [MapNote[], MapNote[]] = [[], []];
+  const lastHandNote: [MapNote | undefined, MapNote | undefined] = [undefined, undefined];
+  const lastHandDirection: [number, number] = [8, 8];
+  const lastHandSpeed: [number, number] = [0, 0];
+  const occupiedAfterSwing: [{ x: number; y: number } | null, { x: number; y: number } | null] = [null, null];
+  const directionSpace: readonly [number, number][] = [
+    [0, 1], [0, -1], [-1, 0], [1, 0], [-1, 1], [1, 1], [-1, -1], [1, -1], [0, 0],
+  ];
+
+  const hitboxNotes = on('postSwing') || on('hitboxInline') || on('hitboxStaircase') ? notes : [];
+  for (const note of hitboxNotes) {
+    const color = note.c as 0 | 1;
+    const otherColor = (1 - color) as 0 | 1;
+    const previous = lastHandNote[color];
+    const currentTime = sec(note.b);
+    if (previous !== undefined) {
+      if (mapCheckNextSwing(note, previous, swingContexts[color], sec)) {
+        lastHandSpeed[color] = sec(note.b) - sec(previous.b);
+        const [dx, dy] = directionSpace[note.d] ?? [0, 0];
+        occupiedAfterSwing[color] = note.d === 8 ? null : { x: note.x + dx, y: note.y + dy };
+        swingContexts[color] = [];
+        lastHandDirection[color] = note.d;
+      } else if (mapCheckIsEndNote(note, previous, lastHandDirection[color])) {
+        const [dx, dy] = directionSpace[note.d === 8 ? lastHandDirection[color] : note.d] ?? [0, 0];
+        occupiedAfterSwing[color] = { x: note.x + dx, y: note.y + dy };
+        if (note.d !== 8) lastHandDirection[color] = note.d;
+      }
+
+      if (on('postSwing') && lastHandNote[otherColor] !== undefined) {
+        const opposing = lastHandNote[otherColor]!;
+        const dt = currentTime - sec(opposing.b);
+        const occupied = occupiedAfterSwing[otherColor];
+        if (
+          dt > 0 &&
+          dt < Math.min(0.15, lastHandSpeed[otherColor]) &&
+          occupied !== null &&
+          note.x === occupied.x &&
+          note.y === occupied.y &&
+          !doubleNoteIds.has(note.id)
+        ) {
+          addPostSwing(note.b, [opposing.id, note.id], 'Hitbox abuse: the note occupies the opposing swing exit');
+        }
+      }
+    } else {
+      const [dx, dy] = directionSpace[note.d] ?? [0, 0];
+      occupiedAfterSwing[color] = note.d === 8 ? null : { x: note.x + dx, y: note.y + dy };
+      lastHandDirection[color] = note.d;
+    }
+
+    if (on('hitboxInline')) {
+      for (const other of swingContexts[otherColor]) {
+        const dt = currentTime - sec(other.b);
+        if (mapCheckInline(note, other) && njs < 1.425 / dt) {
+          add('hitboxInline', 'error', note.b, [other.id, note.id], `Inline hitbox clash: opposite-hand notes overlap ${ms(dt)} apart`);
+        }
+      }
+    }
+
+    if (on('hitboxStaircase')) {
+      for (const other of swingContexts[otherColor]) {
+        const dt = currentTime - sec(other.b);
+        if (
+          other.d !== 8 &&
+          dt > 0.01 &&
+          njs < 1.425 / (dt + 0.03414823529) &&
+          mapCheckDistance(note, other) <= 1.5 &&
+          mapCheckPointsAt(note, other, 15)
+        ) {
+          add('hitboxStaircase', 'warn', note.b, [other.id, note.id], `Reverse-stair hitbox clash ${ms(dt)} after the opposing swing`);
+          break;
+        }
+      }
+    }
+
+    lastHandNote[color] = note;
+    swingContexts[color].push(note);
+  }
+
+  // MapCheck hitbox path: an arrow's pre-swing can overlap an opposite-colour note or bomb
+  // within the same 10 ms moment. Keep it in Lumatic's existing preSwing issue group.
+  if (on('preSwing')) {
+    const timeline = [
+      ...notes.map((item) => ({ kind: 'note' as const, item, time: sec(item.b) })),
+      ...bombs.map((item) => ({ kind: 'bomb' as const, item, time: sec(item.b) })),
+    ].sort((a, b) => a.time - b.time);
+    let lastTime = 0;
+    let from = 0;
+    const seenPairs = new Set<string>();
+    for (let i = 0; i < timeline.length; i++) {
+      const current = timeline[i]!;
+      if (current.kind !== 'note' || current.item.d === 8 || current.time < lastTime + 0.01) continue;
+      const currentCut = cutOf(current.item);
+      // MapCheck's Hitbox Path component only compares the current note with
+      // subsequent objects in the same 10 ms window. The wider look-behind is
+      // Lumatic's additional back-swing heuristic and must not run in this profile.
+      for (let j = mapCheckProfile ? i + 1 : from; j < timeline.length; j++) {
+        const other = timeline[j]!;
+        if (!mapCheckProfile && other.time + 0.125 < current.time) {
+          from = j;
           continue;
         }
-        // Reverse staircase / diagonal hitbox clash: b sits diagonally adjacent to a's cut exit
-        if (on('hitboxStaircase') && ca !== null && a.c !== b.c) {
-          const ex = Math.round(a.x + ca[0]);
-          const ey = Math.round(a.y + ca[1]);
-          const dx = b.x - a.x;
-          const dy = b.y - a.y;
-          // Diagonal neighbor beside the cut exit (not directly on exit, which is postSwing)
-          if (Math.abs(dx) === 1 && Math.abs(dy) === 1 && (b.x === ex || b.y === ey) && !(b.x === ex && b.y === ey)) {
-            const cb = cutOf(b);
-            if (cb !== null && angleBetween(ca, cb) > 90) {
-              add('hitboxStaircase', 'warn', b.b, [a.id, b.id], `Staircase hitbox clash: diagonal note ${ms(dt)} after opposing swing`);
-            }
-          }
+        if (other.time > current.time + 0.01) break;
+        if (other.kind === 'note' && current.item.c === other.item.c) continue;
+        const dx = other.item.x - current.item.x;
+        const dy = other.item.y - current.item.y;
+        const gridDistance = Math.hypot(dx, dy);
+        const backSwing =
+          !mapCheckProfile &&
+          other.kind === 'note' &&
+          currentCut !== null &&
+          gridDistance > 0 &&
+          gridDistance <= 2.2 &&
+          (dx * -currentCut[0] + dy * -currentCut[1]) / gridDistance > 0.94 &&
+          ((Math.round(current.item.x - currentCut[0]) === other.item.x &&
+            Math.round(current.item.y - currentCut[1]) === other.item.y) ||
+            (Math.round(current.item.x - currentCut[0] * 2) === other.item.x &&
+              Math.round(current.item.y - currentCut[1] * 2) === other.item.y));
+        const mapCheckPath =
+          mapCheckDistance(current.item, other.item) <= 2 &&
+          (!mapCheckPointsAt(current.item, other.item, 150) ||
+            (other.kind === 'note' && other.item.d !== 8 && !mapCheckPointsAt(other.item, current.item, 150)));
+        const pairKey = [current.item.id, other.item.id].sort().join('|');
+        if ((mapCheckPath || backSwing) && !seenPairs.has(pairKey)) {
+          seenPairs.add(pairKey);
+          const subject = other.kind === 'bomb' ? 'bomb' : `the ${other.item.c === 0 ? 'red' : 'blue'} note`;
+          const hand = current.item.c === 0 ? 'red' : 'blue';
+          const detail = backSwing
+            ? `${subject} is in the back-swing of a ${hand} note`
+            : `${subject} overlaps a ${hand} note's pre-swing hitbox`;
+          add('preSwing', 'error', current.item.b, [current.item.id, other.item.id], `Pre-swing path: ${detail}`);
+          lastTime = current.time;
         }
       }
     }
   }
 
   // ----- a hand's swings one after another ---------------------------------------------------
-  /** Each hand's swings: notes (and chain heads for parity) of its colour at one moment. */
-  type ParitySwing = { notes: MapNote[]; b: number; isChain?: boolean };
   for (const colour of [0, 1]) {
     const swings: MapNote[][] = [];
     for (const moment of moments) {
       const own = moment.filter((note) => note.c === colour);
       if (own.length > 0) swings.push(own);
     }
-    // Include chain heads in parity timeline so chains between opposite notes don't trigger false DDs
-    const paritySwings: ParitySwing[] = [
-      ...swings.map((list) => ({ notes: list, b: list[0]!.b })),
-      ...chains
-        .filter((ch) => ch.c === colour)
-        .map((ch) => ({ notes: [{ id: ch.id, b: ch.b, x: ch.x, y: ch.y, c: ch.c, d: ch.d, a: 0 }], b: ch.b, isChain: true })),
-    ].sort((a, b) => a.b - b.b);
+    const ddReported = new Set<string>();
+    const addDoubleDirectional = (level: IssueLevel, beat: number, ids: string[], text: string) => {
+      const key = [...ids].sort().join('|');
+      if (ddReported.has(key)) return;
+      ddReported.add(key);
+      add('doubleDirectional', level, beat, ids, text);
+    };
 
     // sliders: three or more swings in quick succession going the same way — evenly spaced
     if (on('sliderSpacing')) {
@@ -375,141 +665,23 @@ export function checkMap(input: CheckInput): MapIssue[] {
       flush();
     }
 
-    // double directionals (parity state machine: forehand +1 / backhand -1, horizontal adaptable,
-    // dot flips parity, chains included, bomb reset, natural reset after >= 2.0s downtime, slider exemption)
-    if (on('doubleDirectional')) {
-      let parity: -1 | 0 | 1 = 0;
-      for (let i = 0; i < paritySwings.length; i++) {
-        const after = paritySwings[i]!;
-        const curNote = after.notes[0]!;
-        const b = cutOf(curNote);
-        const curPol: -1 | 0 | 1 = b === null ? 0 : b[1] < -0.3 ? 1 : b[1] > 0.3 ? -1 : 0;
-        if (i === 0) {
-          parity = curPol;
-          continue;
-        }
-        const before = paritySwings[i - 1]!;
-        const prevNote = before.notes[before.notes.length - 1]!;
-        const a = cutOf(prevNote);
-        const gap = after.b - before.b;
-        const dt = sec(after.b) - sec(before.b);
-
-        // Natural hand reset after >= 2.0 s pause (avoids false positives across song breaks)
-        if (dt >= 2.0) {
-          parity = curPol;
-          continue;
-        }
-
-        // Slider exemption: <= 110 ms along the cut direction (or < 90 ms same-ish direction)
-        const dx = curNote.x - prevNote.x;
-        const dy = curNote.y - prevNote.y;
-        const alongCut = a !== null && (dx !== 0 || dy !== 0) && dx * a[0] + dy * a[1] > 0;
-        if (dt < 0.09 || (dt <= 0.11 && alongCut && a !== null && b !== null && angleBetween(a, b) <= 45.5)) {
-          if (curPol !== 0) parity = curPol;
-          continue;
-        }
-
-        // Bomb reset between swings
-        const xs = [...before.notes, ...after.notes].map((note) => note.x);
-        const reset = bombs.some(
-          (bomb) =>
-            bomb.b > before.b + SAME &&
-            bomb.b < after.b - SAME &&
-            sec(bomb.b) - sec(before.b) >= 0.04 &&
-            bomb.x >= Math.min(...xs) - 1 &&
-            bomb.x <= Math.max(...xs) + 1,
-        );
-        if (reset) {
-          parity = curPol;
-          continue;
-        }
-
-        // Dot note: flips parity cleanly
-        if (b === null) {
-          if (parity !== 0) parity = (-parity) as -1 | 1;
-          continue;
-        }
-
-        const prevPol: -1 | 0 | 1 = a === null ? 0 : a[1] < -0.3 ? 1 : a[1] > 0.3 ? -1 : 0;
-        const sameHorizontal = curPol === 0 && a !== null && angleBetween(a, b) <= 45.5;
-        // If the previous swing was horizontal (← / →), it's adaptable: a 90°+ turn to diagonal/vertical is NOT a DD
-        const prevHorizontalValidTurn = prevPol === 0 && a !== null && angleBetween(a, b) >= 89;
-        const sameVerticalParity = !prevHorizontalValidTurn && curPol !== 0 && parity !== 0 && curPol === parity;
-        if (sameVerticalParity || sameHorizontal) {
-          add(
-            'doubleDirectional',
-            gap < 1.5 ? 'error' : 'warn',
-            after.b,
-            [prevNote.id, curNote.id],
-            `Double directional: ${colour === 0 ? 'the red' : 'the blue'} note goes the same way twice ${String(Math.round(gap * 100) / 100)} beats apart without a bomb reset`,
-          );
-          parity = curPol !== 0 ? curPol : parity;
-        } else {
-          // Valid alternating swing (horizontal flips parity if known)
-          if (curPol !== 0) parity = curPol;
-          else if (parity !== 0) parity = (-parity) as -1 | 1;
-        }
-      }
-    }
-
-    // slow sliders, shrado angles, sharp inline angles, varying swing speed (MapCheck)
-    for (let i = 1; i < swings.length; i++) {
-      const prev = swings[i - 1]![swings[i - 1]!.length - 1]!;
-      const cur = swings[i]![0]!;
-      const dt = sec(cur.b) - sec(prev.b);
-      const a = cutOf(prev);
-      const b = cutOf(cur);
-      const dx = cur.x - prev.x;
-      const dy = cur.y - prev.y;
-
-      if (on('slowSlider') && a !== null && b !== null && dt >= 0.085 && dt <= 0.145 && angleBetween(a, b) <= 45.5) {
-        const dist = Math.hypot(dx, dy);
-        if (dist > 0 && (dx * a[0] + dy * a[1]) / dist > 0.65) {
-          add('slowSlider', 'warn', cur.b, [prev.id, cur.id], `Slow slider: ${colour === 0 ? 'red' : 'blue'} notes ${ms(dt)} apart along the same cut (awkward between slider and reset)`);
-        }
-      }
-
-      if (a !== null && b !== null && dt >= 0.09) {
-        const ang = angleBetween(a, b);
-        // Shrado angle: fast cross-lane jump (|dx| >= 2, < 350ms) with sharp 135°+ turn (excluding clean 180° straight back)
-        if (on('shradoAngle') && dt < 0.35 && Math.abs(dx) >= 2 && ang >= 134 && ang <= 140) {
-          // 135° cross-lane wrist-snap (classic Shrado: e.g., down-right on right -> up-left across lanes, or down -> up-outward)
-          const inwardFirst = (colour === 0 && a[0] > 0.3) || (colour === 1 && a[0] < -0.3) || Math.abs(a[0]) < 0.2;
-          const sharpOut = (dx > 0 && b[0] > 0.3) || (dx < 0 && b[0] < -0.3);
-          if (inwardFirst && sharpOut) {
-            add('shradoAngle', 'warn', cur.b, [prev.id, cur.id], `Shrado angle: fast cross-lane ${String(Math.round(ang))}° wrist snap in ${ms(dt)}`);
-          }
-        }
-        // Sharp inline angle: same column (dx === 0, |dy| <= 1) turning 90°–135° within < 250 ms
-        if (on('inlineSharpAngle') && dt < 0.25 && dx === 0 && Math.abs(dy) <= 1 && ang >= 89 && ang <= 136) {
-          add('inlineSharpAngle', 'warn', cur.b, [prev.id, cur.id], `Sharp inline angle: ${String(Math.round(ang))}° turn on the same column in ${ms(dt)}`);
-        }
-      }
-
-      // Varying swing speed inside a fast single-hand stream
-      if (on('varyingSwingSpeed') && i >= 2) {
-        const prevPrev = swings[i - 2]![swings[i - 2]!.length - 1]!;
-        const dtPrev = sec(prev.b) - sec(prevPrev.b);
-        const a0 = cutOf(prevPrev);
-        const isSliderPrev = dtPrev < 0.09 || (a0 !== null && a !== null && angleBetween(a0, a) <= 45.5);
-        const isSliderCur = dt < 0.09 || (a !== null && b !== null && angleBetween(a, b) <= 45.5);
-        if (!isSliderPrev && !isSliderCur && dtPrev >= 0.09 && dtPrev < 0.3 && dt >= 0.09 && dt < 0.3) {
-          const ratio = Math.max(dt / dtPrev, dtPrev / dt);
-          if (ratio >= 1.65) {
-            add('varyingSwingSpeed', 'warn', cur.b, [prevPrev.id, prev.id, cur.id], `Varying swing speed: ${colour === 0 ? 'red' : 'blue'} stream jumps from ${ms(dtPrev)} to ${ms(dt)} (${ratio.toFixed(2)}×)`);
-          }
-        }
-      }
-    }
-
-    // too fast for one hand (SS: 350 BPM sustained; bursts to 8 beats, never over 425)
-    if (on('fastStream')) {
+    // ScoreSaber-specific sustained EBPM rule is Lumatic-only; MapCheck's separate
+    // Effective BPM module is intentionally not substituted for this check.
+    if (on('fastStream') && !mapCheckProfile) {
       let start = -1;
       let peak = 0;
       const close = (end: number) => {
         if (start < 0) return;
         const swingsIn = end - start;
-        if (swingsIn / 2 > 8 || peak > 425) add('fastStream', 'error', swings[start]![0]!.b, swings.slice(start, end + 1).map((swing) => swing[0]!.id).slice(0, 64), `${colour === 0 ? 'The red' : 'The blue'} hand: ${String(Math.round(peak))} EBPM sustained over ${String(Math.round(swingsIn / 2))} beats`);
+        if (swingsIn / 2 > 8 || peak > 425) {
+          add(
+            'fastStream',
+            'error',
+            swings[start]![0]!.b,
+            swings.slice(start, end + 1).map((swing) => swing[0]!.id).slice(0, 64),
+            `${colour === 0 ? 'The red' : 'The blue'} hand: ${String(Math.round(peak))} EBPM sustained over ${String(Math.round(swingsIn / 2))} beats`,
+          );
+        }
         start = -1;
         peak = 0;
       };
@@ -526,10 +698,346 @@ export function checkMap(input: CheckInput): MapIssue[] {
       }
       close(swings.length - 1);
     }
+
+    // MapCheck double-directional: compare each new swing direction to the previous
+    // direction, with dot-note and center-bomb resets handled by the upstream logic.
+    if (on('doubleDirectional')) {
+      let lastAngle: number | undefined;
+      let dot: MapNote | null = null;
+      let last: MapNote | undefined;
+      let context: MapNote[] = [];
+      const timeline = [
+        ...notes.filter((note) => note.c === colour).map((item) => ({ kind: 'note' as const, item })),
+        ...bombs.map((item) => ({ kind: 'bomb' as const, item })),
+        ...(!mapCheckProfile ? chains.filter((chain) => chain.c === colour) : []).map((chain) => ({
+          kind: 'chain' as const,
+          item: { id: chain.id, b: chain.b, x: chain.x, y: chain.y, c: chain.c, d: chain.d, a: 0 },
+        })),
+      ].sort((a, b) => a.item.b - b.item.b);
+      for (const entry of timeline) {
+        if (entry.kind === 'bomb') {
+          const bomb = entry.item;
+          if (bomb.x === (colour === 0 ? 1 : 2) && (bomb.y === 0 || bomb.y === 2)) {
+            lastAngle = bomb.y === 0 ? 180 : 0;
+            dot = null;
+          }
+          continue;
+        }
+        if (entry.kind === 'chain') {
+          if (lastAngle !== undefined) lastAngle = (lastAngle + 180) % 360;
+          dot = null;
+          continue;
+        }
+        const note = entry.item;
+        if (last !== undefined) {
+          const elapsed = sec(note.b) - sec(last.b);
+          const beatGap = note.b - last.b;
+          const localReset = !mapCheckProfile && (elapsed >= 2 || hasLocalBombReset(last, note));
+          if (localReset) {
+            lastAngle = mapCheckPrecalculatedAngle(note);
+            dot = null;
+            context = [];
+          } else if (mapCheckNextSwing(note, last, context, sec)) {
+            if (dot !== null && lastAngle !== undefined) {
+              dot = null;
+              lastAngle = (lastAngle + 180) % 360;
+            }
+            const currentAngle = mapCheckDirectionAngle(note.d);
+            if (note.d !== 8 && lastAngle !== undefined && mapCheckDirectionDifference(currentAngle, lastAngle) <= 45) {
+              addDoubleDirectional(mapCheckProfile ? 'warn' : beatGap < 1.5 ? 'error' : 'warn', note.b, [last.id, note.id], 'Double directional: the same hand swings in the same direction twice');
+            }
+            if (note.d === 8) dot = note;
+            else {
+              lastAngle = mapCheckPrecalculatedAngle(note);
+              dot = null;
+            }
+            context = [];
+          } else {
+            const currentAngle = mapCheckDirectionAngle(note.d);
+            if (dot !== null && note.d !== 8 && lastAngle !== undefined && mapCheckDirectionDifference(currentAngle, lastAngle) <= 45) {
+              addDoubleDirectional(mapCheckProfile ? 'warn' : beatGap < 1.5 ? 'error' : 'warn', note.b, [dot.id, note.id], 'Double directional: the same hand swings in the same direction twice');
+              dot = null;
+              lastAngle = mapCheckPrecalculatedAngle(note);
+            }
+            if (note.d !== 8) {
+              dot = null;
+              lastAngle = mapCheckPrecalculatedAngle(note);
+            }
+          }
+        } else {
+          lastAngle = mapCheckPrecalculatedAngle(note);
+        }
+        last = note;
+        context.push(note);
+      }
+    }
+
+    // Keep Lumatic's additional parity model (chain flips, long-pause reset and its
+    // error/warning severity) alongside MapCheck's direction-angle detector.
+    if (on('doubleDirectional') && !mapCheckProfile) {
+      type ParitySwing = { notes: MapNote[]; b: number };
+      const paritySwings: ParitySwing[] = [
+        ...swings.map((list) => ({ notes: list, b: list[0]!.b })),
+        ...chains
+          .filter((chain) => chain.c === colour)
+          .map((chain) => ({
+            notes: [{ id: chain.id, b: chain.b, x: chain.x, y: chain.y, c: chain.c, d: chain.d, a: 0 }],
+            b: chain.b,
+          })),
+      ].sort((a, b) => a.b - b.b);
+      let parity: -1 | 0 | 1 = 0;
+      for (let i = 0; i < paritySwings.length; i++) {
+        const after = paritySwings[i]!;
+        const curNote = after.notes[0]!;
+        const b = cutOf(curNote);
+        const curPol: -1 | 0 | 1 = b === null ? 0 : b[1] < -0.3 ? 1 : b[1] > 0.3 ? -1 : 0;
+        if (i === 0) {
+          parity = curPol;
+          continue;
+        }
+        const before = paritySwings[i - 1]!;
+        const prevNote = before.notes[before.notes.length - 1]!;
+        const a = cutOf(prevNote);
+        const gap = after.b - before.b;
+        const dt = sec(after.b) - sec(before.b);
+        if (dt >= 2) {
+          parity = curPol;
+          continue;
+        }
+
+        const dx = curNote.x - prevNote.x;
+        const dy = curNote.y - prevNote.y;
+        const alongCut = a !== null && (dx !== 0 || dy !== 0) && dx * a[0] + dy * a[1] > 0;
+        if (dt < 0.09 || (dt <= 0.11 && alongCut && a !== null && b !== null && angleBetween(a, b) <= 45.5)) {
+          if (curPol !== 0) parity = curPol;
+          continue;
+        }
+
+        const xs = [...before.notes, ...after.notes].map((note) => note.x);
+        const reset = bombs.some(
+          (bomb) =>
+            bomb.b > before.b + SAME &&
+            bomb.b < after.b - SAME &&
+            sec(bomb.b) - sec(before.b) >= 0.04 &&
+            bomb.x >= Math.min(...xs) - 1 &&
+            bomb.x <= Math.max(...xs) + 1,
+        );
+        if (reset) {
+          parity = curPol;
+          continue;
+        }
+
+        if (b === null) {
+          if (parity !== 0) parity = (-parity) as -1 | 1;
+          continue;
+        }
+
+        const prevPol: -1 | 0 | 1 = a === null ? 0 : a[1] < -0.3 ? 1 : a[1] > 0.3 ? -1 : 0;
+        const sameHorizontal = curPol === 0 && a !== null && angleBetween(a, b) <= 45.5;
+        const prevHorizontalValidTurn = prevPol === 0 && a !== null && angleBetween(a, b) >= 89;
+        const sameVerticalParity = !prevHorizontalValidTurn && curPol !== 0 && parity !== 0 && curPol === parity;
+        if (sameVerticalParity || sameHorizontal) {
+          addDoubleDirectional(
+            gap < 1.5 ? 'error' : 'warn',
+            after.b,
+            [prevNote.id, curNote.id],
+            `Double directional: ${colour === 0 ? 'the red' : 'the blue'} note goes the same way twice ${String(Math.round(gap * 100) / 100)} beats apart without a bomb reset`,
+          );
+          parity = curPol !== 0 ? curPol : parity;
+        } else if (curPol !== 0) {
+          parity = curPol;
+        } else if (parity !== 0) {
+          parity = (-parity) as -1 | 1;
+        }
+      }
+    }
+
+  }
+
+  // MapCheck has a separate Parity module. Keep its default warnings/errors under
+  // Lumatic's existing doubleDirectional ID rather than introducing a new check ID.
+  if (mapCheckProfile && on('doubleDirectional')) {
+    for (const issue of mapCheckParity(notes, bombs, sec)) {
+      const level: IssueLevel = issue.status === 'error' ? 'error' : 'warn';
+      add(
+        'doubleDirectional',
+        level,
+        issue.note.b,
+        [issue.note.id],
+        issue.status === 'error' ? 'Parity error' : 'Parity warning',
+        500,
+      );
+    }
+  }
+
+  const mapCheckByColor = [
+    alignedSwings.filter((swing) => swing.color === 0),
+    alignedSwings.filter((swing) => swing.color === 1),
+  ] as const;
+  for (const [color, swings] of mapCheckByColor.entries()) {
+    if (on('varyingSwingSpeed')) {
+      for (const swing of swings) {
+        if (Math.abs(swing.minSpeed - swing.maxSpeed) > 0.001) {
+          add('varyingSwingSpeed', 'error', swing.first.b, swing.notes.map((note) => note.id), 'Varying swing speed within one swing');
+        }
+      }
+    }
+    if (on('slowSlider')) {
+      for (const swing of swings) {
+        if (swing.maxSpeed > 0.025 || swing.minSpeed > 0.025) {
+          add('slowSlider', 'warn', swing.first.b, swing.notes.map((note) => note.id), `Slow slider: swing speed exceeds 25 ms per cell (${color === 0 ? 'red' : 'blue'})`);
+        }
+      }
+    }
+  }
+
+  if (mapCheckProfile && on('fastStream')) {
+    const bpm = input.songBpm && input.songBpm > 0 ? input.songBpm : 120;
+    const ebpmThreshold = Math.min(450, bpm * 2 * 1.285714);
+    const swingThreshold = Math.min(350, bpm * 2);
+    for (const swing of alignedSwings) {
+      if (swing.ebpm > ebpmThreshold + 0.001) {
+        add('fastStream', 'warn', swing.first.b, swing.notes.map((note) => note.id), `Effective BPM ${swing.ebpm.toFixed(1)} exceeds ${ebpmThreshold.toFixed(1)} (${swing.color === 0 ? 'red' : 'blue'})`);
+      }
+      if (swing.ebpmSwing > swingThreshold + 0.001) {
+        add('fastStream', 'warn', swing.first.b, swing.notes.map((note) => note.id), `Effective BPM swing ${swing.ebpmSwing.toFixed(1)} exceeds ${swingThreshold.toFixed(1)} (${swing.color === 0 ? 'red' : 'blue'})`);
+      }
+    }
+  }
+
+  if (on('shradoAngle')) {
+    const flipped: Record<number, number> = { 0: 1, 1: 0, 2: 3, 3: 2, 4: 7, 5: 6, 6: 5, 7: 4, 8: 8 };
+    for (const color of [0, 1]) {
+      const own = notes.filter((note) => note.c === color);
+      let previous: MapNote | undefined;
+      let previousDirection = 8;
+      let startDot: MapNote | null = null;
+      let context: MapNote[] = [];
+      for (const note of own) {
+        if (previous !== undefined) {
+          const next = mapCheckNextSwing(note, previous, context, sec);
+          const elapsed = sec(note.b) - sec(previous.b);
+          const shrado = (candidate: MapNote) =>
+            Math.hypot(candidate.x - previous!.x, candidate.y - previous!.y) >= 1 &&
+            elapsed <= 0.15 &&
+            ((color === 0 && previousDirection === 7 && candidate.d === 0) ||
+              (color === 1 && previousDirection === 6 && candidate.d === 0));
+          if (next) {
+            if (startDot !== null) {
+              startDot = null;
+              previousDirection = flipped[previousDirection] ?? 8;
+            }
+            if (shrado(note)) add('shradoAngle', 'warn', note.b, [previous.id, note.id], 'Shrado angle: fast diagonal-to-up transition');
+            if (note.d === 8) startDot = note;
+            else previousDirection = note.d;
+            context = [];
+          } else {
+            if (startDot !== null && shrado(note)) {
+              add('shradoAngle', 'warn', note.b, [startDot.id, note.id], 'Shrado angle: fast diagonal-to-up transition');
+              startDot = null;
+            }
+            if (note.d !== 8) previousDirection = note.d;
+          }
+        } else previousDirection = note.d;
+        previous = note;
+        context.push(note);
+      }
+    }
+  }
+
+  if (on('inlineSharpAngle')) {
+    const timeline = [
+      ...notes.map((item) => ({ kind: 'note' as const, item, time: sec(item.b) })),
+      ...bombs.map((item) => ({ kind: 'bomb' as const, item, time: sec(item.b) })),
+    ].sort((a, b) => a.time - b.time);
+    for (const color of [0, 1]) {
+      type RecentInline = { note: MapNote; time: number; bucket: string };
+      const recent: RecentInline[] = [];
+      const buckets = new Map<string, { entries: RecentInline[]; head: number }>();
+      let recentHead = 0;
+      const bucketKey = (x: number, y: number) => `${String(x)},${String(y)}`;
+      let lastAngle: number | undefined;
+      let previous: MapNote | undefined;
+      let startDot: MapNote | null = null;
+      let context: MapNote[] = [];
+      for (const entry of timeline) {
+        while (recentHead < recent.length && recent[recentHead]!.time < entry.time - 0.15) {
+          const expired = recent[recentHead++]!;
+          const bucket = buckets.get(expired.bucket);
+          if (bucket !== undefined && bucket.entries[bucket.head] === expired) bucket.head++;
+        }
+        if (entry.kind === 'bomb') {
+          const bomb = entry.item;
+          if (bomb.y === 0 && bomb.x === (color === 0 ? 1 : 2)) {
+            lastAngle = 180;
+            startDot = null;
+          } else if (bomb.y === 2 && bomb.x === (color === 0 ? 1 : 2)) {
+            lastAngle = 0;
+            startDot = null;
+          }
+          continue;
+        }
+        const note = entry.item;
+        if (note.c === color) {
+          const [x, y] = mapCheckPosition(note);
+          const bx = Math.floor(x / 0.25);
+          const by = Math.floor(y / 0.25);
+          let inlineBefore = false;
+          for (let dx = -1; dx <= 1 && !inlineBefore; dx++) {
+            for (let dy = -1; dy <= 1 && !inlineBefore; dy++) {
+              const bucket = buckets.get(bucketKey(bx + dx, by + dy));
+              if (bucket === undefined) continue;
+              for (let i = bucket.head; i < bucket.entries.length; i++) {
+                const candidate = bucket.entries[i]!;
+                if (candidate.time >= entry.time) continue;
+                if (mapCheckDistance(note, candidate.note) < 0.25) {
+                  inlineBefore = true;
+                  break;
+                }
+              }
+            }
+          }
+
+          const currentAngle = mapCheckDirectionAngle(note.d);
+          if (previous === undefined) {
+            lastAngle = mapCheckPrecalculatedAngle(note);
+          } else if (mapCheckNextSwing(note, previous, context, sec)) {
+            if (startDot !== null && lastAngle !== undefined) {
+              startDot = null;
+              lastAngle = (lastAngle + 180) % 360;
+            }
+            if (note.d !== 8 && lastAngle !== undefined && inlineBefore && mapCheckDirectionDifference(currentAngle, lastAngle) <= 90) {
+              add('inlineSharpAngle', 'warn', note.b, [note.id], 'Inline angle change within 150 ms');
+            }
+            if (note.d === 8) startDot = note;
+            else lastAngle = mapCheckPrecalculatedAngle(note);
+            context = [];
+          } else {
+            if (startDot !== null && note.d !== 8 && lastAngle !== undefined && inlineBefore && mapCheckDirectionDifference(currentAngle, lastAngle) <= 90) {
+              add('inlineSharpAngle', 'warn', note.b, [startDot.id], 'Inline angle change within 150 ms');
+              startDot = null;
+            }
+            if (note.d !== 8) lastAngle = mapCheckPrecalculatedAngle(note);
+          }
+          previous = note;
+          context.push(note);
+        }
+
+        if (entry.kind === 'note') {
+          const [x, y] = mapCheckPosition(note);
+          const key = bucketKey(Math.floor(x / 0.25), Math.floor(y / 0.25));
+          const stored: RecentInline = { note, time: entry.time, bucket: key };
+          recent.push(stored);
+          let bucket = buckets.get(key);
+          if (bucket === undefined) buckets.set(key, (bucket = { entries: [], head: 0 }));
+          bucket.entries.push(stored);
+        }
+      }
+    }
   }
 
   // ----- the other colour right on a swing's way out -----------------------------------------
-  if (on('postSwing')) {
+  if (on('postSwing') && !mapCheckProfile) {
     for (let i = 0; i < notes.length; i++) {
       const note = notes[i]!;
       const cut = cutOf(note);
@@ -542,37 +1050,81 @@ export function checkMap(input: CheckInput): MapIssue[] {
         const dt = sec(other.b) - t;
         if (dt > 0.15) break;
         if (dt < 0.005 || other.c === note.c) continue;
-        if (other.x === tx && other.y === ty) add('postSwing', 'warn', other.b, [note.id, other.id], `Hitbox abuse: a note coming through ${ms(dt)} after the follow-through of a differently-coloured note`);
+        if (other.x === tx && other.y === ty) addPostSwing(other.b, [note.id, other.id], `Hitbox abuse: a note coming through ${ms(dt)} after the follow-through of a differently-coloured note`);
       }
     }
   }
 
   // ----- vision blocks: a face note or center bomb, then notes behind it ---------------------
   if (on('visionBlock')) {
-    const blockers: { id: string; b: number; x: number; c?: number; bomb: boolean }[] = [
-      ...notes.filter((n) => n.y === 1 && (n.x === 1 || n.x === 2)).map((n) => ({ id: n.id, b: n.b, x: n.x, c: n.c, bomb: false })),
-      ...bombs.filter((b) => b.y === 1 && (b.x === 1 || b.x === 2)).map((b) => ({ id: b.id, b: b.b, x: b.x, bomb: true })),
-    ].sort((a, b) => a.b - b.b);
-    const seenVbBeats = new Set<string>();
-    let noteStart = 0;
-    for (const face of blockers) {
-      const t = sec(face.b);
-      // BeatLeader/MapCheck VB window: at least 500 ms (up to 750 ms for larger half-jumps); exempt < 75 ms
-      const window = Math.min(0.75, Math.max(0.5, sec(face.b + (input.halfJump ?? 1)) - t));
-      while (noteStart < notes.length && notes[noteStart]!.b <= face.b + SAME) noteStart++;
-      for (let j = noteStart; j < notes.length; j++) {
-        const hidden = notes[j]!;
-        const dt = sec(hidden.b) - t;
-        if (dt > window) break;
-        if (dt < 0.075) continue;
-        if (hidden.x < 2 !== face.x < 2) continue;
-        if (!face.bomb && hidden.c === face.c && dt < 0.11) continue;
-        const bk = hidden.b.toFixed(3);
-        if (!seenVbBeats.has(bk)) {
-          seenVbBeats.add(bk);
-          add('visionBlock', 'warn', hidden.b, [face.id, hidden.id], `Vision block: a middle ${face.bomb ? 'bomb' : 'note'} hides its half of the grid — a note ${ms(dt)} later`);
+    const vbByDifficulty: Record<string, { min: number; max: number }> = {
+      Easy: { min: 0.025, max: 1.2 },
+      Normal: { min: 0.05, max: 1 },
+      Hard: { min: 0.08, max: 0.75 },
+      Expert: { min: 0.1, max: 0.625 },
+      ExpertPlus: { min: 0.1, max: 0.5 },
+    };
+    const range = vbByDifficulty[input.difficulty ?? 'Expert'] ?? vbByDifficulty.Expert!;
+    if (mapCheckProfile) {
+      // Original Vision Block: the window's far end is capped once by the map's spawn
+      // distance (the red line, half of the approach time) — not per note — blockers are
+      // the latest middle-row object of each side, and an object sitting on the red line
+      // itself is not hidden yet: only closer ones count.
+      const vbHjdSeconds = sec(visionHalfJump);
+      const maxTime = Math.min(vbHjdSeconds, range.max);
+      const cappedByRedLine = vbHjdSeconds <= range.max;
+      type VbObject = { item: { id: string; b: number; x: number; y: number }; kind: 'note' | 'bomb' | 'chain' | 'link' };
+      const containers: VbObject[] = [
+        ...notes.map((item) => ({ item, kind: 'note' as const })),
+        ...bombs.map((item) => ({ item, kind: 'bomb' as const })),
+        ...chains.map((item) => ({ item, kind: 'chain' as const })),
+        ...mapCheckChainLinks(chains).map((item) => ({ item, kind: 'link' as const })),
+      ].sort((a, b) => sec(a.item.b) - sec(b.item.b));
+      let lastMidLeft: VbObject | null = null;
+      let lastMidRight: VbObject | null = null;
+      const passSide = (last: VbObject | null, object: VbObject, sameSide: boolean): VbObject | null => {
+        if (last === null) return null;
+        const dt = sec(object.item.b) - sec(last.item.b);
+        if (dt >= range.min && dt <= maxTime && !(cappedByRedLine && dt >= vbHjdSeconds)) {
+          if (sameSide) {
+            add('visionBlock', 'warn', object.item.b, [last.item.id, object.item.id], `Vision block: a middle ${last.kind} hides its half of the grid — an object ${ms(dt)} later`);
+          }
+          return last;
         }
-        break;
+        return dt > maxTime ? null : last;
+      };
+      for (const object of containers) {
+        lastMidLeft = passSide(lastMidLeft, object, object.item.x < 2);
+        lastMidRight = passSide(lastMidRight, object, object.item.x > 1);
+        if (object.item.y === 1 && object.item.x === 1) lastMidLeft = object;
+        else if (object.item.y === 1 && object.item.x === 2) lastMidRight = object;
+      }
+    } else {
+      const blockers: { id: string; b: number; x: number; c?: number; bomb: boolean }[] = [
+        ...notes.filter((n) => n.y === 1 && (n.x === 1 || n.x === 2)).map((n) => ({ id: n.id, b: n.b, x: n.x, c: n.c, bomb: false })),
+        ...bombs.filter((b) => b.y === 1 && (b.x === 1 || b.x === 2)).map((b) => ({ id: b.id, b: b.b, x: b.x, bomb: true })),
+      ].sort((a, b) => a.b - b.b);
+      const seenVbBeats = new Set<string>();
+      let noteStart = 0;
+      for (const face of blockers) {
+        const t = sec(face.b);
+        // BeatLeader/MapCheck VB window: at least 500 ms (up to 750 ms for larger half-jumps); exempt < 75 ms
+        const window = Math.min(0.75, Math.max(0.5, sec(face.b + (input.halfJump ?? 1)) - t));
+        while (noteStart < notes.length && notes[noteStart]!.b <= face.b + SAME) noteStart++;
+        for (let j = noteStart; j < notes.length; j++) {
+          const hidden = notes[j]!;
+          const dt = sec(hidden.b) - t;
+          if (dt > window) break;
+          if (dt < 0.075) continue;
+          if (hidden.x < 2 !== face.x < 2) continue;
+          if (!face.bomb && hidden.c === face.c && dt < 0.11) continue;
+          const bk = hidden.b.toFixed(3);
+          if (!seenVbBeats.has(bk)) {
+            seenVbBeats.add(bk);
+            add('visionBlock', 'warn', hidden.b, [face.id, hidden.id], `Vision block: a middle ${face.bomb ? 'bomb' : 'note'} hides its half of the grid — a note ${ms(dt)} later`);
+          }
+          break;
+        }
       }
     }
   }
@@ -588,6 +1140,7 @@ export function checkMap(input: CheckInput): MapIssue[] {
 
   // ----- bombs ---------------------------------------------------------------------------------
   if (on('hammerHit')) {
+    if (!mapCheckProfile) {
     let from = 0;
     for (let i = 0; i < notes.length; i++) {
       const note = notes[i]!;
@@ -606,6 +1159,45 @@ export function checkMap(input: CheckInput): MapIssue[] {
           add('hammerHit', absDt <= 0.06 ? 'error' : 'warn', note.b, [note.id, bomb.id], absDt <= 0.06 ? 'A bomb in a note\'s pre-swing' : `A bomb sits in the pre-swing ${ms(absDt)} before the note`);
         }
       }
+    }
+    }
+
+    // MapCheck's shared hammer-hit component uses a short ±125/75 ms window and
+    // a two-cell pointing test. Keep Lumatic's exact cut-cell check above as well.
+    if (mapCheckProfile) {
+    const timeline = [
+      ...notes.map((item) => ({ kind: 'note' as const, item, time: sec(item.b) })),
+      ...bombs.map((item) => ({ kind: 'bomb' as const, item, time: sec(item.b) })),
+    ].sort((a, b) => a.time - b.time);
+    let mapCheckLastTime = 0;
+    let mapCheckFrom = 0;
+    const hammerPairs = new Set<string>();
+    const hasHammerPair = (noteId: string, bombId: string) => hammerPairs.has(`${noteId}|${bombId}`);
+    const addHammerPair = (noteId: string, bombId: string) => hammerPairs.add(`${noteId}|${bombId}`);
+    for (let i = 0; i < timeline.length; i++) {
+      const current = timeline[i]!;
+      if (current.kind !== 'note' || current.item.d === 8 || current.time < mapCheckLastTime + 0.01) continue;
+      for (let j = mapCheckFrom; j < timeline.length; j++) {
+        const other = timeline[j]!;
+        if (other.time + 0.125 < current.time) {
+          mapCheckFrom = j;
+          continue;
+        }
+        if (other.time > current.time + 0.075) break;
+        if (other.kind !== 'bomb') continue;
+        if (
+          mapCheckDistance(current.item, other.item) <= 2 &&
+          (mapCheckPointsAt(current.item, other.item, 15) ||
+            !mapCheckPointsAt(current.item, other.item, 164.999))
+        ) {
+          if (!hasHammerPair(current.item.id, other.item.id)) {
+            addHammerPair(current.item.id, other.item.id);
+            add('hammerHit', 'error', current.item.b, [current.item.id, other.item.id], 'Hammer hit: the bomb intersects the note swing hitbox');
+          }
+          mapCheckLastTime = current.time;
+        }
+      }
+    }
     }
   }
   if (on('bombSpacing')) {
@@ -642,15 +1234,90 @@ export function checkMap(input: CheckInput): MapIssue[] {
     }
   }
   if (on('wallShape')) {
+    const mapCheckShortIds = new Set<string>();
+    if (mapCheckProfile) {
+      let lastFullLeft: MapWall | undefined;
+      let lastFullRight: MapWall | undefined;
+      let lastHalfLeft: MapWall | undefined;
+      let lastHalfRight: MapWall | undefined;
+      const wallDurationSeconds = (wall: MapWall) => sec(wall.b + wall.d) - sec(wall.b);
+      const longerThanPrevious = (wall: MapWall, previous: MapWall | undefined, offset = 0) =>
+        sec(wall.b + wall.d) > (previous === undefined ? 0 : sec(previous.b + previous.d) + offset);
+      const reportMapCheckShort = (wall: MapWall) => {
+        if (wallDurationSeconds(wall) < 0.015) mapCheckShortIds.add(wall.id);
+      };
+
+    // MapCheck Default's Short Obstacle check tracks four overlap lanes so a short wall
+    // hidden beneath a longer wall on the same side does not produce a duplicate warning.
+    for (const wall of walls) {
+      const duration = wallDurationSeconds(wall);
+      if (Math.abs(duration) < SAME) continue; // Lumatic's zero/negative-value check reports this.
+      if (wall.y === 0 && wall.h > 2) {
+        const bothSides = wall.w > 2 || (wall.w > 1 && wall.x === 1);
+        const leftOnly = wall.w === 2 ? wall.x === 0 : wall.w === 1 && wall.x === 1;
+        const rightOnly = wall.w === 2 ? wall.x === 2 : wall.w === 1 && wall.x === 2;
+        if (bothSides) {
+          if (longerThanPrevious(wall, lastFullLeft)) {
+            reportMapCheckShort(wall);
+            lastFullLeft = wall;
+          }
+          if (longerThanPrevious(wall, lastFullRight)) {
+            reportMapCheckShort(wall);
+            lastFullRight = wall;
+          }
+        } else if (leftOnly && longerThanPrevious(wall, lastFullLeft)) {
+          reportMapCheckShort(wall);
+          lastFullLeft = wall;
+        } else if (rightOnly && longerThanPrevious(wall, lastFullRight)) {
+          reportMapCheckShort(wall);
+          lastFullRight = wall;
+        }
+      } else if (wall.y === 2 && wall.h > 2 && wall.d > 0) {
+        const bothSides = wall.w > 2 || (wall.w > 1 && wall.x === 1);
+        const leftOnly = wall.w === 2 ? wall.x === 0 : wall.w === 1 && wall.x === 1;
+        const rightOnly = wall.w === 2 ? wall.x === 2 : wall.w === 1 && wall.x === 2;
+        const considerHalf = (previousHalf: MapWall | undefined, previousFull: MapWall | undefined) =>
+          duration < 0.015 &&
+          longerThanPrevious(wall, previousFull, 0.015) &&
+          longerThanPrevious(wall, previousHalf, 0.015);
+        if (bothSides) {
+          if (longerThanPrevious(wall, lastHalfLeft)) {
+            if (considerHalf(lastHalfLeft, lastFullLeft)) reportMapCheckShort(wall);
+            lastHalfLeft = wall;
+          }
+          if (longerThanPrevious(wall, lastHalfRight)) {
+            if (considerHalf(lastHalfRight, lastFullRight)) reportMapCheckShort(wall);
+            lastHalfRight = wall;
+          }
+        } else if (leftOnly && longerThanPrevious(wall, lastHalfLeft)) {
+          if (considerHalf(lastHalfLeft, lastFullLeft)) reportMapCheckShort(wall);
+          lastHalfLeft = wall;
+        } else if (rightOnly && longerThanPrevious(wall, lastHalfRight)) {
+          if (considerHalf(lastHalfRight, lastFullRight)) reportMapCheckShort(wall);
+          lastHalfRight = wall;
+        }
+      }
+    }
+    }
+
     for (const wall of walls) {
       const length = sec(wall.b + wall.d) - sec(wall.b);
-      if (wall.w <= 0 || wall.h <= 0 || wall.d <= 0) add('wallShape', 'error', wall.b, [wall.id], 'Fake wall: width, height or duration is 0 or less');
-      else if (length < (ss ? 0.015 : 0.0138) && (ss || (wall.x < 3 && wall.x + wall.w > 1))) add('wallShape', 'error', wall.b, [wall.id], ss ? `The wall is shorter than 15 ms (${ms(length)})` : `The wall is shorter than 13.8 ms (${ms(length)}) in the middle lanes`);
+      const zeroValue = mapCheckProfile
+        ? wall.w === 0 || wall.h === 0 || wall.d === 0
+        : wall.w <= 0 || wall.h <= 0 || wall.d <= 0;
+      if (zeroValue) add('wallShape', 'error', wall.b, [wall.id], 'Fake wall: width, height or duration is 0 or less');
+      else if (mapCheckProfile && mapCheckShortIds.has(wall.id)) {
+        add('wallShape', 'warn', wall.b, [wall.id], `The wall is shorter than 15 ms (${ms(length)})`);
+      } else if (!mapCheckProfile && length < (ss ? 0.015 : 0.0138) && (ss || (wall.x < 3 && wall.x + wall.w > 1))) {
+        add('wallShape', 'error', wall.b, [wall.id], ss ? `The wall is shorter than 15 ms (${ms(length)})` : `The wall is shorter than 13.8 ms (${ms(length)}) in the middle lanes`);
+      }
       // Decorative/framing walls extending past outer x < 0 or x + w > 4 are legal in Beat Saber; only vertical bounds & middle-lane height are restricted
       const inCenter = wall.x < 3 && wall.x + wall.w > 1;
       const inGrid = wall.x < 4 && wall.x + wall.w > 0;
-      if (inGrid && wall.w > 0 && (wall.y < 0 || wall.y + wall.h > 5)) add('wallShape', 'error', wall.b, [wall.id], 'A wall goes out of vertical grid bounds (y: 0–5)');
-      else if (inCenter && wall.w > 0 && wallKindOf(wall) === 'deep') add('wallShape', 'warn', wall.b, [wall.id], 'A wall neither full nor crouch — ranking needs one of the two');
+      if (!mapCheckProfile) {
+        if (inGrid && wall.w > 0 && (wall.y < 0 || wall.y + wall.h > 5)) add('wallShape', 'error', wall.b, [wall.id], 'A wall goes out of vertical grid bounds (y: 0–5)');
+        else if (inCenter && wall.w > 0 && wallKindOf(wall) === 'deep') add('wallShape', 'warn', wall.b, [wall.id], 'A wall neither full nor crouch — ranking needs one of the two');
+      }
     }
   }
   /** Full walls (they make the player step aside). */
@@ -664,6 +1331,13 @@ export function checkMap(input: CheckInput): MapIssue[] {
     }
   }
   if (on('centerWallRecovery')) {
+    const recoveryPairs = new Set<string>();
+    const addRecovery = (level: IssueLevel, beat: number, ids: string[], text: string) => {
+      const key = [...ids].sort().join('|');
+      if (recoveryPairs.has(key)) return;
+      recoveryPairs.add(key);
+      add('centerWallRecovery', level, beat, ids, text);
+    };
     const minRecovery = ss ? 0.25 : 0.235;
     const dodgeWalls = tall
       .map((wall) => ({ wall, left: covers(wall, 1, 0), right: covers(wall, 2, 0) }))
@@ -674,8 +1348,61 @@ export function checkMap(input: CheckInput): MapIssue[] {
       if (prev.left === cur.left) continue;
       const dt = sec(cur.wall.b) - sec(wallEnd(prev.wall));
       if (dt >= 0 && dt < minRecovery) {
-        add('centerWallRecovery', 'warn', cur.wall.b, [prev.wall.id, cur.wall.id], `Wall recovery: only ${ms(dt)} between opposing dodge walls (${ss ? 'SS: ≥ 250 ms' : 'BL: ≥ 235 ms'})`);
+        if (!mapCheckProfile) {
+          addRecovery('warn', cur.wall.b, [prev.wall.id, cur.wall.id], `Wall recovery: only ${ms(dt)} between opposing dodge walls (${ss ? 'SS: ≥ 250 ms' : 'BL: ≥ 235 ms'})`);
+        }
       }
+    }
+
+    // MapCheck's Default center-obstacle component also treats overlapping or closely
+    // sequenced left/right obstacles as a recovery conflict (250 ms).
+    if (mapCheckProfile) {
+      const mapCheckRecovery = 0.25;
+    let leftFull: MapWall | undefined;
+    let rightFull: MapWall | undefined;
+    const longerThan = (wall: MapWall, other: MapWall | undefined) =>
+      sec(wallEnd(wall)) > (other === undefined ? 0 : sec(wallEnd(other)));
+    const conflictsWith = (wall: MapWall, other: MapWall | undefined) => {
+      if (other === undefined) return false;
+      const start = sec(wall.b);
+      return start > sec(other.b) - mapCheckRecovery && start < sec(wallEnd(other)) + mapCheckRecovery;
+    };
+    for (const wall of walls) {
+      if (wall.y >= 2 || wall.h <= 1) continue;
+      if (wall.w > 2 || (wall.w === 2 && wall.x === 1)) {
+        addRecovery('error', wall.b, [wall.id], 'Center obstacle covers both middle lanes');
+      }
+      let left = false;
+      let right = false;
+      if (wall.w > 2) {
+        left = true;
+        right = true;
+      } else if (wall.w === 2) {
+        if (wall.x === 0) left = true;
+        else if (wall.x === 1) {
+          left = true;
+          right = true;
+        } else if (wall.x === 2) right = true;
+      } else if (wall.w === 1) {
+        if (wall.x === 1) left = true;
+        else if (wall.x === 2) right = true;
+      }
+
+      if (left && right) {
+        if (longerThan(wall, leftFull)) leftFull = wall;
+        if (longerThan(wall, rightFull)) rightFull = wall;
+      } else if (left && longerThan(wall, leftFull)) {
+        if (conflictsWith(wall, rightFull) && rightFull !== undefined) {
+          addRecovery('error', wall.b, [rightFull.id, wall.id], `Center-obstacle recovery is under 250 ms (${ms(sec(wall.b) - sec(wallEnd(rightFull)))})`);
+        }
+        leftFull = wall;
+      } else if (right && longerThan(wall, rightFull)) {
+        if (conflictsWith(wall, leftFull) && leftFull !== undefined) {
+          addRecovery('error', wall.b, [leftFull.id, wall.id], `Center-obstacle recovery is under 250 ms (${ms(sec(wall.b) - sec(wallEnd(leftFull)))})`);
+        }
+        rightFull = wall;
+      }
+    }
     }
   }
   if (on('rapidDodge')) {
@@ -701,38 +1428,338 @@ export function checkMap(input: CheckInput): MapIssue[] {
   // ----- arcs and chains -----------------------------------------------------------------------
   if (on('arcs')) {
     const at = (c: number, b: number, x: number, y: number) => notes.some((note) => note.c === c && Math.abs(note.b - b) < SAME && note.x === x && note.y === y);
+    const intersectReported = new Set<string>();
+    // built once for every arc: MapCheck's intersect candidates are notes, bombs and chain links
+    const intersectCandidates: { id: string; b: number; x: number; y: number; customData?: MapNote['customData'] }[] = [
+      ...notes.map((item) => ({ id: item.id, b: item.b, x: item.x, y: item.y, customData: item.customData })),
+      ...bombs.map((item) => ({ id: item.id, b: item.b, x: item.x, y: item.y, customData: item.customData })),
+      ...mapCheckChainLinks(chains).map((item) => ({
+        id: item.id,
+        b: item.b,
+        x: item.x,
+        y: item.y,
+      })),
+    ];
+    const hasBombAt = (b: number, x: number, y: number) =>
+      bombs.some((bomb) => Math.abs(bomb.b - b) < SAME && bomb.x === x && bomb.y === y);
+    const arcPoint = (arc: (typeof objects.arcs)[number], tail: boolean): MapNote => {
+      const position = tail
+        ? arc.customData?.tailCoordinates ?? arc.customData?._tailPosition
+        : arc.customData?.coordinates ?? arc.customData?._position;
+      const customData =
+        Array.isArray(position) && typeof position[0] === 'number' && typeof position[1] === 'number'
+          ? { coordinates: [position[0], position[1]] }
+          : undefined;
+      return {
+        id: arc.id,
+        b: tail ? arc.tb : arc.b,
+        x: tail ? arc.tx : arc.x,
+        y: tail ? arc.ty : arc.y,
+        c: arc.c,
+        d: tail ? arc.tc : arc.d,
+        a: 0,
+        ...(customData === undefined ? {} : { customData }),
+      };
+    };
     const arcsSorted = [...objects.arcs].sort((a, b) => a.b - b.b);
     for (let i = 0; i < arcsSorted.length; i++) {
       const arc = arcsSorted[i]!;
-      if (arc.tb <= arc.b) add('arcs', 'error', arc.b, [arc.id], 'Reversed arc: tail beat is before or equal to head beat');
-      if (!at(arc.c, arc.b, arc.x, arc.y) && !at(arc.c, arc.tb, arc.tx, arc.ty)) add('arcs', 'error', arc.b, [arc.id], 'The arc isn\'t attached to any note');
-      if (ss && (arc.mu < 0.1 || arc.mu > 1.5 || ((arc.tmu < 0.1 || arc.tmu > 1.5) && arc.tc !== 8))) add('arcs', 'warn', arc.b, [arc.id], 'Arc multiplier outside 0.1–1.5 (SS)');
-      for (let j = i + 1; j < arcsSorted.length; j++) {
-        const other = arcsSorted[j]!;
-        if (other.b >= arc.tb - SAME) break;
-        if (other.c === arc.c && other.b > arc.b + SAME) {
-          add('arcs', 'warn', other.b, [arc.id, other.id], 'Overlapping arcs of the same colour');
-          break;
+      if (mapCheckProfile) {
+        if (Math.abs(arc.tb - arc.b) < 0.001) {
+          add('arcs', 'error', arc.b, [arc.id], 'Improper arc: head and tail have the same time');
+        }
+      } else {
+        if (arc.tb <= arc.b) add('arcs', 'error', arc.b, [arc.id], 'Reversed arc: tail beat is before or equal to head beat');
+        if (!at(arc.c, arc.b, arc.x, arc.y) && !at(arc.c, arc.tb, arc.tx, arc.ty)) add('arcs', 'error', arc.b, [arc.id], 'The arc isn\'t attached to any note');
+      }
+      const wrongColorAtHead = notes.some(
+        (note) => note.c !== arc.c && Math.abs(note.b - arc.b) < SAME && note.x === arc.x && note.y === arc.y,
+      );
+      const wrongColorAtTail = notes.some(
+        (note) => note.c !== arc.c && Math.abs(note.b - arc.tb) < SAME && note.x === arc.tx && note.y === arc.ty,
+      );
+      if (
+        mapCheckProfile &&
+        (wrongColorAtHead || wrongColorAtTail || hasBombAt(arc.b, arc.x, arc.y) || hasBombAt(arc.tb, arc.tx, arc.ty))
+      ) {
+        add('arcs', 'error', arc.b, [arc.id], 'Improper arc: an endpoint overlaps an opposite-colour note or bomb');
+      }
+
+      // MapCheck also treats a near-tail cross-colour note or bomb on the tail cut as improper
+      // when the tail has no exact attached note. Lumatic's direct attachment/reversal checks remain.
+      if (mapCheckProfile && !at(arc.c, arc.tb, arc.tx, arc.ty)) {
+        const tail = arcPoint(arc, true);
+        const nearbyWrongColor = notes.some(
+          (note) =>
+            note.c !== arc.c &&
+            Math.abs(sec(note.b) - sec(arc.tb)) <= 0.25 &&
+            mapCheckDistance(tail, note) <= 1.5 &&
+            mapCheckPointsAt(tail, note, 15),
+        );
+        const nearbyBomb = bombs.some(
+          (bomb) =>
+            Math.abs(sec(bomb.b) - sec(arc.tb)) <= 0.25 &&
+            mapCheckDistance(tail, bomb) <= 1.5 &&
+            mapCheckPointsAt(tail, bomb, 15),
+        );
+        if (nearbyWrongColor || nearbyBomb) {
+          add('arcs', 'error', arc.b, [arc.id], 'Improper arc: the unattached tail points into another object');
+        }
+      }
+
+      const arcTailPoint = arcPoint(arc, true);
+      const disconnectedNote = notes.find(
+        (note) =>
+          note.c === arc.c &&
+          note.b > arc.b &&
+          note.b < arc.tb,
+      );
+      // Upstream's disconnected check flags any colour the unattached tail points into.
+      const nearTailObject =
+        !at(arc.c, arc.tb, arc.tx, arc.ty) &&
+        notes.some(
+          (note) =>
+            Math.abs(sec(note.b) - sec(arc.tb)) <= 0.25 &&
+            mapCheckDistance(arcTailPoint, note) <= 1.5 &&
+            mapCheckPointsAt(arcTailPoint, note, 15),
+        );
+      if (mapCheckProfile && (disconnectedNote !== undefined || nearTailObject)) {
+        add(
+          'arcs',
+          'warn',
+          arc.b,
+          [arc.id, ...(disconnectedNote === undefined ? [] : [disconnectedNote.id])],
+          'Disconnected arc',
+        );
+      }
+
+      // MapCheck samples the arc curve against notes, bombs and chain links. Approximate
+      // that path locally with its head/tail cut vectors and control-point multipliers.
+      if (mapCheckProfile && arc.tb > arc.b) {
+        const head = arcPoint(arc, false);
+        const tail = arcTailPoint;
+        const headPosition = mapCheckPosition(head);
+        const tailPosition = mapCheckPosition(tail);
+        const cutVector = (direction: number): [number, number] => {
+          const angle = (mapCheckDirectionAngle(direction) * Math.PI) / 180;
+          return [Math.sin(angle), -Math.cos(angle)];
+        };
+        const headVector = cutVector(arc.d);
+        const tailVector = cutVector(arc.tc);
+        const headAttached = at(arc.c, arc.b, arc.x, arc.y);
+        const tailAttached = at(arc.c, arc.tb, arc.tx, arc.ty);
+        const noteAnchor = 0.1125;
+        const headAnchorScale = headAttached ? 1 : 0.1;
+        const tailAnchorScale = tailAttached ? 1 : 0.1;
+        const start: [number, number, number] = [
+          headPosition[0] + headVector[0] * noteAnchor * headAnchorScale,
+          headPosition[1] + headVector[1] * noteAnchor * headAnchorScale,
+          sec(arc.b) + noteAnchor,
+        ];
+        const end: [number, number, number] = [
+          tailPosition[0] - tailVector[0] * noteAnchor * tailAnchorScale,
+          tailPosition[1] - tailVector[1] * noteAnchor * tailAnchorScale,
+          sec(arc.tb) + noteAnchor,
+        ];
+        const firstControl: [number, number, number] = [
+          start[0] + headVector[0] * 3.5 * arc.mu,
+          start[1] + headVector[1] * 3.5 * arc.mu,
+          start[2] - 0.00001 * 3.5 * arc.mu,
+        ];
+        const endControl: [number, number, number] = [
+          end[0] - tailVector[0] * 3.5 * arc.tmu,
+          end[1] - tailVector[1] * 3.5 * arc.tmu,
+          end[2] + 0.00001 * 3.5 * arc.tmu,
+        ];
+        const midAngleDifference = Math.abs((((mapCheckDirectionAngle(arc.d) - mapCheckDirectionAngle(arc.tc)) % 180) + 180) % 180);
+        const allowMidAnchor =
+          midAngleDifference < 0.001 &&
+          headPosition[0] === tailPosition[0] &&
+          (arc.m === 1 || arc.m === 2);
+        const midPoint: [number, number, number] = [
+          (start[0] + end[0]) * 0.5,
+          (start[1] + end[1]) * 0.5,
+          (start[2] + end[2]) * 0.5,
+        ];
+        let segments: [[number, number, number], [number, number, number], [number, number, number], [number, number, number]][] = [
+          [start, firstControl, endControl, end],
+        ];
+        if (allowMidAnchor) {
+          const radians = arc.m === 1 ? -Math.PI / 2 : Math.PI / 2;
+          const rotated: [number, number] = [
+            headVector[0] * Math.cos(radians) - headVector[1] * Math.sin(radians),
+            headVector[0] * Math.sin(radians) + headVector[1] * Math.cos(radians),
+          ];
+          midPoint[0] += rotated[0] * 3.5;
+          midPoint[1] += rotated[1] * 3.5;
+          const relativeHead = [firstControl[0] - midPoint[0], firstControl[1] - midPoint[1], firstControl[2] - midPoint[2]];
+          const relativeTail = [endControl[0] - midPoint[0], endControl[1] - midPoint[1], endControl[2] - midPoint[2]];
+          const zOffset = (Math.abs(relativeHead[2]!) + Math.abs(relativeTail[2]!)) * 0.15;
+          const yOffset = (Math.abs(relativeHead[1]!) + Math.abs(relativeTail[1]!)) * 0.25;
+          const xOffset = (Math.abs(relativeHead[0]!) + Math.abs(relativeTail[0]!)) * 0.25;
+          let yStart = yOffset;
+          let yEnd = -yOffset;
+          if (firstControl[1] < endControl[1]) {
+            yStart = -yStart;
+            yEnd = -yEnd;
+          }
+          if (Math.abs(firstControl[1] - endControl[1]) < 0.001) yStart = yEnd = 0;
+          let xStart = xOffset;
+          let xEnd = -xOffset;
+          if (firstControl[0] < endControl[0]) {
+            xStart = -xStart;
+            xEnd = -xEnd;
+          }
+          if (Math.abs(firstControl[0] - endControl[0]) < 0.001) xStart = xEnd = 0;
+          const middleControlHead: [number, number, number] = [
+            midPoint[0] + xStart,
+            midPoint[1] + yStart,
+            midPoint[2] - zOffset,
+          ];
+          const middleControlTail: [number, number, number] = [
+            midPoint[0] + xEnd,
+            midPoint[1] + yEnd,
+            midPoint[2] + zOffset,
+          ];
+          segments = [
+            [start, firstControl, middleControlHead, midPoint],
+            [midPoint, middleControlTail, endControl, end],
+          ];
+        }
+        const pointAt = (
+          segment: (typeof segments)[number],
+          t: number,
+        ): [number, number, number] => {
+          const u = 1 - t;
+          return [
+            u ** 3 * segment[0][0] + 3 * u ** 2 * t * segment[1][0] + 3 * u * t ** 2 * segment[2][0] + t ** 3 * segment[3][0],
+            u ** 3 * segment[0][1] + 3 * u ** 2 * t * segment[1][1] + 3 * u * t ** 2 * segment[2][1] + t ** 3 * segment[3][1],
+            u ** 3 * segment[0][2] + 3 * u ** 2 * t * segment[1][2] + 3 * u * t ** 2 * segment[2][2] + t ** 3 * segment[3][2],
+          ];
+        };
+        const intersects = (object: { id: string; b: number; x: number; y: number; customData?: MapNote['customData'] }) => {
+          // Original Intersecting arc: only the arc's own head/tail anchor notes (same time,
+          // same cell) are exempt; everything else in the path's time span can intersect.
+          const atAnchor =
+            (object.b === arc.b && object.x === arc.x && object.y === arc.y) ||
+            (object.b === arc.tb && object.x === arc.tx && object.y === arc.ty);
+          if (atAnchor) return false;
+          const [x, y] = mapCheckPosition(object);
+          const z = sec(object.b);
+          for (const segment of segments) {
+            for (let step = 0; step < 16; step++) {
+              const point = pointAt(segment, step / 16);
+              const next = pointAt(segment, (step + 1) / 16);
+              if (z < point[2] || z > next[2]) continue;
+              const span = next[2] - point[2];
+              const t = span > 0 ? Math.max(0, Math.min(1, (z - point[2]) / span)) : 0;
+              const px = point[0] + (next[0] - point[0]) * t;
+              const py = point[1] + (next[1] - point[1]) * t;
+              if (Math.hypot(x - px, y - py, z - (point[2] + span * t)) < 0.5) return true;
+            }
+          }
+          return false;
+        };
+        for (const intersection of intersectCandidates) {
+          // fast time pre-filter: the path's seconds stay inside [head, tail + note size]
+          if (intersection.b <= arc.b || intersection.b > arc.tb + 0.5) continue;
+          if (!intersects(intersection)) continue;
+          const key = `${intersection.id}@${intersection.b.toFixed(4)}`;
+          if (intersectReported.has(key)) continue;
+          intersectReported.add(key);
+          add('arcs', 'warn', intersection.b, [arc.id, intersection.id], 'Arc intersects another object');
+        }
+      }
+      if (!mapCheckProfile) {
+        if (ss && (arc.mu < 0.1 || arc.mu > 1.5 || ((arc.tmu < 0.1 || arc.tmu > 1.5) && arc.tc !== 8))) add('arcs', 'warn', arc.b, [arc.id], 'Arc multiplier outside 0.1–1.5 (SS)');
+        for (let j = i + 1; j < arcsSorted.length; j++) {
+          const other = arcsSorted[j]!;
+          if (other.b >= arc.tb - SAME) break;
+          if (other.c === arc.c && other.b > arc.b + SAME) {
+            add('arcs', 'warn', other.b, [arc.id, other.id], 'Overlapping arcs of the same colour');
+            break;
+          }
         }
       }
     }
   }
   if (on('improperChain')) {
     for (const chain of chains) {
-      if (chain.tb <= chain.b) add('improperChain', 'info', chain.b, [chain.id], 'Improper chain: tail beat is before or equal to head beat');
-      if (chain.sc < 2) add('improperChain', 'info', chain.b, [chain.id], `Improper chain: link count (${String(chain.sc)}) is below 2`);
-      if (chain.s <= 0 || chain.s > 1) add('improperChain', 'info', chain.b, [chain.id], `Improper chain: squish factor (${String(chain.s)}) outside (0, 1]`);
+      if (!mapCheckProfile) {
+        if (chain.tb <= chain.b) add('improperChain', 'info', chain.b, [chain.id], 'Improper chain: tail beat is before or equal to head beat');
+        if (chain.sc < 2) add('improperChain', 'info', chain.b, [chain.id], `Improper chain: link count (${String(chain.sc)}) is below 2`);
+        if (chain.s <= 0 || chain.s > 1) add('improperChain', 'info', chain.b, [chain.id], `Improper chain: squish factor (${String(chain.s)}) outside (0, 1]`);
+      }
+
+      const tailPosition = chain.customData?.tailCoordinates ?? chain.customData?._tailPosition;
+      const tail: MapNote = {
+        id: chain.id,
+        b: chain.tb,
+        x: chain.tx,
+        y: chain.ty,
+        c: chain.c,
+        d: chain.d,
+        a: 0,
+        ...(Array.isArray(tailPosition) && typeof tailPosition[0] === 'number' && typeof tailPosition[1] === 'number'
+          ? { customData: { coordinates: [tailPosition[0], tailPosition[1]] } }
+          : {}),
+      };
+      const matchingHead = notes.filter(
+        (note) => note.c === chain.c && Math.abs(note.b - chain.b) <= 0.001 && note.x === chain.x && note.y === chain.y,
+      );
+      const mapCheckAttached = matchingHead.some((head) => {
+        const tailDistance = mapCheckDistance(head, tail);
+        if (head.d !== 8 && chain.d === head.d) {
+          return chain.sc === 1 || (tailDistance > 0.1 && chain.sc > 1 && mapCheckPointsAt(head, tail, 60));
+        }
+        return head.d === 8 && tailDistance > 0.1 && chain.sc > 1 &&
+          mapCheckDirectionDifference(mapCheckPrecalculatedAngle(head), mapCheckPrecalculatedAngle(tail)) < 5;
+      });
+      if (mapCheckProfile && !mapCheckAttached) {
+        add('improperChain', 'error', chain.b, [chain.id], 'Improper chain: no compatible color note is attached to its head');
+      }
     }
   }
   if (on('chains') && ss && chains.length > 0) add('chains', 'info', chains[0]!.b, chains.map((chain) => chain.id), `Chains: ${String(chains.length)} — ScoreSaber does not rank maps with chains (BeatLeader does)`);
+  if (mapCheckProfile && on('jump')) {
+    const beat = notes[0]?.b ?? 0;
+    const jumpDistance = mapCheckNjs * (60 / songBpm) * mapCheckHalfJump * 2;
+    const reactionTime = sec(mapCheckHalfJump) - sec(0);
+    const maxOptimalJumpDistance = 18 * (1 / 1.07) ** mapCheckNjs + 18;
+    const declaredNjsUnset = declaredNjs === 0;
+    if (declaredNjsUnset) {
+      add('jump', 'error', beat, [], 'Unset NJS: MapCheck fallback NJS is in use');
+    }
+    if (mapCheckNjs > 23) add('jump', 'warn', beat, [], `NJS is too high (${mapCheckNjs.toFixed(2)}); MapCheck recommends 23 or lower`);
+    if (mapCheckNjs < 3) add('jump', 'warn', beat, [], `NJS is too low (${mapCheckNjs.toFixed(2)}); timing is less significant below 3`);
+    if (jumpDistance > 36) add('jump', 'warn', beat, [], `Very high jump distance (${jumpDistance.toFixed(2)} m)`);
+    if (jumpDistance < 18) add('jump', 'warn', beat, [], `Very low jump distance (${jumpDistance.toFixed(2)} m)`);
+    if (jumpDistance > maxOptimalJumpDistance) {
+      add('jump', 'warn', beat, [], `High jump distance warning (>${maxOptimalJumpDistance.toFixed(2)} m)`);
+    }
+    if (reactionTime < 0.42) add('jump', 'warn', beat, [], `Very quick reaction time (${ms(reactionTime)})`);
+    if (baseMapCheckHalfJump + (input.njsOffset ?? 0) < 0.25) {
+      add('jump', 'warn', beat, [], 'Unnecessary negative offset; jump distance is clamped at 0.25 beats');
+    }
+  }
 
   // ----- offbeat precision (MapCheck) ----------------------------------------------------------
   if (on('offbeatPrecision')) {
-    for (const note of notes) {
-      if (!isPrecisionBeat(note.b)) add('offbeatPrecision', 'info', note.b, [note.id], `Offbeat precision: note at beat ${note.b.toFixed(4)} is off standard musical snap`);
-    }
-    for (const bomb of bombs) {
-      if (!isPrecisionBeat(bomb.b)) add('offbeatPrecision', 'info', bomb.b, [bomb.id], `Offbeat precision: bomb at beat ${bomb.b.toFixed(4)} is off standard musical snap`);
+    if (mapCheckProfile) {
+      const mapCheckPrecision = (beat: number) =>
+        [8, 6].some((precision) => ((beat + 0.001) % (1 / precision)) < 0.01);
+      for (const swing of alignedSwings) {
+        if (!mapCheckPrecision(swing.first.b)) {
+          add('offbeatPrecision', 'warn', swing.first.b, [swing.first.id], `Offbeat precision: note at beat ${swing.first.b.toFixed(4)} is outside 1/8 and 1/6 precision`);
+        }
+      }
+    } else {
+      for (const note of notes) {
+        if (!isPrecisionBeat(note.b)) add('offbeatPrecision', 'info', note.b, [note.id], `Offbeat precision: note at beat ${note.b.toFixed(4)} is off standard musical snap`);
+      }
+      for (const bomb of bombs) {
+        if (!isPrecisionBeat(bomb.b)) add('offbeatPrecision', 'info', bomb.b, [bomb.id], `Offbeat precision: bomb at beat ${bomb.b.toFixed(4)} is off standard musical snap`);
+      }
     }
   }
 
@@ -917,11 +1944,15 @@ export function checkMap(input: CheckInput): MapIssue[] {
       if (note.y === 2 && ((note.c === 0 && note.x === 3 && note.d === 5) || (note.c === 1 && note.x === 0 && note.d === 4))) add('facePuncher', 'warn', beat, [note.id], `Face puncher: ${hand(note.c)} note punching up in the other hand's top corner`);
     }
   }
-  if (on('excessiveDouble') && moments.length >= 20) {
-    const doubles = moments.filter((m) => m.some((n) => n.c === 0) && m.some((n) => n.c === 1)).length;
-    const pct = (doubles / moments.length) * 100;
-    if (pct > 45) {
-      add('excessiveDouble', 'warn', moments[0]![0]!.b, [], `Excessive doubles (${pct.toFixed(1)}%): too many simultaneous doubles in the map`);
+  if (on('excessiveDouble')) {
+    const red = new Set(alignedSwings.filter((swing) => swing.color === 0).map((swing) => swing.first.b));
+    const blue = new Set(alignedSwings.filter((swing) => swing.color === 1).map((swing) => swing.first.b));
+    const max = Math.max(red.size, blue.size);
+    const simultaneous = [...red].filter((beat) => blue.has(beat)).length;
+    const ratio = max > 0 ? simultaneous / max : 0;
+    if (ratio > 0.6) {
+      const firstBeat = Math.min(...red, ...blue);
+      add('excessiveDouble', 'warn', firstBeat, [], `Excessive doubles (${(ratio * 100).toFixed(1)}%): too many simultaneous doubles in the map`);
     }
   }
   if (on('towers')) {
@@ -1025,15 +2056,76 @@ export function checkMap(input: CheckInput): MapIssue[] {
 
   // ----- lighting checks (MapCheck / BL / SS) ------------------------------------------------
   const lightEvents = input.events === undefined ? null : [...input.events].filter((ev) => BASIC_LIGHT_TYPES.has(ev.type)).sort((a, b) => a.beat - b.beat);
+  const mapCheckEvents = input.events === undefined
+    ? null
+    : [...input.events].filter((event) => isMapCheckLightType(event.type, input.environment)).sort((a, b) => a.beat - b.beat);
   const isLitEvent = (ev: CheckLightEvent) => ev.value !== 0 && (ev.floatValue ?? 1) > 0.02;
   if (lightEvents !== null && (bl || ss)) {
-    if (on('insufficientLight') && notes.length > 0 && input.songSeconds >= 20) {
+    if (on('insufficientLight')) {
       const minEvents = Math.max(4, Math.floor(input.songSeconds / 4));
-      if (lightEvents.length < minEvents) {
+      if (mapCheckProfile) {
+        const mapCheckLitEventCount = (mapCheckEvents ?? []).filter((event) => event.value !== 0).length;
+        if (mapCheckLitEventCount <= 10) {
+          add('insufficientLight', 'warn', notes[0]?.b ?? 0, [], `Insufficient lighting: only ${String(mapCheckLitEventCount)} lit events across ${fmt(input.songSeconds)}`);
+        }
+      } else if (notes.length > 0 && input.songSeconds >= 20 && lightEvents.length < minEvents) {
         add('insufficientLight', 'warn', notes[0]!.b, [], `Insufficient lighting: only ${String(lightEvents.length)} light events across ${fmt(input.songSeconds)}`);
       }
     }
-    if (on('unlitBomb') && bombs.length > 0 && lightEvents.length > 0) {
+    if (on('unlitBomb') && bombs.length > 0 && (lightEvents.length > 0 || (mapCheckEvents?.length ?? 0) > 0)) {
+      type LightState = { mode: 'off' | 'on' | 'fade'; start: number | null; fadeEnd: number };
+      const mapCheckStates = new Map<number, LightState>();
+      const mapCheckIntervals: [number, number][] = [];
+      const addMapCheckInterval = (start: number | null, end: number) => {
+        if (start !== null && end >= start) mapCheckIntervals.push([start, end]);
+      };
+      for (const event of mapCheckEvents ?? []) {
+        const time = sec(event.beat);
+        const state = mapCheckStates.get(event.type) ?? { mode: 'off' as const, start: null, fadeEnd: -Infinity };
+        const lowBrightness = isMapCheckLowBrightness(event);
+        const isFade = [3, 7, 11].includes(event.value);
+        const isOnOrFlash = [1, 2, 5, 6, 9, 10].includes(event.value);
+        const previousFadeExpired = state.mode === 'fade' && time > state.fadeEnd;
+        if (previousFadeExpired) addMapCheckInterval(state.start, state.fadeEnd);
+        const activeStart = previousFadeExpired ? time : state.start ?? time;
+        if (isFade) {
+          mapCheckStates.set(event.type, { mode: 'fade', start: activeStart, fadeEnd: time + 1 });
+        } else if (isOnOrFlash) {
+          if (lowBrightness) {
+            addMapCheckInterval(activeStart, time + 0.25);
+            mapCheckStates.set(event.type, { mode: 'off', start: null, fadeEnd: -Infinity });
+          } else {
+            mapCheckStates.set(event.type, { mode: 'on', start: activeStart, fadeEnd: Infinity });
+          }
+        } else if (event.value === 0 || lowBrightness) {
+          if (state.mode === 'on') addMapCheckInterval(state.start, time + 0.25);
+          else if (state.mode === 'fade') continue;
+          mapCheckStates.set(event.type, { mode: 'off', start: null, fadeEnd: -Infinity });
+        }
+      }
+      for (const state of mapCheckStates.values()) {
+        if (state.mode === 'on') addMapCheckInterval(state.start, Infinity);
+        else if (state.mode === 'fade') addMapCheckInterval(state.start, state.fadeEnd);
+      }
+      mapCheckIntervals.sort((a, b) => a[0] - b[0]);
+      const mergedLitIntervals: [number, number][] = [];
+      for (const interval of mapCheckIntervals) {
+        const last = mergedLitIntervals[mergedLitIntervals.length - 1];
+        if (last !== undefined && interval[0] <= last[1]) last[1] = Math.max(last[1], interval[1]);
+        else mergedLitIntervals.push([...interval]);
+      }
+      const mapCheckLitAt = (time: number) => {
+        let low = 0;
+        let high = mergedLitIntervals.length;
+        while (low < high) {
+          const mid = (low + high) >>> 1;
+          if (mergedLitIntervals[mid]![0] <= time) low = mid + 1;
+          else high = mid;
+        }
+        const interval = mergedLitIntervals[low - 1];
+        return interval !== undefined && interval[1] > time;
+      };
+
       const litState = new Map<number, boolean>();
       let evIdx = 0;
       let darkSince = 0;
@@ -1049,8 +2141,18 @@ export function checkMap(input: CheckInput): MapIssue[] {
           evIdx++;
         }
         const anyLit = [...litState.values()].some(Boolean);
-        if (!anyLit && tBomb - darkSince > 1.5) {
-          add('unlitBomb', 'warn', bomb.b, [bomb.id], `Unlit bomb: all basic lights have been dark for ${fmt(tBomb - darkSince)}`);
+        const lumaticUnlit = !mapCheckProfile && lightEvents.length > 0 && !anyLit && tBomb - darkSince > 1.5;
+        const mapCheckUnlit =
+          mapCheckProfile &&
+          mapCheckEvents !== null &&
+          mapCheckEvents.length > 0 &&
+          !MAPCHECK_V2_ENVIRONMENTS.has(input.environment ?? 'DefaultEnvironment') &&
+          !mapCheckLitAt(tBomb - 0.25);
+        if (lumaticUnlit || mapCheckUnlit) {
+          const text = mapCheckUnlit
+            ? 'Unlit bomb: no basic lights were active in the preceding 250 ms'
+            : `Unlit bomb: all basic lights have been dark for ${fmt(tBomb - darkSince)}`;
+          add('unlitBomb', 'warn', bomb.b, [bomb.id], text);
         }
       }
     }
@@ -1061,7 +2163,7 @@ export function checkMap(input: CheckInput): MapIssue[] {
   const starts: { b: number; end: number; id: string }[] = [
     ...notes.map((note) => ({ b: note.b, end: note.b, id: note.id })),
     ...bombs.map((bomb) => ({ b: bomb.b, end: bomb.b, id: bomb.id })),
-    ...objects.arcs.map((arc) => ({ b: arc.b, end: arc.tb, id: arc.id })),
+    ...(!mapCheckProfile ? objects.arcs.map((arc) => ({ b: arc.b, end: arc.tb, id: arc.id })) : []),
     ...chains.map((chain) => ({ b: chain.b, end: chain.tb, id: chain.id })),
     ...walls.filter((wall) => wall.w > 0 && wall.x < 3 && wall.x + wall.w > 1).map((wall) => ({ b: wall.b, end: wallEnd(wall), id: wall.id })),
   ];
@@ -1069,13 +2171,30 @@ export function checkMap(input: CheckInput): MapIssue[] {
     const first = starts.reduce((a, b) => (b.b < a.b ? b : a));
     const last = starts.reduce((a, b) => (b.end > a.end ? b : a));
     const begin = sec(first.b);
-    const hard = ss ? 1.5 : bl ? 1.33 : 0;
-    if (begin < hard) add('hotStart', 'error', first.b, [first.id], `Hot start: the first object at ${fmt(begin)} (${ss && bl ? 'SS: from 1.5 s, BL: from 1.33 s' : ss ? 'SS: from 1.5 s' : 'BL: from 1.33 s'})`);
-    else if (begin < 2 && bsmgOn) add('hotStart', 'warn', first.b, [first.id], `Hot start: the first object at ${fmt(begin)} — BSMG recommends 2 s or more`);
+    if (mapCheckProfile) {
+      if (begin < 1.5) add('hotStart', 'warn', first.b, [first.id], `Hot start: first interactive object at ${fmt(begin)} (1.5 s or more)`);
+    } else {
+      const hard = ss ? 1.5 : bl ? 1.33 : 0;
+      if (begin < hard) add('hotStart', 'error', first.b, [first.id], `Hot start: the first object at ${fmt(begin)} (${ss && bl ? 'SS: from 1.5 s, BL: from 1.33 s' : ss ? 'SS: from 1.5 s' : 'BL: from 1.33 s'})`);
+      else if (begin < 2 && bsmgOn) add('hotStart', 'warn', first.b, [first.id], `Hot start: the first object at ${fmt(begin)} — BSMG recommends 2 s or more`);
+    }
     const lastSec = sec(last.end);
     const tail = input.songSeconds - lastSec;
-    if ((bl || ss) && tail < 2) add('coldEnd', 'error', last.end, [last.id], `Cold end: ${fmt(Math.max(0, tail))} after the last object (2 s or more is needed)`);
-    else if (ss && tail > 15) {
+    if (mapCheckProfile) {
+      if (tail <= 2) {
+        add('coldEnd', 'info', last.end, [last.id], `Quick outro: ${fmt(Math.max(0, tail))} after the last interactive object (2 s or more)`);
+      }
+      const objectEnd = Math.max(
+        lastSec,
+        ...(input.events ?? []).map((event) => sec(event.beat)),
+      );
+      const emptyOutro = input.songSeconds - objectEnd;
+      if (emptyOutro > 15) {
+        add('longOutro', 'info', last.end, [last.id], `Empty outro: ${fmt(emptyOutro)} after the final object or basic event (15 s or more)`);
+      }
+    } else if ((bl || ss) && tail < 2) {
+      add('coldEnd', 'error', last.end, [last.id], `Cold end: ${fmt(Math.max(0, tail))} after the last object (2 s or more is needed)`);
+    } else if (ss && tail > 15) {
       const outroLit = lightEvents !== null && lightEvents.some((ev) => ev.beat > last.end && isLitEvent(ev) && input.songSeconds - sec(ev.beat) <= 15);
       if (!outroLit) add('longOutro', 'info', last.end, [last.id], `Long outro: ${fmt(tail)} more after the last object — ScoreSaber wants under 15 s without notes and lights`);
     }
@@ -1089,12 +2208,43 @@ export function checkMap(input: CheckInput): MapIssue[] {
     if (ss && input.songSeconds > 600) add('mapLength', 'warn', 0, [], `The song is over 10 minutes — SS doesn't rank it`);
   }
 
+  issues.sort((a, b) => a.beat - b.beat);
+  // MapCheck's output collapses consecutive finds of one section at the same time into one
+  // chip (its deduplicateTime default): a hidden double shows as a single Vision block.
+  // Its parity warning and parity error are separate sections, so the same beat can appear
+  // in both — the split follows the text the parity results carry.
+  if (mapCheckProfile) {
+    const sectionOf = (issue: MapIssue) => {
+      if (issue.rule === 'doubleDirectional' && (issue.text === 'Parity error' || issue.text === 'Parity warning')) {
+        return `${issue.rule}\u0000${issue.text}`;
+      }
+      // MapCheck reports the three arc findings as separate sections.
+      if (issue.rule === 'arcs') {
+        if (issue.text.startsWith('Disconnected arc')) return 'arcs\u0000disconnected';
+        if (issue.text.startsWith('Arc intersects')) return 'arcs\u0000intersect';
+        return 'arcs\u0000improper';
+      }
+      return issue.rule;
+    };
+    const lastBeatBySection = new Map<string, number>();
+    const kept: MapIssue[] = [];
+    for (const issue of issues) {
+      const section = sectionOf(issue);
+      if (lastBeatBySection.get(section) === issue.beat) continue;
+      lastBeatBySection.set(section, issue.beat);
+      kept.push(issue);
+    }
+    issues.length = 0;
+    issues.push(...kept);
+  }
+
   for (const [rule, count] of counts) {
-    if (count > CAP) issues.push({ rule, level: 'info', beat: issues.find((issue) => issue.rule === rule)?.beat ?? 0, ids: [], text: `…and ${String(count - CAP)} more`, key: `more:${rule}` });
+    const limit = countLimits.get(rule) ?? CAP;
+    if (count > limit) issues.push({ rule, level: 'info', beat: issues.find((issue) => issue.rule === rule)?.beat ?? 0, ids: [], text: `…and ${String(count - limit)} more`, key: `more:${rule}` });
   }
   // (a key made of what the issue is about, not of the ids, which are new each time the map is read)
   const described = new Map<string, string>();
   for (const kind of ['notes', 'bombs', 'walls', 'arcs', 'chains'] as const) for (const item of objects[kind] as { id: string; b: number; x: number; y: number }[]) described.set(item.id, `${kind[0]!}${item.b.toFixed(3)}:${String(item.x)}:${String(item.y)}`);
   for (const issue of issues) if (issue.key === '') issue.key = `${issue.rule}@${issue.beat.toFixed(3)}#${issue.ids.map((id) => described.get(id) ?? '').sort().join(';')}`;
-  return issues.sort((a, b) => a.beat - b.beat);
+  return issues;
 }

@@ -6267,10 +6267,13 @@ export class Editor {
     const standards = settings().checkSources;
     const needsLights = !disabled.includes('unlitBomb') || !disabled.includes('insufficientLight') || !disabled.includes('longOutro');
     const gridKey = this.detectedGrid === null ? '' : `${String(this.detectedGrid.bpm)}:${this.detectedGrid.firstBeat.toFixed(4)}`;
-    const key = `${String(this.noteVersion)}|${needsLights ? String(this.version) : '0'}|${this.timingKey}|${gridKey}|${this.row?.key ?? ''}|${String(this.duration)}|${disabled.join(',')}|${standards.join(',')}`;
+    const info = this.row?.infoDifficulty;
+    const environment = this.row?.environmentId ?? 'DefaultEnvironment';
+    const currentNjs = info?.noteJumpSpeed && info.noteJumpSpeed > 0 ? info.noteJumpSpeed : 16;
+    const checkProfile = settings().checkProfile;
+    const key = `${String(this.noteVersion)}|${needsLights ? String(this.version) : '0'}|${this.timingKey}|${gridKey}|${this.row?.key ?? ''}|${environment}|${String(this.duration)}|${String(this.songBpm)}|${String(currentNjs)}|${checkProfile}|${disabled.join(',')}|${standards.join(',')}`;
     if (key !== this.issuesKey) {
       this.issuesKey = key;
-      const info = this.row?.infoDifficulty;
       const halfJump = info === undefined ? undefined : jumpOf(this.songBpm, info.noteJumpSpeed > 0 ? info.noteJumpSpeed : 16, info.noteStartBeatOffset).half;
       const events = needsLights && this.project !== null ? this.bake() : undefined;
       this.issues = checkMap({
@@ -6278,12 +6281,17 @@ export class Editor {
         seconds: (beat) => this.beatToSeconds(beat),
         songSeconds: this.duration,
         difficulty: info?.difficulty,
+        environment,
+        checkProfile,
         disabled,
         standards,
         halfJump,
         events,
         detectedGrid: this.detectedGrid,
         songBpm: this.songBpm,
+        njs: currentNjs,
+        njsDeclared: info?.noteJumpSpeed ?? 0,
+        njsOffset: info?.noteStartBeatOffset ?? 0,
         bpmChangeBeats: this.bpmEvents.map((event) => event.jsonTime),
       });
     }

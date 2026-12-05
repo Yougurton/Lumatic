@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
+import { MAPCHECK_DEFAULT_DISABLED_CHECKS, type CheckProfile } from './check-presets';
 /**
  * The editor's settings (kept in this computer's storage, like the hotkeys): the language, what Ctrl+V
  * does, the 3D view, the timeline, the sound, saving. Read with `settings()`; changed with
@@ -72,6 +73,10 @@ export interface Settings {
   noteHitVolume: number;
   /** The map checker's rules switched off (their ids). */
   disabledChecks: string[];
+  /** MapCheck Default's matching algorithms, or Lumatic's original rule behavior. */
+  checkProfile: CheckProfile;
+  /** The one-time switch of the measured-beat-grid check back on for installs that got it disabled with the old defaults. */
+  beatSyncRestored?: boolean;
   /** Sending to a Quest: adb's path, the headset last picked, its Wi-Fi address, SongCore's folder,
    *  and how the game is made to see the new version. */
   /** adb picked by hand (empty: found — SideQuest's first). */
@@ -128,7 +133,8 @@ export const DEFAULT_SETTINGS: Settings = {
   noteHits: true,
   noteHitsMode: 'all',
   noteHitVolume: 0.6,
-  disabledChecks: [],
+  disabledChecks: [...MAPCHECK_DEFAULT_DISABLED_CHECKS],
+  checkProfile: 'mapcheck',
   checkSources: ['BSMG', 'BL', 'SS'],
   adbPicked: '',
   questSerial: '',
@@ -147,6 +153,18 @@ let current: Settings = { ...DEFAULT_SETTINGS };
 try {
   const stored = JSON.parse(localStorage.getItem(STORAGE) ?? '{}') as Partial<Settings>;
   current = { ...DEFAULT_SETTINGS, ...stored };
+  if (stored.checkProfile === undefined) {
+    // Apply the new default to older installs without re-enabling rules they had already disabled.
+    current.checkProfile = 'mapcheck';
+    current.disabledChecks = [...new Set([...MAPCHECK_DEFAULT_DISABLED_CHECKS, ...(stored.disabledChecks ?? [])])];
+  }
+  if (stored.beatSyncRestored !== true) {
+    // The measured-beat-grid check is Lumatic's own extra, not a MapCheck module: the first
+    // defaults wrongly put it on the disabled list. Turn it back on once; afterwards the
+    // user's own choice wins.
+    current.disabledChecks = current.disabledChecks.filter((rule) => rule !== 'beatSync');
+    current.beatSyncRestored = true;
+  }
   if (stored.noteHitsMode === undefined && stored.noteHits === false) current.noteHitsMode = 'off';
   current.noteHits = current.noteHitsMode !== 'off';
 } catch {

@@ -1545,6 +1545,65 @@
         display: grid;
         gap: 2px;
       }
+      .ni-check-group {
+        padding: 4px 0;
+      }
+      .ni-check-group + .ni-check-group {
+        border-top: 1px solid var(--line);
+        margin-top: 2px;
+      }
+      .ni-check-head {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        font-size: 12px;
+        padding: 2px;
+        border-radius: 4px;
+      }
+      summary.ni-check-head {
+        cursor: pointer;
+        list-style: none;
+      }
+      summary.ni-check-head::-webkit-details-marker {
+        display: none;
+      }
+      summary.ni-check-head::before {
+        content: '▸';
+        color: var(--dim);
+        font-size: 10px;
+        flex: 0 0 auto;
+      }
+      .ni-check-group[open] > summary.ni-check-head::before {
+        content: '▾';
+      }
+      summary.ni-check-head:hover {
+        background: rgba(255, 255, 255, 0.05);
+      }
+      .ni-check-group-name {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .ni-check-group-count {
+        color: var(--dim);
+        font-variant-numeric: tabular-nums;
+        font-size: 11px;
+      }
+      .ni-check-group.has-error .ni-check-head {
+        color: #ff9a9a;
+      }
+      .ni-check-group.has-warn .ni-check-head {
+        color: #f3d79a;
+      }
+      .ni-check-group.has-error .ni-check-group-count,
+      .ni-check-group.has-warn .ni-check-group-count {
+        color: inherit;
+      }
+      .ni-check-group .ni-check-list {
+        margin-top: 3px;
+      }
       .ni-check {
         display: grid;
         grid-template-columns: 16px 42px 1fr;
