@@ -6,7 +6,6 @@ release/
 branding/
 docs/*
 !docs/online-installer.md
-!docs/automation-mcp.md
 !docs/AGENTS.md
 !docs/images/
 !docs/media/

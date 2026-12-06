@@ -90,7 +90,7 @@ Lumatic does not distribute a copy of Beat Saber or bundle game files. The optio
 ### MCP automation and AI provenance
 
 - The desktop app includes an opt-in local automation server (`Lumatic.exe --automation`, bound to `127.0.0.1`) and a zero-dependency stdio MCP bridge ([scripts/lumatic-mcp.mjs](scripts/lumatic-mcp.mjs), bundled as `mcp/lumatic-mcp.mjs` alongside `AGENTS.md` in desktop builds).
-- Compatible AI agents can inspect maps, analyze audio, author lighting/scenes/notes, run dry-run `lumatic_check` validations, copy lightshows across difficulties, and inspect contact sheets — see [docs/automation-mcp.md](docs/automation-mcp.md) and [docs/AGENTS.md](docs/AGENTS.md).
+- Compatible AI agents can inspect maps, analyze audio, author lighting/scenes/notes, run dry-run `lumatic_check` validations, copy lightshows across difficulties, and inspect contact sheets — see [docs/AGENTS.md](docs/AGENTS.md).
 - Whenever a map is created or edited through MCP tools, Lumatic automatically records AI assistance per domain (`notes`, `lights`, `scene`) in `Info.dat` (including an `AI-assist` entry in `_contributors`) and warns before BeatSaver export so BeatSaver's AI-mapping disclosure rules are respected.
 
 ## Beat Saber formats and mod ecosystem
@@ -199,7 +199,7 @@ src/engine/     3D renderer and Beat Saber environment / lighting / Noodle engin
 src/web/        Public website, i18n, mobile gate, and offline Service Worker
 src/shared/     Shared data (e.g. Boosty supporters list)
 public/         Static assets, website font (Sofia Sans), built-in & Chroma environments
-docs/           User/agent docs (AGENTS.md, automation-mcp.md, online-installer.md)
+docs/           User/agent docs (AGENTS.md, online-installer.md)
 licenses/       Third-party license texts (libogg, libvorbis, BeatSaber-MapCheck)
 scripts/        MCP stdio bridge, notices generator, game-env converter, release scripts
 tests/          Automated unit and integration tests

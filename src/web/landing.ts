@@ -1068,12 +1068,12 @@ if (newsSection !== null && typeof IntersectionObserver === 'function') {
 }
 
 /* ==========================================================================
-   Full-page section scroll for Hero <-> Features (desktop + mobile)
+   Full-page section scroll for Hero <-> next section (desktop + mobile)
    ========================================================================== */
 function initHeroPageScroll() {
   const hero = document.querySelector<HTMLElement>('.st-hero');
-  const features = document.getElementById('features');
-  if (hero === null || features === null) return;
+  const nextSection = (hero?.nextElementSibling as HTMLElement | null) ?? document.getElementById('why') ?? document.getElementById('features');
+  if (hero === null || nextSection === null) return;
 
   let lockUntil = 0;
   const scrollBehavior = (): ScrollBehavior => (reducedMotion ? 'auto' : 'smooth');
@@ -1083,20 +1083,20 @@ function initHeroPageScroll() {
     const now = performance.now();
     const y = window.scrollY;
     const heroBottom = hero.offsetTop + hero.offsetHeight;
-    const featuresTop = features.offsetTop;
+    const nextTop = nextSection.offsetTop;
 
     const inHero = y < heroBottom - 80;
-    const atFeaturesTop = !inHero && y >= featuresTop - 120 && y <= featuresTop + 140;
+    const atNextTop = !inHero && y >= nextTop - 120 && y <= nextTop + 140;
 
-    if (!inHero && !atFeaturesTop) return false;
+    if (!inHero && !atNextTop) return false;
     if (now < lockUntil) return true;
 
     if (inHero && down) {
       lockUntil = now + 700;
-      window.scrollTo({ top: featuresTop, behavior: scrollBehavior() });
+      window.scrollTo({ top: nextTop, behavior: scrollBehavior() });
       return true;
     }
-    if (atFeaturesTop && !down) {
+    if (atNextTop && !down) {
       lockUntil = now + 700;
       window.scrollTo({ top: 0, behavior: scrollBehavior() });
       return true;
