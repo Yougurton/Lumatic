@@ -226,7 +226,7 @@ Complete attribution and license texts are in [THIRD_PARTY_NOTICES.md](THIRD_PAR
 
 ## Community, feedback, and support
 
-- **Discord:** [discord.gg/72eXkyKQB7](https://discord.gg/72eXkyKQB7) — questions, updates, and mapping/lighting discussion.
+- [**Discord:**](https://discord.gg/unGxjhVc8w) — questions, updates, and mapping/lighting discussion.
 - **Bug reports & feature requests:** [GitHub Issues](https://github.com/Yougurton/Lumatic/issues) (please include Lumatic version, OS/browser, Beat Saber environment, steps to reproduce, and logs or a minimal example — do not upload copyrighted Beat Saber game files).
 - **Support development:** [Boosty (boosty.to/yougurton)](https://boosty.to/yougurton).
 
