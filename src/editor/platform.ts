@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-import type { PreviewSnapshot, PreviewTick, RemoteEditorPatch } from './preview-state';
+import type { PreviewSnapshot, PreviewTick, RemoteEditorPatch } from './preview/preview-state';
 
 /**
  * Files: in the desktop app through Electron (electron/preload.ts → window.chroeditorNative), in a
@@ -251,7 +251,10 @@ export const gameEnvironments = () => window.chroeditorNative?.game;
 declare global {
   interface Window {
     chroeditorNative?: NativeApi;
+    __lumaticGateBlocked?: boolean;
     __lumaticOfflineReady?: boolean;
+    __lumaticOfflineSetup?: Promise<boolean>;
+    __lumaticSwRegistration?: Promise<ServiceWorkerRegistration | undefined>;
     __chroeditorTestFolder?: Record<string, string | ArrayBuffer>;
     /** Tests: where a new map goes. */
     __chroeditorNewFolder?: Record<string, string | ArrayBuffer>;

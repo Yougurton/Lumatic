@@ -1,46 +1,46 @@
 // SPDX-License-Identifier: GPL-2.0-only
 import { Editor } from './editor/editor';
-import { refreshGameEnvironments } from './editor/game-environments';
-import { Inspector } from './editor/inspector';
-import { encodeOgg, findBpm } from './editor/audio-tools';
-import { GlsEditor } from './editor/gls-editor';
-import { RingEditor } from './editor/ring-editor';
-import { Library } from './editor/library';
-import { mapSettingsDialog } from './editor/map-settings';
-import { colorsDialog } from './editor/colors-dialog';
-import { environmentDialog } from './editor/environment-dialog';
-import { newMapDialog } from './editor/new-map';
-import { mapLibraryDialog } from './editor/map-library';
-import { canSendToQuest, questDialog } from './editor/quest-dialog';
+import { refreshGameEnvironments } from './editor/scene/game-environments';
+import { Inspector } from './editor/lighting/inspector';
+import { encodeOgg, findBpm } from './editor/audio/audio-tools';
+import { GlsEditor } from './editor/lighting/gls-editor';
+import { RingEditor } from './editor/lighting/ring-editor';
+import { Library } from './editor/lighting/library';
+import { mapSettingsDialog } from './editor/map/map-settings';
+import { colorsDialog } from './editor/map/colors-dialog';
+import { environmentDialog } from './editor/scene/environment-dialog';
+import { newMapDialog } from './editor/map/new-map';
+import { mapLibraryDialog } from './editor/map/map-library';
+import { canSendToQuest, questDialog } from './editor/map/quest-dialog';
 import { copyMapToWip, isDesktop, openMapFolder, openRecentFolder, recentFolders, rememberMapFolder, saveFileAs, type MapFolder } from './editor/platform';
-import { Preview } from './editor/preview';
-import { MAX_RATE, MIN_RATE, Timeline } from './editor/timeline';
-import { adjustDialog } from './editor/adjust-dialog';
-import { actionFor, comboOf } from './editor/hotkeys';
-import { ask, choose } from './editor/menu';
+import { Preview } from './editor/preview/preview';
+import { MAX_RATE, MIN_RATE, Timeline } from './editor/lighting/timeline';
+import { adjustDialog } from './editor/lighting/adjust-dialog';
+import { actionFor, comboOf } from './editor/ui/hotkeys';
+import { ask, choose } from './editor/ui/menu';
 import type { StartMode } from './editor/model';
 import { installTranslation, language, tr } from './editor/i18n';
-import { Clicks } from './editor/clicks';
-import { onSettings, settings } from './editor/settings';
-import { beatsLabel, GRIDS } from './editor/grids';
-import { settingsDialog } from './editor/settings-dialog';
+import { Clicks } from './editor/audio/clicks';
+import { onSettings, setSettings, settings, wheelModifierLabels } from './editor/ui/settings';
+import { beatsLabel, GRIDS } from './editor/ui/grids';
+import { settingsDialog } from './editor/ui/settings-dialog';
 import { setRingTickRate } from './engine/core/lighting/ring-motion';
-import { NotePanel } from './editor/note-panel';
-import { NoteInspector } from './editor/note-inspector';
-import { FlyCamera } from './editor/fly-camera';
-import { DetachedPreview } from './editor/detached-preview';
-import { collectBeatSaverNotices, packForBeatSaver, packName, type BeatSaverNotice } from './editor/beatsaver';
-import { summarizeAiProvenance } from './editor/ai-provenance';
-import { usesNoodlePlaces } from './editor/notes';
+import { RendererLifecycle } from './engine/renderer/renderer-lifecycle';
+import { NotePanel } from './editor/notes/note-panel';
+import { NoteInspector } from './editor/notes/note-inspector';
+import { FlyCamera } from './editor/preview/fly-camera';
+import { DetachedPreview } from './editor/preview/detached-preview';
+import { collectBeatSaverNotices, packForBeatSaver, packName, type BeatSaverNotice } from './editor/map/beatsaver';
+import { summarizeAiProvenance } from './editor/map/ai-provenance';
+import { usesNoodlePlaces } from './editor/notes/notes';
 import { startUpdates } from './editor/updates';
-import { EnvPanel, SHAPE_NAMES } from './editor/env-panel';
-import { EnvView, type GizmoMode } from './editor/env-view';
-import { findPreset, fragmentRequirements, hasMods, SHAPES } from './editor/environment-mods';
-import { showMenu } from './editor/menu';
-import { SmoothScroll } from './editor/smooth-scroll';
-import { NoteTrack, TRACK_POSE } from './editor/note-track';
-import { mirrorObjects } from './editor/notes-timeline';
-import { setSettings } from './editor/settings';
+import { EnvPanel, SHAPE_NAMES } from './editor/scene/env-panel';
+import { EnvView, type GizmoMode } from './editor/scene/env-view';
+import { findPreset, fragmentRequirements, hasMods, SHAPES } from './editor/scene/environment-mods';
+import { showMenu } from './editor/ui/menu';
+import { SmoothScroll } from './editor/ui/smooth-scroll';
+import { NoteTrack, TRACK_POSE } from './editor/notes/note-track';
+import { mirrorObjects } from './editor/notes/notes-timeline';
 import { createAutomationRpc } from './editor/automation-api';
 
 // (the rings ticking as often as the settings say the game's do)
@@ -381,8 +381,14 @@ const saveButton = byId<HTMLButtonElement>('save');
 const recentSelect = byId<HTMLSelectElement>('recent');
 const offlineUpdateButton = byId<HTMLButtonElement>('offline-update');
 
-if (!isDesktop() && window.__lumaticOfflineReady === false) {
-  editor.setStatus(tr('Offline support could not be prepared. Stay online while editing.'));
+if (!isDesktop()) {
+  const warnOffline = () => editor.setStatus(tr('Offline support could not be prepared. Stay online while editing.'));
+  if (window.__lumaticOfflineReady === false) warnOffline();
+  else if (window.__lumaticOfflineSetup !== undefined) {
+    void window.__lumaticOfflineSetup.then((ready) => {
+      if (!ready) warnOffline();
+    });
+  }
 }
 
 function formatTime(seconds: number) {
@@ -439,17 +445,17 @@ function showSelection() {
   }
 }
 
-// frames a second, counted over the last half second (the 3D view draws once a frame)
+// frames a second actually rendered by the 3D view, counted over the last half second
 const fpsLabel = byId('fps');
-let fpsFrames = 0;
+let fpsRendered = RendererLifecycle.renderedFrames;
 let fpsSince = performance.now();
 function countFrame(now: number) {
-  fpsFrames++;
   if (now - fpsSince < 500) return;
   const on = settings().fps;
   fpsLabel.hidden = !on;
-  if (on) fpsLabel.textContent = `${String(Math.round((fpsFrames * 1000) / (now - fpsSince)))} FPS`;
-  fpsFrames = 0;
+  const currentRendered = RendererLifecycle.renderedFrames;
+  if (on) fpsLabel.textContent = `${String(Math.round(((currentRendered - fpsRendered) * 1000) / (now - fpsSince)))} FPS`;
+  fpsRendered = currentRendered;
   fpsSince = now;
 }
 
@@ -602,7 +608,7 @@ recentSelect.addEventListener('change', () => {
 
 if (!isDesktop() && 'serviceWorker' in navigator) {
   const scope = new URL('./', document.baseURI).pathname;
-  void navigator.serviceWorker.getRegistration(scope).then((registration) => {
+  void (window.__lumaticSwRegistration ?? navigator.serviceWorker.getRegistration(scope)).then((registration) => {
     if (registration === undefined) return;
 
     const showIfWaiting = () => {
@@ -666,9 +672,15 @@ byId('map-colors').addEventListener('click', () => void colorsDialog(editor));
 byId('undo').addEventListener('click', () => editor.undo());
 byId('redo').addEventListener('click', () => editor.redo());
 playButton.addEventListener('click', () => editor.togglePlay());
+const syncZoomTooltips = () => {
+  const zoomKey = wheelModifierLabels().zoom;
+  byId('zoom-out').title = tr('Zoom out ({0}+wheel)', zoomKey);
+  byId('zoom-in').title = tr('Zoom in ({0}+wheel)', zoomKey);
+};
 byId('zoom-in').addEventListener('click', () => timeline.zoom(1.5));
 byId('bookmark').addEventListener('click', () => void timeline.addBookmarkHere());
 byId('zoom-out').addEventListener('click', () => timeline.zoom(1 / 1.5));
+syncZoomTooltips();
 byId('zoom-fit').addEventListener('click', () => timeline.fit());
 byId('quest').hidden = !canSendToQuest();
 byId('quest').addEventListener('click', () => questDialog(editor, save));
@@ -817,6 +829,7 @@ onSettings((now, before) => {
     editor.ringTimingChanged();
   }
   if (now.paste !== before.paste || now.follow !== before.follow) timeline.redraw();
+  if (now.wheelGrid !== before.wheelGrid) syncZoomTooltips();
 });
 
 /** The editor started again (the language, the reflections): with the same map and difficulty open

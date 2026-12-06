@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
-import type { AiProvenance } from './ai-provenance';
-import type { EnvironmentFragment, EnvironmentMods } from './environment-mods';
-import type { Effect } from './effects';
-import type { RingBlock } from './rings';
-import type { SceneEffectPreset } from './scene-presets';
+import type { AiProvenance } from './map/ai-provenance';
+import type { EnvironmentFragment, EnvironmentMods } from './scene/environment-mods';
+import type { Effect } from './lighting/effects';
+import type { RingBlock } from './lighting/rings';
+import type { SceneEffectPreset } from './scene/scene-presets';
 
 /**
  * The editor's own picture of a lightshow (what the project file keeps): light clips on the

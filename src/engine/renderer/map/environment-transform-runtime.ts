@@ -72,6 +72,7 @@ const degToRad = Math.PI / 180;
 
 export class EnvironmentTransformRuntime {
   private readonly rotationQuaternion = new Quaternion();
+  private readonly scratchQuaternion = new Quaternion();
   private readonly rotationAxis = new Vector3();
   private readonly changedMatrices = new Set<Object3D>();
   private glsRotationRuntime: GlsRotationRuntime[] = [];
@@ -87,7 +88,7 @@ export class EnvironmentTransformRuntime {
     jsonTimeToSongBpmTime: (jsonTime: number) => number,
     eventsForType: (eventType: number) => MapRenderData['lightEvents'],
   ) {
-    this.menuLightshow = null;
+    this.clear();
     this.ringRuntime = environment.ringGroups.map((group) => {
       const runtime: RingRuntime = { group };
       if (group.rotationConfig !== undefined && group.rotationEventType !== undefined) {
@@ -198,6 +199,26 @@ export class EnvironmentTransformRuntime {
   }
 
   clear() {
+    this.changedMatrices.clear();
+    for (const runtime of this.glsRotationRuntime) {
+      for (const { target, value } of runtime.initial) {
+        target.quaternion.copy(value);
+        this.changedMatrices.add(target);
+      }
+    }
+    for (const runtime of this.glsTranslationRuntime) {
+      for (const { target, value } of runtime.initial) {
+        if (runtime.entry.axis === 0) target.position.x = value.x;
+        else if (runtime.entry.axis === 1) target.position.y = value.y;
+        else target.position.z = value.z;
+        this.changedMatrices.add(target);
+      }
+    }
+    for (const runtime of this.glsFxRuntime) {
+      for (const target of runtime.targets) target.reset();
+    }
+    for (const target of this.changedMatrices) target.updateMatrix();
+    this.changedMatrices.clear();
     this.menuLightshow = null;
     this.glsRotationRuntime = [];
     this.glsTranslationRuntime = [];
@@ -213,13 +234,24 @@ export class EnvironmentTransformRuntime {
     }
     const changed = this.changedMatrices;
     changed.clear();
+    const setQuatChecked = (target: Object3D, q: Quaternion) => {
+      if (
+        target.quaternion.x !== q.x ||
+        target.quaternion.y !== q.y ||
+        target.quaternion.z !== q.z ||
+        target.quaternion.w !== q.w
+      ) {
+        target.quaternion.copy(q);
+        changed.add(target);
+      }
+    };
     for (const runtime of this.rotationRuntime) {
       const rotation = runtime.rotation;
       const angle = (full ? runtime.full : runtime.resting)(beat);
       this.rotationAxis.fromArray(rotation.axis).normalize();
       this.rotationQuaternion.setFromAxisAngle(this.rotationAxis, angle * degToRad);
-      rotation.target.quaternion.fromArray(rotation.startRotation).multiply(this.rotationQuaternion);
-      changed.add(rotation.target);
+      this.scratchQuaternion.fromArray(rotation.startRotation).multiply(this.rotationQuaternion);
+      setQuatChecked(rotation.target, this.scratchQuaternion);
     }
     for (const runtime of this.ringRuntime) {
       const group = runtime.group;
@@ -227,8 +259,8 @@ export class EnvironmentTransformRuntime {
       if (rotationSampler !== undefined) {
         const rotations = rotationSampler(beat);
         group.rings.forEach((ring, index) => {
-          ring.target.quaternion.setFromAxisAngle(zAxis, (rotations[index] ?? 0) * degToRad);
-          changed.add(ring.target);
+          this.scratchQuaternion.setFromAxisAngle(zAxis, (rotations[index] ?? 0) * degToRad);
+          setQuatChecked(ring.target, this.scratchQuaternion);
         });
       }
       const positionSampler = full ? runtime.fullPosition : runtime.restingPosition;
@@ -236,18 +268,24 @@ export class EnvironmentTransformRuntime {
         const positions = positionSampler(beat);
         const initial = group.positionConfig?.initialPositions ?? [];
         group.rings.forEach((ring, index) => {
+          let px: number;
+          let py: number;
+          let pz: number;
           if (ring.target.parent?.name.startsWith('__chroma_track_') === true) {
             // (a ring on a Chroma track: its wrapper stands where the ring started; the ring moves
             // along its own axis from there — Chroma's TrackLaneRingOffset)
-            ring.target.position.set(0, 0, -((positions[index] ?? 0) - (initial[index] ?? 0)));
+            px = 0;
+            py = 0;
+            pz = -((positions[index] ?? 0) - (initial[index] ?? 0));
           } else {
-            ring.target.position.set(
-              ring.positionOffset[0],
-              ring.positionOffset[1],
-              -(positions[index] ?? ring.positionOffset[2]),
-            );
+            px = ring.positionOffset[0];
+            py = ring.positionOffset[1];
+            pz = -(positions[index] ?? ring.positionOffset[2]);
           }
-          changed.add(ring.target);
+          if (ring.target.position.x !== px || ring.target.position.y !== py || ring.target.position.z !== pz) {
+            ring.target.position.set(px, py, pz);
+            changed.add(ring.target);
+          }
         });
       }
     }
@@ -255,8 +293,7 @@ export class EnvironmentTransformRuntime {
       const firstEventTime = runtime.tween[0]?.time;
       if (!full || firstEventTime === undefined || beat < firstEventTime) {
         for (const { target, value } of runtime.initial) {
-          target.quaternion.copy(value);
-          changed.add(target);
+          setQuatChecked(target, value);
         }
         continue;
       }
@@ -266,8 +303,7 @@ export class EnvironmentTransformRuntime {
       this.rotationAxis.set(axis === 0 ? -1 : 0, axis === 1 ? -1 : 0, axis === 2 ? 1 : 0);
       this.rotationQuaternion.setFromAxisAngle(this.rotationAxis, angle * degToRad);
       for (const target of runtime.entry.targets) {
-        target.quaternion.copy(this.rotationQuaternion);
-        changed.add(target);
+        setQuatChecked(target, this.rotationQuaternion);
       }
     }
     for (const runtime of this.glsTranslationRuntime) {
@@ -275,19 +311,27 @@ export class EnvironmentTransformRuntime {
       if (!full || firstEventTime === undefined || beat < firstEventTime) {
         // (only its own axis: a transform may be moved along another axis by another entry)
         for (const { target, value } of runtime.initial) {
-          if (runtime.entry.axis === 0) target.position.x = value.x;
-          else if (runtime.entry.axis === 1) target.position.y = value.y;
-          else target.position.z = value.z;
-          changed.add(target);
+          if (runtime.entry.axis === 0) {
+            if (target.position.x !== value.x) { target.position.x = value.x; changed.add(target); }
+          } else if (runtime.entry.axis === 1) {
+            if (target.position.y !== value.y) { target.position.y = value.y; changed.add(target); }
+          } else if (target.position.z !== value.z) {
+            target.position.z = value.z;
+            changed.add(target);
+          }
         }
         continue;
       }
       const value = sampleGlsFloat(runtime.tween, beat);
       for (const target of runtime.entry.targets) {
-        if (runtime.entry.axis === 0) target.position.x = value;
-        else if (runtime.entry.axis === 1) target.position.y = value;
-        else target.position.z = -value;
-        changed.add(target);
+        if (runtime.entry.axis === 0) {
+          if (target.position.x !== value) { target.position.x = value; changed.add(target); }
+        } else if (runtime.entry.axis === 1) {
+          if (target.position.y !== value) { target.position.y = value; changed.add(target); }
+        } else if (target.position.z !== -value) {
+          target.position.z = -value;
+          changed.add(target);
+        }
       }
     }
     for (const runtime of this.glsFxRuntime) {

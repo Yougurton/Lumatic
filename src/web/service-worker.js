@@ -60,19 +60,14 @@ async function editorNavigation(request) {
   } catch {
     cache = null;
   }
+  // Cache-first keeps editor.html locked to this service worker's precached chunk set so a
+  // newer deployment waiting to activate cannot overwrite editor.html inside the active cache.
+  const cached = cache === null ? undefined : await cache.match(editorUrl, { ignoreVary: true });
+  if (cached !== undefined) return cached;
+
   try {
-    const response = await fetch(request);
-    if (response.ok && cache !== null) {
-      try {
-        await cache.put(editorUrl, response.clone());
-      } catch {
-        // Keep the online page usable if browser storage is full or unavailable.
-      }
-    }
-    return response;
+    return await fetch(request);
   } catch {
-    const cached = cache === null ? undefined : await cache.match(editorUrl, { ignoreVary: true });
-    if (cached !== undefined) return cached;
     return new Response('Lumatic is unavailable offline. Open the editor once while connected to prepare it for offline use.', {
       status: 503,
       headers: { 'Content-Type': 'text/plain; charset=utf-8' },

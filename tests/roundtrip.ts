@@ -3,8 +3,8 @@ import { parseInfo } from '../src/engine/core/beatmap/info';
 import { parseDifficulty } from '../src/engine/core/beatmap/parse';
 import { createBasicLightTimeline, customLightIds, sampleBasicLightTimeline, resolveBasicLightColor, resolveBasicLightAlpha } from '../src/engine/core/lighting/basic-light';
 import type { BasicEvent } from '../src/engine/core/beatmap/types';
-import { importEvents } from '../src/editor/import';
-import { bakeLights } from '../src/editor/bake';
+import { importEvents } from '../src/editor/lighting/import';
+import { bakeLights } from '../src/editor/lighting/bake';
 import { isLightType } from '../src/editor/model';
 
 const dir = process.argv[2]!;

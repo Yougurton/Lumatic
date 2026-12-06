@@ -47,7 +47,9 @@ uniform float _VertexDisplacementMaskMultiplier;
 uniform float _VertexDisplacementMaskOffset;
 uniform float _TimeSeconds;
 uniform float _SongTime;
+#ifndef USE_ENV_INSTANCING
 uniform float _TimeOffset;
+#endif
 #endif
 uniform vec3 _DisplacementAxisMultiplier;
 uniform float _DisplacementStrength;
@@ -73,8 +75,19 @@ varying vec4 vVertexColor;
 #if defined(MESH_PACKING) || defined(USE_SECONDARY_UV)
 attribute vec2 uv1;
 #endif
+#ifdef USE_ENV_INSTANCING
+attribute vec4 aInstanceEmission;
+attribute float aInstanceTimeOffset;
+varying vec4 vEnvInstanceEmission;
+varying float vEnvTimeOffset;
+#define _TimeOffset vEnvTimeOffset
+#endif
 
 void main() {
+  #ifdef USE_ENV_INSTANCING
+  vEnvInstanceEmission = aInstanceEmission;
+  vEnvTimeOffset = aInstanceTimeOffset;
+  #endif
   vec3 localPosition = position;
   vec3 localNormal = normal;
   mat3 instanceBasis = mat3(1.0);
@@ -383,8 +396,16 @@ uniform vec2 _SecondaryEmissionMaskSpeed;
 uniform float _PrimaryEmissionGain;
 uniform float _SecondaryEmissionGain;
 uniform float _ReflectionIntensity;
+#ifdef USE_ENV_INSTANCING
+varying vec4 vEnvInstanceEmission;
+varying float vEnvTimeOffset;
+#define _EmissionTexColor (vEnvInstanceEmission.rgb)
+#define _EmissionTexColorAlpha (vEnvInstanceEmission.a)
+#define _TimeOffset vEnvTimeOffset
+#else
 uniform vec3 _EmissionTexColor;
 uniform float _EmissionTexColorAlpha;
+#endif
 #ifdef EMISSION_COLOR_GRADIENT
 uniform sampler2D _EmissionGradientTex;
 uniform float _EmissionGradientPosition;
@@ -432,7 +453,9 @@ uniform float _EmissionTexBloomIntensity;
 uniform float _EmissionTexWhiteBoostMultiplier;
 uniform float _TimeSeconds;
 uniform float _SongTime;
+#ifndef USE_ENV_INSTANCING
 uniform float _TimeOffset;
+#endif
 uniform float _FogStartOffset;
 uniform float _FogScale;
 #ifdef EMISSION_SOURCE_SDF

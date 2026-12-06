@@ -44,11 +44,26 @@ const say = (russian: string, englishText: string) => (english ? englishText : r
 
 const recentFile = () => path.join(app.getPath('userData'), 'recent-folders.json');
 
+function isWithin(root: string, target: string) {
+  const relative = path.relative(path.resolve(root), path.resolve(target));
+  return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative));
+}
+
+function openExternalSafe(rawUrl: string) {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      void shell.openExternal(parsed.toString());
+    }
+  } catch {
+    // ignore malformed external URLs
+  }
+}
+
 function allowed(target: string) {
   const resolved = path.resolve(target);
   for (const root of allowedRoots) {
-    const relative = path.relative(root, resolved);
-    if (relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative))) return true;
+    if (isWithin(root, resolved)) return true;
   }
   return false;
 }
@@ -111,7 +126,7 @@ function createWindow(reopen?: string) {
   });
   // (links open in the browser, not in the editor's window)
   window.webContents.setWindowOpenHandler(({ url }) => {
-    void shell.openExternal(url);
+    openExternalSafe(url);
     return { action: 'deny' };
   });
   // what goes wrong, into the log
@@ -233,12 +248,13 @@ void app.whenReady().then(() => {
   protocol.handle('app', (request) => {
     const url = new URL(request.url);
     let file = path.normalize(path.join(distRoot, decodeURIComponent(url.pathname)));
-    if (!file.startsWith(distRoot)) return new Response('forbidden', { status: 403 });
+    if (!isWithin(distRoot, file)) return new Response('forbidden', { status: 403 });
     // (an environment made from the user's game: in their data folder, not in the app)
-    const environments = path.join(distRoot, 'environments') + path.sep;
-    if (file.startsWith(environments) && !existsSync(file)) {
-      const made = path.normalize(path.join(importedFolder(), file.slice(environments.length)));
-      if (made.startsWith(importedFolder() + path.sep) && existsSync(made)) file = made;
+    const environments = path.join(distRoot, 'environments');
+    if (isWithin(environments, file) && !existsSync(file)) {
+      const relative = path.relative(environments, file);
+      const made = path.normalize(path.join(importedFolder(), relative));
+      if (isWithin(importedFolder(), made) && existsSync(made)) file = made;
     }
     return net.fetch(pathToFileURL(file).toString()).then((response) => {
       if (!file.endsWith('.html')) return response;
@@ -401,11 +417,19 @@ void app.whenReady().then(() => {
     return shell.openPath(logFolder());
   });
   // updates: the newest release asked about, downloaded, put in place
+  let checkedAsset: { url: string; size: number } | null = null;
   let downloaded: string | null = null;
-  ipcMain.handle('update-check', () => checkForUpdate());
+  ipcMain.handle('update-check', async () => {
+    const info = await checkForUpdate();
+    checkedAsset = info.asset === null ? null : { url: info.asset.url, size: info.asset.size };
+    return info;
+  });
   ipcMain.handle('update-can-install', () => canInstall());
-  ipcMain.handle('update-download', async (event, url: string, size: number) => {
-    downloaded = await downloadUpdate(url, size, (done) => {
+  ipcMain.handle('update-download', async (event, url: string, _size: number) => {
+    if (checkedAsset === null || url !== checkedAsset.url) {
+      throw new Error('update URL does not match the last checked GitHub release');
+    }
+    downloaded = await downloadUpdate(checkedAsset.url, checkedAsset.size, (done) => {
       if (!event.sender.isDestroyed()) event.sender.send('update-progress', done);
     });
     return true;

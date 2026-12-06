@@ -2,7 +2,7 @@
 import type { Editor } from './editor';
 import { tr } from './i18n';
 import type { UpdateInfo } from './platform';
-import { setSettings, settings } from './settings';
+import { setSettings, settings } from './ui/settings';
 
 /**
  * Updates: the newest release of Lumatic asked about at the start (or by hand, in the settings); a

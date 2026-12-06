@@ -3,7 +3,7 @@ import { app, BrowserWindow, shell, type WebContents } from 'electron';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { log } from './log';
-import type { PreviewSnapshot, PreviewTick, RemoteEditorPatch } from '../src/editor/preview-state';
+import type { PreviewSnapshot, PreviewTick, RemoteEditorPatch } from '../src/editor/preview/preview-state';
 
 interface PreviewPreferences {
   width: number;
@@ -126,7 +126,14 @@ export class PreviewWindowManager {
       }
     });
     window.webContents.setWindowOpenHandler(({ url }) => {
-      void shell.openExternal(url);
+      try {
+        const parsed = new URL(url);
+        if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+          void shell.openExternal(parsed.toString());
+        }
+      } catch {
+        // ignore malformed external URLs
+      }
       return { action: 'deny' };
     });
     window.webContents.on('console-message', (details) => {

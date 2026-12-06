@@ -1,4 +1,4 @@
-import { chainFromNote, directionOf, type MapNote } from '../src/editor/notes';
+import { chainFromNote, directionOf, type MapNote } from '../src/editor/notes/notes';
 
 /**
  * Chains: made from one note (its tail along the arrow), the head's arrow turned to where the tail is.

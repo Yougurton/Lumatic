@@ -1,5 +1,5 @@
-import { soundLevels, splitHz, type SoundSettings, type SoundSource } from '../src/editor/sound-effect';
-import { buildEffect, type Effect } from '../src/editor/effects';
+import { soundLevels, splitHz, type SoundSettings, type SoundSource } from '../src/editor/audio/sound-effect';
+import { buildEffect, type Effect } from '../src/editor/lighting/effects';
 
 let checks = 0;
 let failures = 0;

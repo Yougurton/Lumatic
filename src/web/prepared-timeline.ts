@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
-import { clipRank, type SchemeColors } from '../editor/bake';
-import type { Effect } from '../editor/effects';
+import { clipRank, type SchemeColors } from '../editor/lighting/bake';
+import type { Effect } from '../editor/lighting/effects';
 import { tr } from '../editor/i18n';
-import { laserEvents } from '../editor/lasers';
+import { laserEvents } from '../editor/lighting/lasers';
 import {
   clipLights,
   clipPriority,
@@ -15,7 +15,7 @@ import {
   type LightRef,
   type RawEvent,
 } from '../editor/model';
-import { lightGroupName, otherEventName } from '../editor/names';
+import { lightGroupName, otherEventName } from '../editor/map/names';
 import {
   chromaMoveBeats,
   isBarRing,
@@ -28,8 +28,8 @@ import {
   ringDelay,
   type RingBlock,
   type RingPose,
-} from '../editor/rings';
-import { drawTimelineEffectChild, timelineClipColor } from '../editor/timeline-effect-clips';
+} from '../editor/lighting/rings';
+import { drawTimelineEffectChild, timelineClipColor } from '../editor/lighting/timeline-effect-clips';
 
 export type PreparedEventTuple = [
   beat: number,

@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-only
-import { NO_ADJUSTMENT, type Adjustment } from './adjust';
-import { checkMap } from './checks';
-import { checkScene } from './env-checks';
-import { jumpOf } from './jump';
-import { ARRAY_KINDS, arrayCount, defaultArray, type ArrayKind, type SceneArray } from './env-array';
-import { ALL_PARTS, MOTION_KINDS, type AnimKey, type AnimPart, type MotionKind, type SceneAnim, type SceneMotion } from './env-anim';
+import { NO_ADJUSTMENT, type Adjustment } from './lighting/adjust';
+import { absorbAiSummary, summarizeAiProvenance } from './map/ai-provenance';
+import { checkMap } from './notes/checks';
+import { checkScene } from './scene/env-checks';
+import { jumpOf } from './notes/jump';
+import { ARRAY_KINDS, arrayCount, defaultArray, type ArrayKind, type SceneArray } from './scene/env-array';
+import { ALL_PARTS, MOTION_KINDS, type AnimKey, type AnimPart, type MotionKind, type SceneAnim, type SceneMotion } from './scene/env-anim';
 import {
   PRESETS as ENV_PRESETS,
   SHADERS,
@@ -22,13 +23,13 @@ import {
   type SceneObject,
   type ScenePivot,
   type TubeValues,
-} from './environment-mods';
-import { EFFECTS as LIGHT_EFFECT_CARDS } from './effect-cards';
-import type { Effect, EffectKind, EffectParams } from './effects';
-import { newColorBox, newRotationBox, type GlsData } from './gls';
-import { DEFAULT_LASER_MOVE, type LaserMove } from './lasers';
-import { colorsOf, type MapColors } from './map-colors';
-import { difficultyFile, loadProject, projectFileName } from './map-io';
+} from './scene/environment-mods';
+import { EFFECTS as LIGHT_EFFECT_CARDS } from './lighting/effect-cards';
+import type { Effect, EffectKind, EffectParams } from './lighting/effects';
+import { newColorBox, newRotationBox, type GlsData } from './lighting/gls';
+import { DEFAULT_LASER_MOVE, type LaserMove } from './lighting/lasers';
+import { colorsOf, type MapColors } from './map/map-colors';
+import { difficultyFile, loadProject, projectFileName } from './map/map-io';
 import {
   findGroup,
   groupLights,
@@ -43,9 +44,9 @@ import {
   type Rgb,
   type StartMode,
 } from './model';
-import { emptyObjects, type MapArc, type MapBomb, type MapChain, type MapNote, type MapObjects, type MapWall, type ObjectKind } from './notes';
-import { pickOnsets } from './onsets';
-import { appPresets, insertPreset, mapPresets } from './presets';
+import { emptyObjects, type MapArc, type MapBomb, type MapChain, type MapNote, type MapObjects, type MapWall, type ObjectKind } from './notes/notes';
+import { pickOnsets } from './audio/onsets';
+import { appPresets, insertPreset, mapPresets } from './lighting/presets';
 import {
   DEFAULT_GLITCH,
   DEFAULT_SPIN,
@@ -59,14 +60,14 @@ import {
   newZoomBlock,
   type RingBlock,
   type RingPose,
-} from './rings';
-import { SCENE_EFFECT_CARDS } from './scene-effect-cards';
-import { captureScenePresetFromSelection, deleteScenePreset, loadScenePresets, upsertScenePreset, type SceneEffectPreset } from './scene-presets';
-import { settings } from './settings';
-import { soundLevels } from './sound-effect';
+} from './lighting/rings';
+import { SCENE_EFFECT_CARDS } from './scene/scene-effect-cards';
+import { captureScenePresetFromSelection, deleteScenePreset, loadScenePresets, upsertScenePreset, type SceneEffectPreset } from './scene/scene-presets';
+import { settings } from './ui/settings';
+import { soundLevels } from './audio/sound-effect';
 import { BPM_EVENT_TYPE, type Editor, type Row } from './editor';
-import type { FlyCamera } from './fly-camera';
-import type { Preview } from './preview';
+import type { FlyCamera } from './preview/fly-camera';
+import type { Preview } from './preview/preview';
 
 export interface AutomationDeps {
   editor: Editor;
@@ -806,6 +807,21 @@ export function createAutomationRpc(deps: AutomationDeps) {
         }
         const mergedMods = new Set([...(target.confirmedMods ?? []), ...(sourceProject.confirmedMods ?? [])]);
         if (mergedMods.size > 0) target.confirmedMods = [...mergedMods];
+        const sourceAi = summarizeAiProvenance(sourceProject.aiProvenance);
+        if (sourceAi.detected) {
+          const copiedLights = includeLights ? sourceAi.lights : 'none';
+          const copiedScene = includeScene ? sourceAi.scene : 'none';
+          if (copiedLights !== 'none' || copiedScene !== 'none') {
+            target.aiProvenance = absorbAiSummary(target.aiProvenance, {
+              detected: true,
+              scope: copiedLights === 'partial' || copiedScene === 'partial' ? 'partial' : sourceAi.scope,
+              notes: 'none',
+              lights: copiedLights,
+              scene: copiedScene,
+              via: sourceAi.via,
+            });
+          }
+        }
         editor.dirty = true;
         editor.buildRows();
         editor.rebuildPreview(true);

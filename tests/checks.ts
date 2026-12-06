@@ -1,8 +1,8 @@
-import { checkMap, CHECK_RULES, type CheckLightEvent, type CheckSource, type DetectedBeatGrid } from '../src/editor/checks';
-import { cardNeedsChroma, EFFECTS } from '../src/editor/effect-cards';
-import { effectNeedsChroma, generateEffect, type Effect, type EffectItem } from '../src/editor/effects';
-import { findAttachedArcs, syncAttachedArcs, type MapArc, type MapObjects } from '../src/editor/notes';
-import { MAPCHECK_DEFAULT_DISABLED_CHECKS, MAPCHECK_PROFILE_RULES, type CheckProfile } from '../src/editor/check-presets';
+import { checkMap, CHECK_RULES, type CheckLightEvent, type CheckSource, type DetectedBeatGrid } from '../src/editor/notes/checks';
+import { cardNeedsChroma, EFFECTS } from '../src/editor/lighting/effect-cards';
+import { effectNeedsChroma, generateEffect, type Effect, type EffectItem } from '../src/editor/lighting/effects';
+import { findAttachedArcs, syncAttachedArcs, type MapArc, type MapObjects } from '../src/editor/notes/notes';
+import { MAPCHECK_DEFAULT_DISABLED_CHECKS, MAPCHECK_PROFILE_RULES, type CheckProfile } from '../src/editor/notes/check-presets';
 
 /**
  * The map checker: each rule caught on a small made-up pattern, false positives fixed, and left quiet on a clean map.

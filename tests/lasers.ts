@@ -1,6 +1,6 @@
 import { createLightRotationSampler } from '../src/engine/core/lighting/light-rotation';
 import type { BasicEvent } from '../src/engine/core/beatmap/types';
-import { DEFAULT_LASER_MOVE, laserEvents, type LaserMove } from '../src/editor/lasers';
+import { DEFAULT_LASER_MOVE, laserEvents, type LaserMove } from '../src/editor/lighting/lasers';
 
 /**
  * The lasers' moves as the viewer turns them (its sampler does what Chroma does with these events):

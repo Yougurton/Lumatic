@@ -1,4 +1,4 @@
-import { bakeLights } from '../src/editor/bake';
+import { bakeLights } from '../src/editor/lighting/bake';
 import type { LightClip } from '../src/editor/model';
 
 /**

@@ -1,4 +1,4 @@
-import { readTags } from '../src/editor/song-tags';
+import { readTags } from '../src/editor/audio/song-tags';
 
 /**
  * A song file's title, artist and cover, made up in each format the new-map dialog takes: ID3 v2.3

@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 import type { BasicEvent } from '../src/engine/core/beatmap/types';
 import { createRingPositionSampler, createRingRotationSampler, deterministicRingRandom, MEASURED_RING_TICKS, ringTickSeconds, setRingTickRate, type RingRotationConfig } from '../src/engine/core/lighting/ring-motion';
-import { dataFirstRing, firstRingFromLog, fitRingBlock, newPose, newRingBlock, newSpinBlock, stepPoses, newStepsBlock, newGlitchBlock, placeRingTemplate, newZoomBlock, poseRingEvents, poseZoomEvents, ringAnimations, ringEnhancements, ringObjectNames, zoomPositions, type RingBlock, type RingSystemInfo, type ZoomSystemInfo } from '../src/editor/rings';
-import type { OutEvent } from '../src/editor/bake';
+import { dataFirstRing, firstRingFromLog, fitRingBlock, newPose, newRingBlock, newSpinBlock, stepPoses, newStepsBlock, newGlitchBlock, placeRingTemplate, newZoomBlock, poseRingEvents, poseZoomEvents, ringAnimations, ringEnhancements, ringObjectNames, zoomPositions, type RingBlock, type RingSystemInfo, type ZoomSystemInfo } from '../src/editor/lighting/rings';
+import type { OutEvent } from '../src/editor/lighting/bake';
 
 /**
  * Ring poses land where they're asked to: random ring events (vanilla ones without custom data, and

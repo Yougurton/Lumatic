@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import type { EnvironmentData } from '../src/engine/renderer/environment/types';
 import { parseV2ChromaEnvironment, parseV3ChromaEnvironment } from '../src/engine/core/chroma-environment';
 import { buildChromaEnvironmentVariant } from '../src/engine/renderer/environment/chroma-environment';
-import { environmentParts, findPreset, modsFragment, PRESET_COLLECTIONS, PRESETS, replaceFragment, ringSystemParts, type EnvironmentFragment } from '../src/editor/environment-mods';
+import { environmentParts, findPreset, modsFragment, PRESET_COLLECTIONS, PRESETS, replaceFragment, ringSystemParts, type EnvironmentFragment } from '../src/editor/scene/environment-mods';
 
 /**
  * The environment's changes: what they write finds what it should in the environment (its Chroma ids),

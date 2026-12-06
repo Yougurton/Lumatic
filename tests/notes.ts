@@ -1,5 +1,5 @@
-import { noteRolls, readFakeWalls, readObjects, wallFootprint, writeObjects, type MapObjects } from '../src/editor/notes';
-import { writeDifficulty } from '../src/editor/map-io';
+import { noteRolls, readFakeWalls, readObjects, wallFootprint, writeObjects, type MapObjects } from '../src/editor/notes/notes';
+import { writeDifficulty } from '../src/editor/map/map-io';
 
 /**
  * The notes side's objects in and out: a v3 and a v2 difficulty read, written back and read again —

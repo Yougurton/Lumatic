@@ -13,7 +13,9 @@ uniform vec2 _DisplacementPanning;
 uniform float _DisplacementPanningSpeed;
 uniform float _TimeSeconds;
 uniform float _SongTime;
+#ifndef USE_ENV_INSTANCING
 uniform float _TimeOffset;
+#endif
 varying vec3 vWorldPos;
 varying vec3 vWorldNormal;
 varying vec2 vUv;
@@ -26,7 +28,18 @@ varying vec2 vSecondaryUv;
 attribute vec4 color;
 varying vec4 vVertexColor;
 #endif
+#ifdef USE_ENV_INSTANCING
+attribute vec4 aInstanceColor;
+attribute vec2 aInstanceFx;
+varying vec4 vEnvInstanceColor;
+varying vec2 vEnvInstanceFx;
+#define _TimeOffset (vEnvInstanceFx.x)
+#endif
 void main() {
+  #ifdef USE_ENV_INSTANCING
+  vEnvInstanceColor = aInstanceColor;
+  vEnvInstanceFx = aInstanceFx;
+  #endif
   vec3 localPosition = position;
   #ifdef VERTEX_DISPLACEMENT
   float displacementTime = _TimeSeconds;
@@ -48,9 +61,14 @@ void main() {
     #endif
   localPosition += displacementOffset;
   #endif
+  #ifdef USE_INSTANCING
+  mat4 particleWorldMatrix = modelMatrix * instanceMatrix;
+  #else
+  mat4 particleWorldMatrix = modelMatrix;
+  #endif
   vec3 worldPosition;
   #ifdef BILLBOARD_CAMERA
-  vec3 worldOrigin = (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+  vec3 worldOrigin = (particleWorldMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
   vec3 cameraRight = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
   vec3 cameraUp = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
   vec3 cameraForward = vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]);
@@ -59,16 +77,16 @@ void main() {
   ) * _BillboardScale;
   vWorldNormal = normalize(cameraForward);
   #elif defined(BILLBOARD_Y_AXIS)
-  vec3 worldOrigin = (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
-  vec3 localUp = normalize(mat3(modelMatrix) * vec3(0.0, 1.0, 0.0));
+  vec3 worldOrigin = (particleWorldMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+  vec3 localUp = normalize(mat3(particleWorldMatrix) * vec3(0.0, 1.0, 0.0));
   vec3 towardCamera = cameraPosition - worldOrigin;
   vec3 look = normalize(towardCamera - localUp * dot(towardCamera, localUp));
   vec3 right = -normalize(cross(localUp, look));
   worldPosition = worldOrigin + (right * localPosition.x + localUp * localPosition.y) * _BillboardScale;
   vWorldNormal = look;
   #else
-  worldPosition = (modelMatrix * vec4(localPosition, 1.0)).xyz;
-  vWorldNormal = normalize(mat3(modelMatrix) * normal);
+  worldPosition = (particleWorldMatrix * vec4(localPosition, 1.0)).xyz;
+  vWorldNormal = normalize(mat3(particleWorldMatrix) * normal);
   #endif
   #ifdef USE_VERTEX_COLOR
   vVertexColor = color;
@@ -84,15 +102,25 @@ void main() {
 `;
 
 export const CUSTOM_PARTICLES_FRAG = /* glsl */ `
+#ifdef USE_ENV_INSTANCING
+varying vec4 vEnvInstanceColor;
+varying vec2 vEnvInstanceFx;
+#define _Color (vEnvInstanceColor.rgb)
+#define _ColorMultiplier (vEnvInstanceColor.a)
+#define _TimeOffset (vEnvInstanceFx.x)
+#define _MaskStrength (vEnvInstanceFx.y)
+#else
 uniform vec3 _Color;
 uniform float _ColorMultiplier;
+uniform float _MaskStrength;
+uniform float _TimeOffset;
+#endif
 uniform sampler2D _MainTex;
 uniform vec2 _MainTexScale;
 uniform vec2 _MainTexOffset;
 uniform sampler2D _MaskTex;
 uniform vec2 _MaskTexScale;
 uniform vec2 _MaskTexOffset;
-uniform float _MaskStrength;
 uniform sampler2D _Mask2Tex;
 uniform vec2 _Mask2TexScale;
 uniform vec2 _Mask2TexOffset;
@@ -108,7 +136,6 @@ uniform float _BloomMultiplier;
 uniform float _BloomWhite;
 uniform float _TimeSeconds;
 uniform float _SongTime;
-uniform float _TimeOffset;
 uniform float _FlipbookColumns;
 uniform float _FlipbookRows;
 uniform float _FlipbookSpeed;

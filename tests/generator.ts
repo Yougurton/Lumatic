@@ -1,5 +1,5 @@
-import { generatePatterns } from '../src/editor/note-generator';
-import type { MapNote } from '../src/editor/notes';
+import { generatePatterns } from '../src/editor/notes/note-generator';
+import type { MapNote } from '../src/editor/notes/notes';
 
 let checks = 0;
 let failures = 0;

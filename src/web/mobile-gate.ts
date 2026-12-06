@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-import type { Language } from '../editor/settings';
+import type { Language } from '../editor/ui/settings';
 
 /** Detects phones and compact touch-only mobile devices where the desktop editor is unsupported. */
 export function isPhoneDevice(): boolean {

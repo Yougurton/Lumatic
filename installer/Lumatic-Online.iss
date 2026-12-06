@@ -37,8 +37,12 @@ Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription:
 
 [Files]
 Source: "..\release\online-payload\resources\app.asar"; DestDir: "{app}\resources"; Flags: ignoreversion
+Source: "..\release\online-payload\resources\game-environments.py"; DestDir: "{app}\resources"; Flags: ignoreversion
+Source: "..\release\online-payload\resources\game-environment-materials.json"; DestDir: "{app}\resources"; Flags: ignoreversion
 Source: "..\release\online-payload\LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\release\online-payload\THIRD_PARTY_NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\release\online-payload\AGENTS.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\release\online-payload\mcp\lumatic-mcp.mjs"; DestDir: "{app}\mcp"; Flags: ignoreversion
 Source: "..\build\icon.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\node_modules\rcedit\bin\rcedit-x64.exe"; DestDir: "{tmp}"; Flags: ignoreversion
 
@@ -153,6 +157,12 @@ begin
       IconResult);
     if (not CopyOk) or (IconResult <> 0) then
       RaiseException('Could not apply the Lumatic icon to the installed executable.');
+
+    if FileExists(AppFolder + '\LICENSE.electron.txt') then
+    begin
+      if not DeleteFile(AppFolder + '\LICENSE.electron.txt') then
+        RaiseException('Could not replace the existing Electron license file.');
+    end;
 
     if not RenameFile(AppFolder + '\LICENSE', AppFolder + '\LICENSE.electron.txt') then
       RaiseException('Could not preserve the Electron license file.');

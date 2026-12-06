@@ -260,6 +260,7 @@ uniform float _CutoutSoftening;
 ${NOODLE_CUTOUT_NOISE_CHUNK}
 float applyNoodleDissolve() {
   float visibility = vDissolve;
+  if (visibility >= 0.9999) return 0.0;
   float cutout = 1.0 - visibility;
   cutout -= _CutoutSoftening * 4.0 * visibility * (1.0 - visibility);
   float cutoutDistance = noodleCutoutNoise(vCutoutPos * 0.25 * _CutoutSize) - cutout;
@@ -275,6 +276,7 @@ uniform sampler2D _CutoutNoiseTex;
 uniform float _CutoutTexScale;
 ${noise3dAtlasChunk('_CutoutNoiseTex', 'nativeCutoutNoise')}
 float applyNativeCutoutDissolve() {
+  if (vDissolve >= 0.9999) return 0.0;
   float cutout = 1.0 - vDissolve;
   float cutoutDistance = nativeCutoutNoise(vCutoutPos * _CutoutTexScale) - cutout * 1.1 + 0.1;
   if (cutoutDistance < 0.0) discard;

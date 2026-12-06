@@ -172,6 +172,7 @@ export class MapView implements RenderView {
   private menuLightshowSeed: number | null = null;
   private orthoCameraEnabled = DEFAULT_REPLAY_CAMERA_SETTINGS.orthoCameraEnabled;
   private screenDisplacementEffects = true;
+  private mirrorDetailedWalls = true;
   // Whether to show the platform the player normally stands on (see setShowPlayerPlatform). Defaults
   // to shown — main.ts pushes the effective default through setShowPlayerPlatform
   // right after construction, same as it does for screenDisplacementEffects above.
@@ -235,6 +236,12 @@ export class MapView implements RenderView {
     private readonly onEnvironmentLoadSettled: () => void = () => undefined,
     private readonly orthoOverlayElement: () => HTMLElement | null = () => null,
   ) {
+    // Scene root never transforms; keeping matrixAutoUpdate false stops Three.js from setting
+    // force=true on updateMatrixWorld() and cascading multiplyMatrices into thousands of static
+    // environment nodes every frame (and on every mirror/post render pass).
+    this.scene.matrixAutoUpdate = false;
+    this.scene.updateMatrix();
+    this.scene.updateMatrixWorld(true);
     this.pipeline = new BloomfogPipeline();
     this.postBloom = new PostBloomPipeline();
     this.mirror = new PlanarMirror(quality, 6, 400);
@@ -711,6 +718,12 @@ export class MapView implements RenderView {
     this.mapObjects.setScreenDisplacementEffects(enabled);
   }
 
+  setMirrorDetailedWalls(enabled: boolean) {
+    this.mirrorDetailedWalls = enabled;
+    this.mapObjects.setMirrorDetailedWalls(enabled);
+    this.mirror.updateMaterials(this.scene);
+  }
+
   /** Shows/hides the "PlayersPlace" platform of whatever environment is currently loaded — with no
    *  actual player standing on it, it can just read as clutter floating in frame. Takes effect on
    *  the environment that's loaded right now (if any) and every one loaded afterwards; the setting
@@ -1031,16 +1044,29 @@ export class MapView implements RenderView {
     }
     this.scene.updateMatrixWorld();
     if (this.environment?.applyConstraints() === true) this.scene.updateMatrixWorld();
-    this.environment?.syncInstancedMeshes(this.camera);
     if (this.environment !== null) this.environmentLights.updateWorldLights(now);
+    this.environment?.syncInstancedMeshes(this.camera);
     // (chrome shapes: their surroundings taken anew, as the mirror floors' are)
     if (hasLiveReflections()) renderLiveReflections(renderer, this.scene);
     if (hasVisibleMirrorConsumer(this.environmentMirrorConsumers, this.camera)) {
-      this.mirror.render(renderer, this.scene, this.camera, (mirrorRenderer, mirrorCamera) => {
-        this.pipeline.render(mirrorRenderer, mirrorCamera, this.environmentLights.lightSegments);
-      });
+      this.mirror.render(
+        renderer,
+        this.scene,
+        this.camera,
+        (mirrorRenderer, mirrorCamera) => {
+          this.pipeline.render(mirrorRenderer, mirrorCamera, this.environmentLights.lightSegments, 'mirror');
+        },
+        {
+          active:
+            this.mirrorDetailedWalls &&
+            this.screenDisplacementEffects &&
+            this.mapRoot.visible &&
+            this.mapObjects.wallsVisible,
+          screenTexture: this.postBloom.screenDisplacementTexture,
+        },
+      );
     }
-    this.pipeline.render(renderer, this.camera, this.environmentLights.lightSegments);
+    this.pipeline.render(renderer, this.camera, this.environmentLights.lightSegments, 'main');
     this.postBloom.render(renderer, this.scene, this.camera, this.mapRoot.visible && this.mapObjects.wallsVisible);
     // (the editor's own things — its note track — over the finished picture, with their own depth)
     if (this.overlayScene.children.some((child) => child.visible && child.children.length > 0)) {
@@ -1048,12 +1074,14 @@ export class MapView implements RenderView {
       this.overlayScene.updateMatrixWorld();
       // (the screen has no depth of its own: drawn into a target that has, then laid over it)
       const size = renderer.getDrawingBufferSize(new Vector2());
+      const ow = Math.max(1, size.x);
+      const oh = Math.max(1, size.y);
       if (this.overlayTarget === null) {
-        this.overlayTarget = new WebGLRenderTarget(size.x, size.y, { samples: 4 });
+        this.overlayTarget = new WebGLRenderTarget(ow, oh, { samples: 4 });
         this.overlayQuad = new Mesh(new PlaneGeometry(2, 2), new MeshBasicMaterial({ map: this.overlayTarget.texture, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor }));
         this.overlayQuadScene.add(this.overlayQuad);
       }
-      if (this.overlayTarget.width !== size.x || this.overlayTarget.height !== size.y) this.overlayTarget.setSize(size.x, size.y);
+      if (this.overlayTarget.width !== ow || this.overlayTarget.height !== oh) this.overlayTarget.setSize(ow, oh);
       const previousTarget = renderer.getRenderTarget();
       const autoClear = renderer.autoClear;
       const clipping = renderer.localClippingEnabled;
@@ -1139,5 +1167,15 @@ export class MapView implements RenderView {
     this.mirror.dispose();
     this.pipeline.dispose();
     this.postBloom.dispose();
+    if (this.overlayTarget !== null) {
+      this.overlayTarget.dispose();
+      this.overlayTarget = null;
+    }
+    if (this.overlayQuad !== null) {
+      this.overlayQuad.geometry.dispose();
+      if (!Array.isArray(this.overlayQuad.material)) this.overlayQuad.material.dispose();
+      this.overlayQuadScene.remove(this.overlayQuad);
+      this.overlayQuad = null;
+    }
   }
 }

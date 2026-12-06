@@ -81,6 +81,8 @@ async function main() {
     throw new Error('The online app.asar contains forbidden runtime packages');
   }
 
+  await fs.copyFile(path.join(ROOT, 'scripts', 'game-environments.py'), path.join(PAYLOAD, 'resources', 'game-environments.py'));
+  await fs.copyFile(path.join(ROOT, 'scripts', 'game-environment-materials.json'), path.join(PAYLOAD, 'resources', 'game-environment-materials.json'));
   await fs.copyFile(path.join(ROOT, 'LICENSE'), path.join(PAYLOAD, 'LICENSE.txt'));
   await fs.copyFile(path.join(ROOT, 'THIRD_PARTY_NOTICES.md'), path.join(PAYLOAD, 'THIRD_PARTY_NOTICES.md'));
   await fs.copyFile(path.join(ROOT, 'docs', 'AGENTS.md'), path.join(PAYLOAD, 'AGENTS.md'));
@@ -89,6 +91,8 @@ async function main() {
 
   const payloadFiles = {
     'resources/app.asar': new Uint8Array(await fs.readFile(APP_ASAR)),
+    'resources/game-environments.py': new Uint8Array(await fs.readFile(path.join(PAYLOAD, 'resources', 'game-environments.py'))),
+    'resources/game-environment-materials.json': new Uint8Array(await fs.readFile(path.join(PAYLOAD, 'resources', 'game-environment-materials.json'))),
     'LICENSE.txt': new Uint8Array(await fs.readFile(path.join(PAYLOAD, 'LICENSE.txt'))),
     'THIRD_PARTY_NOTICES.md': new Uint8Array(await fs.readFile(path.join(PAYLOAD, 'THIRD_PARTY_NOTICES.md'))),
     'AGENTS.md': new Uint8Array(await fs.readFile(path.join(PAYLOAD, 'AGENTS.md'))),

@@ -1,4 +1,4 @@
-import { paletteOf, readMapColors, suggestColors, writeMapColors, type MapColors } from '../src/editor/map-colors';
+import { paletteOf, readMapColors, suggestColors, writeMapColors, type MapColors } from '../src/editor/map/map-colors';
 import { colorSchemeForDifficulty, parseInfo } from '../src/engine/core/beatmap/info';
 import { resolveColorScheme } from '../src/engine/core/colors';
 

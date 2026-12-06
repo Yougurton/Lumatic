@@ -1,9 +1,9 @@
 import { Matrix4, Quaternion, Vector3 } from 'three';
-import { chromaRotation, dataRotation, flipZ, localFromWorld, rayBox } from '../src/editor/env-scene';
-import { copyName, expandObjects, FOG_ID, modsFragment, objectsFragment, sceneCommand, hasMods, fragmentRequirements } from '../src/editor/environment-mods';
-import { arrayCount, arrayPlacings, mirrored } from '../src/editor/env-array';
-import { checkScene } from '../src/editor/env-checks';
-import { animEvents, animTrack, animValue, baseMotionEvents, defaultMotion, linkDelta, linkTrack, motionEvents, movedValue, offsetAnim } from '../src/editor/env-anim';
+import { chromaRotation, dataRotation, flipZ, localFromWorld, rayBox } from '../src/editor/scene/env-scene';
+import { copyName, expandObjects, FOG_ID, modsFragment, objectsFragment, sceneCommand, hasMods, fragmentRequirements } from '../src/editor/scene/environment-mods';
+import { arrayCount, arrayPlacings, mirrored } from '../src/editor/scene/env-array';
+import { checkScene } from '../src/editor/scene/env-checks';
+import { animEvents, animTrack, animValue, baseMotionEvents, defaultMotion, linkDelta, linkTrack, motionEvents, movedValue, offsetAnim } from '../src/editor/scene/env-anim';
 
 /**
  * The scene editor's numbers: Chroma's turns and places to the 3D view's and back, a click's ray

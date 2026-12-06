@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
-import { Preview } from '../editor/preview';
-import type { OutEvent } from '../editor/bake';
-import { setEnvironmentTracks } from '../editor/names';
-import { settings } from '../editor/settings';
+import { Preview } from '../editor/preview/preview';
+import type { OutEvent } from '../editor/lighting/bake';
+import { setEnvironmentTracks } from '../editor/map/names';
+import { settings } from '../editor/ui/settings';
 import { parseV3ChromaEnvironment } from '../engine/core/chroma-environment';
 import type { BeatmapCustomData } from '../engine/core/beatmap/types';
 import type { InfoColorScheme } from '../engine/core/beatmap/info';

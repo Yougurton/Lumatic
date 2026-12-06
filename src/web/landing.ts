@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
-import type { SchemeColors } from '../editor/bake';
+import type { SchemeColors } from '../editor/lighting/bake';
 import type { Rgb as ModelRgb } from '../editor/model';
-import { setSettings, settings, type Language } from '../editor/settings';
+import { setSettings, settings, type Language } from '../editor/ui/settings';
 import { DEFAULT_COLORS, type Rgb as EngineRgb } from '../engine/core/colors';
 import { PreparedTimeline, type PreparedTimelineData } from './prepared-timeline';
 import { installMobileEditorGate } from './mobile-gate';
@@ -441,94 +441,6 @@ function initStage() {
 }
 
 initStage();
-
-/* ==========================================================================
-   Sandbox: real lights-demo; the controls live in a sheet with four tabs.
-   Hidden panels stay in the DOM, so every control the demo created keeps
-   its listeners.
-   ========================================================================== */
-
-function initSandbox() {
-  const container = document.querySelector<HTMLElement>('[data-lights-demo]');
-  const sheet = document.querySelector<HTMLElement>('[data-sheet]');
-  const handle = document.querySelector<HTMLButtonElement>('[data-sheet-handle]');
-  const handleLabel = document.querySelector<HTMLElement>('[data-sheet-label]');
-  if (container === null || sheet === null || handle === null || handleLabel === null) return;
-
-  const tabs = Array.from(sheet.querySelectorAll<HTMLButtonElement>('[data-tab]'));
-  const panels = Array.from(sheet.querySelectorAll<HTMLElement>('[data-panel]'));
-
-  const setOpen = (open: boolean) => {
-    sheet.dataset.open = String(open);
-    handle.setAttribute('aria-expanded', String(open));
-    handleLabel.textContent = t(open ? 'sheet.collapse' : 'sheet.expand');
-  };
-  setOpen(true);
-
-  const select = (tab: HTMLButtonElement, focus = false) => {
-    for (const other of tabs) {
-      const active = other === tab;
-      other.classList.toggle('is-active', active);
-      other.setAttribute('aria-selected', String(active));
-      other.tabIndex = active ? 0 : -1;
-    }
-    for (const panel of panels) panel.classList.toggle('is-active', panel.dataset.panel === tab.dataset.tab);
-    if (focus) tab.focus();
-  };
-
-  for (const [index, tab] of tabs.entries()) {
-    tab.addEventListener('click', () => {
-      const wasActive = tab.classList.contains('is-active');
-      select(tab);
-      if (phone.matches) setOpen(wasActive ? sheet.dataset.open !== 'true' : true);
-    });
-    tab.addEventListener('keydown', (event) => {
-      let next = -1;
-      if (event.key === 'ArrowRight') next = (index + 1) % tabs.length;
-      else if (event.key === 'ArrowLeft') next = (index - 1 + tabs.length) % tabs.length;
-      else if (event.key === 'Home') next = 0;
-      else if (event.key === 'End') next = tabs.length - 1;
-      if (next < 0) return;
-      event.preventDefault();
-      select(tabs[next]!, true);
-      if (phone.matches) setOpen(true);
-    });
-  }
-  handle.addEventListener('click', () => setOpen(sheet.dataset.open !== 'true'));
-
-  let started = false;
-  const start = async () => {
-    if (started) return;
-    started = true;
-    try {
-      const { mountLightsDemo } = await import('./lights-demo');
-      await mountLightsDemo(container);
-    } catch (error) {
-      console.error('[landing] sandbox failed to mount', error);
-      container.setAttribute('aria-busy', 'false');
-      const status = container.querySelector<HTMLElement>('[data-demo-status]');
-      if (status !== null) {
-        status.hidden = false;
-        status.textContent = lang === 'en'
-          ? 'The live preview needs WebGL and the Timbaland environment. Please try a browser with 3D acceleration.'
-          : 'Для живого предпросмотра нужны WebGL и окружение Timbaland. Попробуйте браузер с 3D-ускорением.';
-      }
-    }
-  };
-
-  if (typeof IntersectionObserver !== 'function') {
-    void start();
-    return;
-  }
-  const observer = new IntersectionObserver((entries) => {
-    if (!entries.some((entry) => entry.isIntersecting)) return;
-    observer.disconnect();
-    void start();
-  }, { rootMargin: '80px 0px' });
-  observer.observe(container);
-}
-
-initSandbox();
 
 /* ==========================================================================
    Film: one player, three recordings; the progress line of the active
@@ -1165,7 +1077,7 @@ function initHeroPageScroll() {
 
   let lockUntil = 0;
   const scrollBehavior = (): ScrollBehavior => (reducedMotion ? 'auto' : 'smooth');
-  const interactiveSelector = 'dialog[open], input, select, textarea';
+  const interactiveSelector = 'dialog[open], input, select, textarea, [data-score-panel]';
 
   const tryStep = (down: boolean): boolean => {
     const now = performance.now();

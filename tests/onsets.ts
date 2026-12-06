@@ -1,4 +1,4 @@
-import { BANDS, bandFlux, pickOnsets } from '../src/editor/onsets';
+import { BANDS, bandFlux, pickOnsets } from '../src/editor/audio/onsets';
 
 /**
  * Hits found by band in a made-up beat: a kick on every beat, a snare on 2 and 4, hi-hats between —

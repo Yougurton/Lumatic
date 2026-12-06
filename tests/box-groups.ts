@@ -1,9 +1,9 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseDifficulty } from '../src/engine/core/beatmap/parse';
-import { boxGroupRows, boxGroupStats, lightGroupsOf, readBoxGroups, splitGroupName, type BoxGroupBlock } from '../src/editor/box-groups';
-import { convertMap, mapVersion } from '../src/editor/convert';
-import { difficultyVersion, writeDifficulty } from '../src/editor/map-io';
+import { boxGroupRows, boxGroupStats, lightGroupsOf, readBoxGroups, splitGroupName, type BoxGroupBlock } from '../src/editor/lighting/box-groups';
+import { convertMap, mapVersion } from '../src/editor/lighting/convert';
+import { difficultyVersion, writeDifficulty } from '../src/editor/map/map-io';
 
 /**
  * Maps with the game's group lighting system (the folders given: unpacked maps), read and saved:

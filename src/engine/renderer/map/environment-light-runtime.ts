@@ -48,6 +48,13 @@ interface GlsColorRuntime {
   target: EnvironmentGlsColorTarget;
   source: GlsColorSource;
   initialVisible?: boolean;
+  overlapsMaterialLight: boolean;
+  lastR: number;
+  lastG: number;
+  lastB: number;
+  lastA: number;
+  lastHighlighted: boolean;
+  lastControlled?: ControlledLight;
   initialMaterials: {
     material: ShaderMaterial;
     colorProperty: string;
@@ -121,6 +128,8 @@ export class EnvironmentLightRuntime {
       colorProperty: string;
       alphaProperty?: string;
     })[] = [];
+  private glsStateFull: boolean | null = null;
+  private hasChromaMaterialTracks = false;
   private readonly lightEventsByType = new Map<number, MapRenderData['lightEvents']>();
   private readonly lightEventsByBinding = new Map<EnvironmentLightBinding, MapRenderData['lightEvents']>();
   private readonly lightEventsByBindingKey = new Map<string, MapRenderData['lightEvents']>();
@@ -193,10 +202,12 @@ export class EnvironmentLightRuntime {
   setColors(colors: ColorScheme) {
     this.colors = colors;
     this.basicLightSampleColors = undefined;
+    this.glsStateFull = null;
   }
 
   clearMap() {
     this.data = null;
+    this.glsStateFull = null;
     this.environment?.applyChromaRemoval([]);
   }
 
@@ -329,12 +340,23 @@ export class EnvironmentLightRuntime {
 
   private rebuildRuntime() {
     this.glsColorRuntime = [];
+    this.glsStateFull = null;
+    this.glsSegments.clear();
+    this.glsMaterialLights.clear();
+    this.glsDirectMaterials.length = 0;
+    this.glsControllerSamples.clear();
     const data = this.data;
     const environment = this.environment;
     if (environment === null) {
+      this.hasChromaMaterialTracks = false;
       this.transforms.clear();
       this.chromaTracks.clear();
       return;
+    }
+    this.hasChromaMaterialTracks = (environment.chromaMaterialTracks?.size ?? 0) > 0;
+    const materialLightMats = new Set<ShaderMaterial>();
+    for (const light of environment.materialLights) {
+      for (const m of light.materials) materialLightMats.add(m);
     }
     if (data === null) {
       if (this.menuLightshowSeed === null) this.transforms.clear();
@@ -389,6 +411,12 @@ export class EnvironmentLightRuntime {
           target,
           source,
           initialVisible: target.node?.visible,
+          overlapsMaterialLight: target.materials.some((material) => materialLightMats.has(material)),
+          lastR: Number.NaN,
+          lastG: Number.NaN,
+          lastB: Number.NaN,
+          lastA: Number.NaN,
+          lastHighlighted: false,
           initialMaterials: target.materials.map((material) => {
             const color = shaderColorUniform(material, target.colorProperty);
             const alpha = shaderNumberUniform(material, `${target.colorProperty}Alpha`);
@@ -412,42 +440,109 @@ export class EnvironmentLightRuntime {
     );
   }
 
+  private applyDirectGlsMaterial(
+    material: ShaderMaterial,
+    controlled: ControlledLight,
+    colorProperty: string,
+    alphaProperty: string | undefined,
+  ) {
+    if (alphaProperty !== undefined) {
+      const sent = material.uniforms[alphaProperty];
+      if (sent !== undefined && typeof sent.value === 'number') sent.value = controlled.alpha;
+    }
+    const color = shaderColorUniform(material, colorProperty);
+    if (color !== undefined) this.setControlledMaterialColor(color, controlled.color);
+    const alpha = material.uniforms[`${colorProperty}Alpha`];
+    if (alpha !== undefined) alpha.value = controlled.alpha;
+    const multiplier = material.uniforms._ColorMultiplier;
+    if (multiplier !== undefined && colorProperty === '_Color') multiplier.value = controlled.alpha;
+  }
+
   private updateGlsColors(beat: number, boosted: boolean, full: boolean) {
-    this.glsSegments.clear();
-    this.glsMaterialLights.clear();
+    const modeChanged = this.glsStateFull !== full;
+    this.glsStateFull = full;
     this.glsDirectMaterials.length = 0;
-    this.glsControllerSamples.clear();
     this.glsColorSamples.clear();
     if (full) {
+      if (modeChanged) {
+        this.glsSegments.clear();
+        this.glsMaterialLights.clear();
+        this.glsControllerSamples.clear();
+      }
       const samples = this.glsColorSamples;
+      const highlight = this.highlight;
+      const mustRewriteAllDirect = this.hasChromaMaterialTracks;
       for (const runtime of this.glsColorRuntime) {
         let sample = samples.get(runtime.source);
         if (sample === undefined) {
           sample = sampleGlsColorTween(runtime.source.tween, beat, this.colors, boosted);
           samples.set(runtime.source, sample);
         }
-        const base = runtime.target.transform(sample.color, sample.alpha);
-        const highlighted = this.highlight?.glsIds.get(runtime.groupId)?.has(runtime.target.id) === true;
-        const controlled = highlighted ? this.highlightSample(base) : base;
+        const highlighted = highlight !== null && highlight.glsIds.get(runtime.groupId)?.has(runtime.target.id) === true;
+        const r = sample.color[0];
+        const g = sample.color[1];
+        const b = sample.color[2];
+        const a = sample.alpha;
+        let controlled = runtime.lastControlled;
+        const unchanged =
+          !modeChanged &&
+          controlled !== undefined &&
+          runtime.lastR === r &&
+          runtime.lastG === g &&
+          runtime.lastB === b &&
+          runtime.lastA === a &&
+          runtime.lastHighlighted === highlighted;
+        if (unchanged) {
+          if (controlled !== undefined && (runtime.overlapsMaterialLight || mustRewriteAllDirect)) {
+            for (const material of runtime.target.materials) {
+              this.glsDirectMaterials.push({
+                material,
+                controlled,
+                colorProperty: runtime.target.colorProperty,
+                alphaProperty: runtime.target.alphaProperty,
+              });
+            }
+          }
+          continue;
+        }
+        const base = runtime.target.transform(sample.color, a);
+        controlled = highlighted ? this.highlightSample(base) : base;
+        runtime.lastR = r;
+        runtime.lastG = g;
+        runtime.lastB = b;
+        runtime.lastA = a;
+        runtime.lastHighlighted = highlighted;
+        runtime.lastControlled = controlled;
         if (runtime.target.key !== undefined) this.glsControllerSamples.set(runtime.target.key, controlled);
         if (runtime.target.node !== undefined) {
           runtime.target.node.visible = highlighted ? (controlled.visible ?? true) : runtime.initialVisible !== false && (controlled.visible ?? true);
         }
         for (const segment of runtime.target.segments) this.glsSegments.set(segment, controlled);
         for (const light of runtime.target.materialLights) this.glsMaterialLights.set(light, controlled);
-        for (const material of runtime.target.materials) {
-          this.glsDirectMaterials.push({
-            material,
-            controlled,
-            colorProperty: runtime.target.colorProperty,
-            alphaProperty: runtime.target.alphaProperty,
-          });
+        if (runtime.overlapsMaterialLight || mustRewriteAllDirect) {
+          for (const material of runtime.target.materials) {
+            this.glsDirectMaterials.push({
+              material,
+              controlled,
+              colorProperty: runtime.target.colorProperty,
+              alphaProperty: runtime.target.alphaProperty,
+            });
+          }
+        } else {
+          for (const material of runtime.target.materials) {
+            this.applyDirectGlsMaterial(material, controlled, runtime.target.colorProperty, runtime.target.alphaProperty);
+          }
         }
       }
       return;
     }
 
+    if (!modeChanged) return;
+    this.glsSegments.clear();
+    this.glsMaterialLights.clear();
+    this.glsControllerSamples.clear();
     for (const runtime of this.glsColorRuntime) {
+      runtime.lastControlled = undefined;
       if (runtime.target.node !== undefined && runtime.initialVisible !== undefined) {
         runtime.target.node.visible = runtime.initialVisible;
       }
@@ -628,6 +723,7 @@ export class EnvironmentLightRuntime {
   private highlight: { ids: Map<number, Set<number>>; glsIds: Map<number, Set<number>>; color: Rgb; strength: number } | null = null;
 
   setHighlight(lights: readonly { type: number; id: number }[] | null, color: Rgb = [1, 1, 1], strength = 1) {
+    this.glsStateFull = null;
     if (lights === null || lights.length === 0 || strength <= 0) {
       this.highlight = null;
       return;

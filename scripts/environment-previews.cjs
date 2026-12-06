@@ -34,7 +34,7 @@ function map(environment) {
   const listing = await browser.newPage();
   await listing.goto('http://localhost:5173/');
   const environments = await listing.evaluate(async () => {
-    const m = await import('/src/editor/new-map.ts');
+    const m = await import('/src/editor/map/new-map.ts');
     return [...m.SHOW_ENVIRONMENTS, ...m.OTHER_ENVIRONMENTS].map(([id]) => id);
   });
   await listing.close();

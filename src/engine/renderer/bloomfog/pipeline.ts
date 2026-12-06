@@ -126,6 +126,46 @@ const layout = bloomfogPyramidLayout();
 /** The layer of the meshes an environment draws into the pre-pass (those drawn only there are on no other). */
 export const BLOOMFOG_BACKGROUND_LAYER = 7;
 
+type BloomfogSlotName = 'main' | 'mirror';
+
+interface BloomfogSlot {
+  prepass: WebGLRenderTarget;
+  positionsArray: Float32Array<ArrayBuffer>;
+  viewPosArray: Float32Array<ArrayBuffer>;
+  colorsArray: Float32Array<ArrayBuffer>;
+  uvsArray: Float32Array<ArrayBuffer>;
+  positionsBits: Uint32Array<ArrayBuffer>;
+  viewPosBits: Uint32Array<ArrayBuffer>;
+  colorsBits: Uint32Array<ArrayBuffer>;
+  uvsBits: Uint32Array<ArrayBuffer>;
+  cachedGradientCamera: Float64Array;
+  cachedRenderer: WebGLRenderer | null;
+  cachedQuadCount: number;
+  cachedAdditiveQuadCount: number;
+  cachedAutoExposureLimit: number;
+  cacheValid: boolean;
+}
+
+function createBloomfogSlot(): BloomfogSlot {
+  return {
+    prepass: renderTarget(BLOOMFOG_CAPTURE_SIZE, BLOOMFOG_CAPTURE_SIZE),
+    positionsArray: new Float32Array(0),
+    viewPosArray: new Float32Array(0),
+    colorsArray: new Float32Array(0),
+    uvsArray: new Float32Array(0),
+    positionsBits: new Uint32Array(0),
+    viewPosBits: new Uint32Array(0),
+    colorsBits: new Uint32Array(0),
+    uvsBits: new Uint32Array(0),
+    cachedGradientCamera: new Float64Array(32),
+    cachedRenderer: null,
+    cachedQuadCount: -1,
+    cachedAdditiveQuadCount: -1,
+    cachedAutoExposureLimit: Number.NaN,
+    cacheValid: false,
+  };
+}
+
 export class BloomfogPipeline {
   private backgroundRoot: Object3D | null = null;
   private readonly backgroundCamera = new PerspectiveCamera();
@@ -142,7 +182,10 @@ export class BloomfogPipeline {
   private readonly raw = renderTarget(BLOOMFOG_CAPTURE_SIZE, BLOOMFOG_CAPTURE_SIZE);
   private readonly downs = layout.levels.map(({ width, height }) => renderTarget(width, height));
   private readonly ups = layout.levels.map(({ width, height }) => renderTarget(width, height));
-  private readonly prepass = renderTarget(BLOOMFOG_CAPTURE_SIZE, BLOOMFOG_CAPTURE_SIZE);
+  private readonly slots: Record<BloomfogSlotName, BloomfogSlot> = {
+    main: createBloomfogSlot(),
+    mirror: createBloomfogSlot(),
+  };
 
   private readonly captureScene = new Scene();
   private readonly passScene = new Scene();
@@ -159,14 +202,6 @@ export class BloomfogPipeline {
 
   private capacity = 0;
   private quadAttributes: BufferAttribute[] = [];
-  private positionsArray = new Float32Array(0);
-  private viewPosArray = new Float32Array(0);
-  private colorsArray = new Float32Array(0);
-  private uvsArray = new Float32Array(0);
-  private positionsBits = new Uint32Array(0);
-  private viewPosBits = new Uint32Array(0);
-  private colorsBits = new Uint32Array(0);
-  private uvsBits = new Uint32Array(0);
   private nextPositionsArray = new Float32Array(0);
   private nextViewPosArray = new Float32Array(0);
   private nextColorsArray = new Float32Array(0);
@@ -190,7 +225,6 @@ export class BloomfogPipeline {
     _CameraToWorldMatrix: { value: new Matrix4() },
     _Color: { value: new Vector4(1, 1, 1, 1) },
   };
-  private readonly cachedGradientCamera = new Float64Array(32);
   private readonly nextGradientCamera = new Float64Array(32);
   private readonly downsampleUniforms = {
     _SourceTex: { value: this.raw.texture },
@@ -218,11 +252,6 @@ export class BloomfogPipeline {
   private readonly clearColorTmp = new Color();
   private readonly captureProjection = new Matrix4();
   private readonly lightQuadScratch = createLightQuadScratch();
-  private cachedRenderer: WebGLRenderer | null = null;
-  private cachedQuadCount = -1;
-  private cachedAdditiveQuadCount = -1;
-  private cachedAutoExposureLimit = Number.NaN;
-  private cacheValid = false;
   private disposed = false;
 
   constructor() {
@@ -241,7 +270,7 @@ export class BloomfogPipeline {
     });
 
     this.fogUniforms = {
-      _BloomPrePassTexture: { value: this.prepass.texture },
+      _BloomPrePassTexture: { value: this.slots.main.prepass.texture },
       _CustomFogTextureToScreenRatio: { value: new Vector2(1, 1) },
       _CustomFogOffset: { value: GAME_FOG_PARAMS.offset },
       _CustomFogAttenuation: { value: GAME_FOG_PARAMS.attenuation },
@@ -304,32 +333,34 @@ export class BloomfogPipeline {
     if (capacity === this.capacity) return;
     this.quadGeometry.dispose();
     this.capacity = capacity;
-    this.positionsArray = new Float32Array(capacity * 12);
-    this.viewPosArray = new Float32Array(capacity * 12);
-    this.colorsArray = new Float32Array(capacity * 16);
-    this.uvsArray = new Float32Array(capacity * 12);
     this.nextPositionsArray = new Float32Array(capacity * 12);
     this.nextViewPosArray = new Float32Array(capacity * 12);
     this.nextColorsArray = new Float32Array(capacity * 16);
     this.nextUvsArray = new Float32Array(capacity * 12);
-    this.positionsBits = new Uint32Array(this.positionsArray.buffer);
-    this.viewPosBits = new Uint32Array(this.viewPosArray.buffer);
-    this.colorsBits = new Uint32Array(this.colorsArray.buffer);
-    this.uvsBits = new Uint32Array(this.uvsArray.buffer);
     this.nextPositionsBits = new Uint32Array(this.nextPositionsArray.buffer);
     this.nextViewPosBits = new Uint32Array(this.nextViewPosArray.buffer);
     this.nextColorsBits = new Uint32Array(this.nextColorsArray.buffer);
     this.nextUvsBits = new Uint32Array(this.nextUvsArray.buffer);
+    for (const slot of [this.slots.main, this.slots.mirror]) {
+      slot.positionsArray = new Float32Array(capacity * 12);
+      slot.viewPosArray = new Float32Array(capacity * 12);
+      slot.colorsArray = new Float32Array(capacity * 16);
+      slot.uvsArray = new Float32Array(capacity * 12);
+      slot.positionsBits = new Uint32Array(slot.positionsArray.buffer);
+      slot.viewPosBits = new Uint32Array(slot.viewPosArray.buffer);
+      slot.colorsBits = new Uint32Array(slot.colorsArray.buffer);
+      slot.uvsBits = new Uint32Array(slot.uvsArray.buffer);
+    }
     const index = new Uint32Array(capacity * 6);
     for (let i = 0; i < capacity; i++) {
       const vertex = i * 4;
       index.set([vertex, vertex + 1, vertex + 2, vertex + 2, vertex + 3, vertex], i * 6);
     }
     const attributes: [string, Float32Array, number][] = [
-      ['position', this.positionsArray, 3],
-      ['viewPos', this.viewPosArray, 3],
-      ['quadColor', this.colorsArray, 4],
-      ['uv3', this.uvsArray, 3],
+      ['position', this.slots.main.positionsArray, 3],
+      ['viewPos', this.slots.main.viewPosArray, 3],
+      ['quadColor', this.slots.main.colorsArray, 4],
+      ['uv3', this.slots.main.uvsArray, 3],
     ];
     this.quadAttributes = attributes.map(([name, array, itemSize]) => {
       const attribute = new BufferAttribute(array, itemSize);
@@ -368,35 +399,35 @@ export class BloomfogPipeline {
     return { quadCount, additiveQuadCount };
   }
 
-  private outputMatches(quadCount: number, additiveQuadCount: number) {
-    if (!this.cacheValid) return false;
-    if (quadCount !== this.cachedQuadCount || additiveQuadCount !== this.cachedAdditiveQuadCount) return false;
-    if (!Object.is(Math.fround(this.finalUpsampleUniforms._AutoExposureLimit.value), this.cachedAutoExposureLimit)) {
+  private outputMatches(slot: BloomfogSlot, quadCount: number, additiveQuadCount: number) {
+    if (!slot.cacheValid) return false;
+    if (quadCount !== slot.cachedQuadCount || additiveQuadCount !== slot.cachedAdditiveQuadCount) return false;
+    if (!Object.is(Math.fround(this.finalUpsampleUniforms._AutoExposureLimit.value), slot.cachedAutoExposureLimit)) {
       return false;
     }
     if (this.gradientTexture !== null) {
       for (let index = 0; index < 32; index++) {
-        if (this.nextGradientCamera[index] !== this.cachedGradientCamera[index]) return false;
+        if (this.nextGradientCamera[index] !== slot.cachedGradientCamera[index]) return false;
       }
     }
     return (
-      uint32PrefixEqual(this.positionsBits, this.nextPositionsBits, quadCount * 12) &&
-      uint32PrefixEqual(this.viewPosBits, this.nextViewPosBits, quadCount * 12) &&
-      uint32PrefixEqual(this.colorsBits, this.nextColorsBits, quadCount * 16) &&
-      uint32PrefixEqual(this.uvsBits, this.nextUvsBits, quadCount * 12)
+      uint32PrefixEqual(slot.positionsBits, this.nextPositionsBits, quadCount * 12) &&
+      uint32PrefixEqual(slot.viewPosBits, this.nextViewPosBits, quadCount * 12) &&
+      uint32PrefixEqual(slot.colorsBits, this.nextColorsBits, quadCount * 16) &&
+      uint32PrefixEqual(slot.uvsBits, this.nextUvsBits, quadCount * 12)
     );
   }
 
-  private uploadQuadOutput(quadCount: number, additiveQuadCount: number) {
-    [this.positionsArray, this.nextPositionsArray] = [this.nextPositionsArray, this.positionsArray];
-    [this.viewPosArray, this.nextViewPosArray] = [this.nextViewPosArray, this.viewPosArray];
-    [this.colorsArray, this.nextColorsArray] = [this.nextColorsArray, this.colorsArray];
-    [this.uvsArray, this.nextUvsArray] = [this.nextUvsArray, this.uvsArray];
-    [this.positionsBits, this.nextPositionsBits] = [this.nextPositionsBits, this.positionsBits];
-    [this.viewPosBits, this.nextViewPosBits] = [this.nextViewPosBits, this.viewPosBits];
-    [this.colorsBits, this.nextColorsBits] = [this.nextColorsBits, this.colorsBits];
-    [this.uvsBits, this.nextUvsBits] = [this.nextUvsBits, this.uvsBits];
-    const arrays = [this.positionsArray, this.viewPosArray, this.colorsArray, this.uvsArray];
+  private uploadQuadOutput(slot: BloomfogSlot, quadCount: number, additiveQuadCount: number) {
+    [slot.positionsArray, this.nextPositionsArray] = [this.nextPositionsArray, slot.positionsArray];
+    [slot.viewPosArray, this.nextViewPosArray] = [this.nextViewPosArray, slot.viewPosArray];
+    [slot.colorsArray, this.nextColorsArray] = [this.nextColorsArray, slot.colorsArray];
+    [slot.uvsArray, this.nextUvsArray] = [this.nextUvsArray, slot.uvsArray];
+    [slot.positionsBits, this.nextPositionsBits] = [this.nextPositionsBits, slot.positionsBits];
+    [slot.viewPosBits, this.nextViewPosBits] = [this.nextViewPosBits, slot.viewPosBits];
+    [slot.colorsBits, this.nextColorsBits] = [this.nextColorsBits, slot.colorsBits];
+    [slot.uvsBits, this.nextUvsBits] = [this.nextUvsBits, slot.uvsBits];
+    const arrays = [slot.positionsArray, slot.viewPosArray, slot.colorsArray, slot.uvsArray];
     for (const attribute of this.quadAttributes) {
       const array = arrays.shift();
       if (array === undefined) continue;
@@ -412,32 +443,32 @@ export class BloomfogPipeline {
     if (maxQuadCount > 0) this.quadGeometry.addGroup(additiveQuadCount * 6, maxQuadCount * 6, 1);
   }
 
-  private commitOutput(renderer: WebGLRenderer, quadCount: number, additiveQuadCount: number) {
-    this.cachedRenderer = renderer;
-    this.cachedQuadCount = quadCount;
-    this.cachedAdditiveQuadCount = additiveQuadCount;
-    this.cachedAutoExposureLimit = Math.fround(this.finalUpsampleUniforms._AutoExposureLimit.value);
-    this.cachedGradientCamera.set(this.nextGradientCamera);
-    this.cacheValid = true;
+  private commitOutput(slot: BloomfogSlot, renderer: WebGLRenderer, quadCount: number, additiveQuadCount: number) {
+    slot.cachedRenderer = renderer;
+    slot.cachedQuadCount = quadCount;
+    slot.cachedAdditiveQuadCount = additiveQuadCount;
+    slot.cachedAutoExposureLimit = Math.fround(this.finalUpsampleUniforms._AutoExposureLimit.value);
+    slot.cachedGradientCamera.set(this.nextGradientCamera);
+    slot.cacheValid = true;
   }
 
-  private renderGradientPass(renderer: WebGLRenderer) {
+  private renderGradientPass(renderer: WebGLRenderer, target: WebGLRenderTarget) {
     const previousTarget = renderer.getRenderTarget();
     const previousAutoClear = renderer.autoClear;
     renderer.autoClear = false;
     this.fsMesh.material = this.gradientMaterial;
-    renderer.setRenderTarget(this.prepass);
+    renderer.setRenderTarget(target);
     renderer.render(this.passScene, this.passCamera);
     renderer.autoClear = previousAutoClear;
     renderer.setRenderTarget(previousTarget);
   }
 
-  private clearPrepass(renderer: WebGLRenderer) {
+  private clearPrepass(renderer: WebGLRenderer, target: WebGLRenderTarget) {
     const previousTarget = renderer.getRenderTarget();
     renderer.getClearColor(this.clearColorTmp);
     const previousClearAlpha = renderer.getClearAlpha();
     renderer.setClearColor(0x000000, 0);
-    renderer.setRenderTarget(this.prepass);
+    renderer.setRenderTarget(target);
     renderer.clear(true, false, false);
     renderer.setRenderTarget(previousTarget);
     renderer.setClearColor(this.clearColorTmp, previousClearAlpha);
@@ -475,12 +506,19 @@ export class BloomfogPipeline {
   }
 
   invalidate() {
-    this.cachedRenderer = null;
-    this.cacheValid = false;
+    for (const slot of [this.slots.main, this.slots.mirror]) {
+      slot.cachedRenderer = null;
+      slot.cacheValid = false;
+    }
   }
 
-  render(renderer: WebGLRenderer, camera: PerspectiveCamera, lights: readonly LightSegment[]) {
-    if (renderer !== this.cachedRenderer) this.invalidate();
+  render(renderer: WebGLRenderer, camera: PerspectiveCamera, lights: readonly LightSegment[], slotName: BloomfogSlotName = 'main') {
+    const slot = this.slots[slotName];
+    if (renderer !== slot.cachedRenderer) {
+      slot.cachedRenderer = null;
+      slot.cacheValid = false;
+    }
+    this.fogUniforms._BloomPrePassTexture.value = slot.prepass.texture;
     camera.updateMatrixWorld();
     const projection = this.captureProjection.copy(camera.projectionMatrix);
     const elements = projection.elements;
@@ -502,14 +540,14 @@ export class BloomfogPipeline {
 
     // (meshes move and change by themselves: with them the picture is drawn anew each time)
     const background = this.backgroundRoot;
-    if (background === null && this.outputMatches(quadCount, additiveQuadCount)) return;
+    if (background === null && this.outputMatches(slot, quadCount, additiveQuadCount)) return;
     if (quadCount === 0 && background === null) {
-      this.clearPrepass(renderer);
-      if (this.gradientTexture !== null) this.renderGradientPass(renderer);
-      this.commitOutput(renderer, quadCount, additiveQuadCount);
+      this.clearPrepass(renderer, slot.prepass);
+      if (this.gradientTexture !== null) this.renderGradientPass(renderer, slot.prepass);
+      this.commitOutput(slot, renderer, quadCount, additiveQuadCount);
       return;
     }
-    this.uploadQuadOutput(quadCount, additiveQuadCount);
+    this.uploadQuadOutput(slot, quadCount, additiveQuadCount);
 
     const previousTarget = renderer.getRenderTarget();
     renderer.getClearColor(this.clearColorTmp);
@@ -548,7 +586,7 @@ export class BloomfogPipeline {
     for (let index = this.downs.length - 2; index >= 0; index--) {
       const down = this.downs[index];
       if (down === undefined) continue;
-      const target = index === 0 ? this.prepass : this.ups[index];
+      const target = index === 0 ? slot.prepass : this.ups[index];
       if (target === undefined) continue;
       const weights = bloomfogUpsampleWeights(index, this.downs.length);
       const uniforms = index === 0 ? this.finalUpsampleUniforms : this.upsampleUniforms;
@@ -563,18 +601,19 @@ export class BloomfogPipeline {
       source = target;
     }
 
-    if (this.gradientTexture !== null) this.renderGradientPass(renderer);
+    if (this.gradientTexture !== null) this.renderGradientPass(renderer, slot.prepass);
 
     renderer.setRenderTarget(previousTarget);
     renderer.setClearColor(this.clearColorTmp, previousClearAlpha);
-    this.commitOutput(renderer, quadCount, additiveQuadCount);
+    this.commitOutput(slot, renderer, quadCount, additiveQuadCount);
   }
 
   dispose() {
     this.disposed = true;
     this.raw.dispose();
     for (const target of [...this.downs, ...this.ups]) target.dispose();
-    this.prepass.dispose();
+    this.slots.main.prepass.dispose();
+    this.slots.mirror.prepass.dispose();
     this.addCaptureMaterial.dispose();
     this.maxCaptureMaterial.dispose();
     this.downsampleMaterial.dispose();

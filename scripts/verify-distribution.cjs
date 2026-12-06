@@ -19,13 +19,36 @@ function sameFile(baseDir, labelPrefix, relative, source) {
   if (fs.existsSync(target)) check(fs.readFileSync(target).equals(fs.readFileSync(path.join(root, source))), `${labelPrefix}${relative} differs from ${source}`);
 }
 
-for (const file of ['LICENSE.txt', 'THIRD_PARTY_NOTICES.md', 'AGENTS.md', 'mcp/lumatic-mcp.mjs', 'LICENSE.electron.txt', 'LICENSES.chromium.html', 'ffmpeg.dll', 'resources/app.asar']) {
+function checkAsar(archive, label) {
+  if (!fs.existsSync(archive)) return;
+  const entries = asar.listPackage(archive).map((entry) => entry.replace(/\\/gu, '/'));
+  check(!entries.some((entry) => entry.includes('node_modules')), `${label} must not contain node_modules`);
+  check(!entries.some((entry) => entry.includes('@swc/helpers')), `${label} contains Apache-2.0 @swc/helpers`);
+  check(!entries.some((entry) => /(?:^|\/)mp3\.wasm$/u.test(entry)), `${label} contains unused MP3/LAME WASM`);
+  check(entries.some((entry) => /\/dist\/editor\.html$/u.test(entry)), `${label} is missing dist/editor.html`);
+  check(entries.some((entry) => /\/dist-electron\/main\.cjs$/u.test(entry)), `${label} is missing dist-electron/main.cjs`);
+}
+
+for (const file of [
+  'LICENSE.txt',
+  'THIRD_PARTY_NOTICES.md',
+  'AGENTS.md',
+  'mcp/lumatic-mcp.mjs',
+  'LICENSE.electron.txt',
+  'LICENSES.chromium.html',
+  'ffmpeg.dll',
+  'resources/app.asar',
+  'resources/game-environments.py',
+  'resources/game-environment-materials.json',
+]) {
   check(fs.existsSync(path.join(unpacked, file)), `Missing ${file}`);
 }
 sameFile(unpacked, '', 'LICENSE.txt', 'LICENSE');
 sameFile(unpacked, '', 'THIRD_PARTY_NOTICES.md', 'THIRD_PARTY_NOTICES.md');
 sameFile(unpacked, '', 'AGENTS.md', 'docs/AGENTS.md');
 sameFile(unpacked, '', 'mcp/lumatic-mcp.mjs', 'scripts/lumatic-mcp.mjs');
+sameFile(unpacked, '', 'resources/game-environments.py', 'scripts/game-environments.py');
+sameFile(unpacked, '', 'resources/game-environment-materials.json', 'scripts/game-environment-materials.json');
 // (electron 45's npm package ships its own license as LICENSE instead of LICENSE.electron.txt;
 //  the packaged app keeps the distribution zip's original name)
 const electronLicenseSource = fs.existsSync(path.join(root, 'node_modules', 'electron', 'dist', 'LICENSE.electron.txt'))
@@ -35,22 +58,18 @@ sameFile(unpacked, '', 'LICENSE.electron.txt', electronLicenseSource);
 sameFile(unpacked, '', 'LICENSES.chromium.html', 'node_modules/electron/dist/LICENSES.chromium.html');
 
 if (fs.existsSync(onlinePayload)) {
-  check(fs.existsSync(path.join(onlinePayload, 'resources/app.asar')), 'Missing online-payload/resources/app.asar');
+  const onlineArchive = path.join(onlinePayload, 'resources', 'app.asar');
+  check(fs.existsSync(onlineArchive), 'Missing online-payload/resources/app.asar');
   sameFile(onlinePayload, 'online-payload/', 'LICENSE.txt', 'LICENSE');
   sameFile(onlinePayload, 'online-payload/', 'THIRD_PARTY_NOTICES.md', 'THIRD_PARTY_NOTICES.md');
   sameFile(onlinePayload, 'online-payload/', 'AGENTS.md', 'docs/AGENTS.md');
   sameFile(onlinePayload, 'online-payload/', 'mcp/lumatic-mcp.mjs', 'scripts/lumatic-mcp.mjs');
+  sameFile(onlinePayload, 'online-payload/', 'resources/game-environments.py', 'scripts/game-environments.py');
+  sameFile(onlinePayload, 'online-payload/', 'resources/game-environment-materials.json', 'scripts/game-environment-materials.json');
+  checkAsar(onlineArchive, 'online-payload/resources/app.asar');
 }
 
-const archive = path.join(unpacked, 'resources', 'app.asar');
-if (fs.existsSync(archive)) {
-  const entries = asar.listPackage(archive).map((entry) => entry.replace(/\\/gu, '/'));
-  check(!entries.some((entry) => entry.includes('node_modules')), 'app.asar must not contain node_modules');
-  check(!entries.some((entry) => entry.includes('@swc/helpers')), 'app.asar contains Apache-2.0 @swc/helpers');
-  check(!entries.some((entry) => /(?:^|\/)mp3\.wasm$/u.test(entry)), 'app.asar contains unused MP3/LAME WASM');
-  check(entries.some((entry) => /\/dist\/editor\.html$/u.test(entry)), 'app.asar is missing dist/editor.html');
-  check(entries.some((entry) => /\/dist-electron\/main\.cjs$/u.test(entry)), 'app.asar is missing dist-electron/main.cjs');
-}
+checkAsar(path.join(unpacked, 'resources', 'app.asar'), 'app.asar');
 
 function javascriptFiles(directory) {
   return fs.readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {

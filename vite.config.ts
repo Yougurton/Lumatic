@@ -24,18 +24,59 @@ function offlineServiceWorker(): Plugin {
 
   function shellManifest(bundle: OutputBundle) {
     const files = new Set<string>(['editor.html']);
-    for (const file of Object.keys(bundle)) {
-      if (!/^assets\/.*\.(?:m?js|css|wasm|woff2?|ttf)$/iu.test(file)) continue;
-      // Rollup can leave empty per-page entry chunks in the bundle object even
-      // though it does not write those placeholders to the output directory.
-      if (!existsSync(path.join(buildRoot, file))) continue;
-      files.add(file);
+    const assetKeys = Object.keys(bundle).filter(
+      (file) => /^assets\/.*\.(?:m?js|css|wasm|woff2?|ttf)$/iu.test(file) && existsSync(path.join(buildRoot, file)),
+    );
+    const assetByBase = assetKeys.map((file) => ({ file, base: file.slice('assets/'.length) }));
+
+    // Walk only chunks and workers reachable from editor.html (excluding website, preview, and dead chunks).
+    const visited = new Set<string>();
+    const queue: string[] = [];
+    const enqueue = (file: string | undefined) => {
+      if (file === undefined || visited.has(file)) return;
+      if (!existsSync(path.join(buildRoot, file))) return;
+      visited.add(file);
+      queue.push(file);
+    };
+
+    const editorHtmlPath = path.join(buildRoot, 'editor.html');
+    if (existsSync(editorHtmlPath)) {
+      const editorHtml = readFileSync(editorHtmlPath, 'utf8');
+      for (const match of editorHtml.matchAll(/(?:src|href)=["'](?:\.\/)?(assets\/[^"'?#]+)["']/gu)) {
+        enqueue(match[1]);
+      }
+    }
+    for (const [file, item] of Object.entries(bundle)) {
+      if (item.type === 'chunk' && item.isEntry && item.name === 'editor') enqueue(file);
     }
 
-    // These small shared assets are used by editor tools without belonging to any one
-    // Beat Saber environment. Environment definitions and textures remain request-cached.
+    while (queue.length > 0) {
+      const file = queue.shift()!;
+      files.add(file);
+      const item = bundle[file];
+      if (item === undefined) continue;
+      if (item.type === 'chunk') {
+        for (const dep of item.imports) enqueue(dep);
+        for (const dep of item.dynamicImports) enqueue(dep);
+        for (const dep of item.referencedFiles) enqueue(dep);
+        const meta = (item as { viteMetadata?: { importedCss?: Set<string>; importedAssets?: Set<string> } }).viteMetadata;
+        if (meta?.importedCss !== undefined) for (const dep of meta.importedCss) enqueue(dep);
+        if (meta?.importedAssets !== undefined) for (const dep of meta.importedAssets) enqueue(dep);
+        for (const candidate of assetByBase) {
+          if (!visited.has(candidate.file) && item.code.includes(candidate.base)) enqueue(candidate.file);
+        }
+      } else if (file.endsWith('.js') || file.endsWith('.mjs')) {
+        const text = typeof item.source === 'string' ? item.source : Buffer.from(item.source).toString('utf8');
+        for (const candidate of assetByBase) {
+          if (!visited.has(candidate.file) && text.includes(candidate.base)) enqueue(candidate.file);
+        }
+      }
+    }
+
+    // Small shared assets used by editor tools without belonging to any one Beat Saber
+    // environment. Website fonts remain excluded; environment definitions stay request-cached.
     for (const file of publicFiles(publicRoot)) {
-      if (/^(?:fonts|textures)\//u.test(file) || /^(?:icon\.png|favicon\.png|lumatic-wordmark\.svg)$/u.test(file)) {
+      if (/^textures\//u.test(file) || /^(?:icon\.png|favicon\.png|lumatic-wordmark\.svg)$/u.test(file)) {
         files.add(file);
       }
     }

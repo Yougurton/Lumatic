@@ -91,6 +91,36 @@ interface TransformTarget {
   beat?: number;
   nextChange?: number;
   static?: boolean;
+  selfStatic?: boolean;
+  lastChildPosBeat?: number;
+  lastParentHasMatrix?: boolean;
+  lastParentWorldStays?: boolean;
+  lastParentWorldWins?: boolean;
+  lastParentMatrix?: Float64Array;
+}
+
+function isIdentityMatrixElements(e: readonly number[]) {
+  return (
+    e[0] === 1 && e[5] === 1 && e[10] === 1 && e[15] === 1 &&
+    e[1] === 0 && e[2] === 0 && e[3] === 0 && e[4] === 0 &&
+    e[6] === 0 && e[7] === 0 && e[8] === 0 && e[9] === 0 &&
+    e[11] === 0 && e[12] === 0 && e[13] === 0 && e[14] === 0
+  );
+}
+
+function isStaticIdentityParent(parent: Object3D | null): boolean {
+  if (parent === null) return true;
+  if (!isIdentityMatrixElements(parent.matrixWorld.elements)) return false;
+  if (parent.parent === null) return true;
+  return parent.parent.parent === null && isIdentityMatrixElements(parent.parent.matrixWorld.elements);
+}
+
+function matricesEqual16(a: Float64Array | undefined, b: readonly number[] | undefined): boolean {
+  if (a === undefined || b === undefined) return false;
+  for (let i = 0; i < 16; i++) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
 }
 
 interface MaterialTarget {
@@ -296,6 +326,7 @@ export class ChromaTrackRuntime {
   private readonly noodleBasis = new Matrix4().makeScale(1, 1, -1);
   private transformTargets: TransformTarget[] = [];
   private readonly stackPairs: Array<{ a: TransformTarget; b: TransformTarget; rx: number; ry: number }> = [];
+  private readonly stackRestores = new Map<TransformTarget, number>();
   private readonly baseTransforms = new WeakMap<Object3D, { position: Vector3; rotation: Quaternion; scale: Vector3 }>();
   private materialTargets: MaterialTarget[] = [];
   private tubeTargets: TubeTarget[] = [];
@@ -396,6 +427,7 @@ export class ChromaTrackRuntime {
     // tracks' own animation values; update() then enforces a small depth-exact gap between the
     // live targets, preserving their front-to-back order.
     this.stackPairs.length = 0;
+    this.stackRestores.clear();
     const parked = (value: Vector3Tuple) =>
       Math.abs(value[0]) > 60000 || Math.abs(value[1]) > 60000 || Math.abs(value[2]) > 60000;
     interface StackSample {
@@ -511,6 +543,8 @@ export class ChromaTrackRuntime {
     this.tracks.clear();
     this.componentTracks.clear();
     this.transformTargets = [];
+    this.stackPairs.length = 0;
+    this.stackRestores.clear();
     this.materialTargets = [];
     this.tubeTargets = [];
     this.fogTracks = [];
@@ -520,6 +554,14 @@ export class ChromaTrackRuntime {
   }
 
   update(beat: number, noodle?: NoodleBeatmapData, context?: PointSampleContext) {
+    if (this.stackRestores.size > 0) {
+      for (const [runtime, baseZ] of this.stackRestores) {
+        runtime.target.position.z = baseZ;
+        runtime.target.updateMatrix();
+        runtime.target.updateWorldMatrix(false, true);
+      }
+      this.stackRestores.clear();
+    }
     this.updateTransforms(beat, noodle, context);
     this.updateMaterials(beat, context);
     this.updateTubeComponents(beat, context);
@@ -534,9 +576,10 @@ export class ChromaTrackRuntime {
       const closer = pa.z >= pb.z ? pair.a : pair.b;
       const farther = closer === pair.a ? pair.b : pair.a;
       if (closer.target.position.z - farther.target.position.z >= STACK_GAP) continue;
+      if (!this.stackRestores.has(farther)) this.stackRestores.set(farther, farther.target.position.z);
       farther.target.position.z = closer.target.position.z - STACK_GAP;
       farther.target.updateMatrix();
-      farther.target.updateWorldMatrix(false, false);
+      farther.target.updateWorldMatrix(false, true);
     }
     return this.updateFog(beat, context);
   }
@@ -570,23 +613,75 @@ export class ChromaTrackRuntime {
     return sampleEvent(event, beat, sampleNumber, context);
   }
 
+  private cachedNoodleRef: NoodleBeatmapData | undefined;
+  private cachedChildTracks = new Set<string>();
+  private readonly parentCache = new Map<NoodleParentEvent, NoodleParentSample>();
+
+  private childTracksFor(noodle: NoodleBeatmapData | undefined): Set<string> {
+    if (noodle === this.cachedNoodleRef) return this.cachedChildTracks;
+    this.cachedNoodleRef = noodle;
+    this.cachedChildTracks.clear();
+    if (noodle !== undefined) {
+      for (const event of noodle.parentEvents) {
+        for (const child of event.childrenTracks) this.cachedChildTracks.add(child);
+      }
+    }
+    return this.cachedChildTracks;
+  }
+
   private updateTransforms(beat: number, noodle?: NoodleBeatmapData, context?: PointSampleContext) {
     const dynamicEvent = (event: PointEvent<VectorPoint> | PointEvent<RotationPoint> | undefined, time: number) =>
       event !== undefined && (event.repeat > 0 || time < event.beat + event.duration || event.points.some((point) => point.expression !== undefined));
-    const childTracks = new Set(noodle?.parentEvents.flatMap((event) => event.childrenTracks) ?? []);
-    const parentCache = new Map<NoodleParentEvent, NoodleParentSample>();
+    const childTracks = this.childTracksFor(noodle);
+    const parentCache = this.parentCache;
+    parentCache.clear();
     for (const runtime of this.transformTargets) {
-      const hasParent = noodle !== undefined && runtime.tracks.some((track) => childTracks.has(track)) && hasNoodleParent(noodle, runtime.tracks, beat);
-      if (
-        !hasParent &&
-        runtime.static === true &&
-        runtime.parent === false &&
+      let hasParent = false;
+      if (noodle !== undefined && childTracks.size > 0) {
+        for (let i = 0; i < runtime.tracks.length; i++) {
+          if (childTracks.has(runtime.tracks[i]!)) {
+            hasParent = hasNoodleParent(noodle, runtime.tracks, beat);
+            break;
+          }
+        }
+      }
+      const selfUnchangedInInterval =
         runtime.beat !== undefined &&
         beat >= runtime.beat &&
-        (runtime.nextChange === undefined || beat < runtime.nextChange)
-      ) {
+        (runtime.nextChange === undefined || beat < runtime.nextChange);
+      if (!hasParent && runtime.static === true && runtime.parent === false && selfUnchangedInInterval) {
         continue;
       }
+
+      // Fast path for static Noodle-parented objects whose active parent matrix did not change
+      let preSampledParent: NoodleParentSample | undefined;
+      let preComputedWorldWins: boolean | undefined;
+      if (hasParent && noodle !== undefined && runtime.selfStatic === true && runtime.parent === true && selfUnchangedInInterval) {
+        const parentEvent = activeNoodleParent(noodle, runtime.tracks, beat);
+        let worldWins = false;
+        if (parentEvent !== undefined) {
+          const parentTrack = this.track(parentEvent.parentTrack);
+          const parentBeat = parentTrack === undefined ? undefined : latestEvent(parentTrack.position, beat)?.beat;
+          worldWins = runtime.lastChildPosBeat !== undefined && (parentBeat === undefined || runtime.lastChildPosBeat > parentBeat);
+        }
+        preComputedWorldWins = worldWins;
+        if (worldWins) {
+          if (runtime.lastParentWorldWins === true) continue;
+        } else {
+          preSampledParent = sampleNoodleParent(noodle, runtime.tracks, beat, context, parentCache);
+          const hasMat = preSampledParent?.matrix !== undefined;
+          const stays = preSampledParent?.worldPositionStays ?? false;
+          if (
+            runtime.lastParentWorldWins === false &&
+            runtime.lastParentHasMatrix === hasMat &&
+            runtime.lastParentWorldStays === stays &&
+            (!hasMat || matricesEqual16(runtime.lastParentMatrix, preSampledParent!.matrix))
+          ) {
+            continue;
+          }
+        }
+      }
+
       const events = runtime.tracks.map((name) => {
         const track = this.track(name);
         return track === undefined
@@ -594,24 +689,29 @@ export class ChromaTrackRuntime {
           : ([latestEvent(track.position, beat), latestEvent(track.localPosition, beat), latestEvent(track.rotation, beat), latestEvent(track.localRotation, beat), latestEvent(track.scale, beat)] as const);
       });
       const parent = hasParent;
-      const moving = parent || events.some((list) => list.some((event) => dynamicEvent(event, beat)));
+      const selfMoving = events.some((list) => list.some((event) => dynamicEvent(event, beat)));
+      const moving = parent || selfMoving;
       // A child track's own position event that is NEWER than its noodle parent's latest position
       // event acts in world space (Heck re-asserts transform.position): the parked parent must not
       // displace it. Children whose last position event predates the parent's keep riding it —
       // that is what hides Pictured as Perfect's transition tunnel once its parent parks, while
       // keeping its digit text (re-positioned after the park) visible.
+      let childPosBeat: number | undefined;
       let worldWins = false;
       if (parent && noodle !== undefined) {
-        const parentEvent = activeNoodleParent(noodle, runtime.tracks, beat);
-        if (parentEvent !== undefined) {
-          let childBeat: number | undefined;
-          for (const list of events) {
-            const positionEvent = list[0];
-            if (positionEvent !== undefined && (childBeat === undefined || positionEvent.beat > childBeat)) childBeat = positionEvent.beat;
+        for (const list of events) {
+          const positionEvent = list[0];
+          if (positionEvent !== undefined && (childPosBeat === undefined || positionEvent.beat > childPosBeat)) childPosBeat = positionEvent.beat;
+        }
+        if (preComputedWorldWins !== undefined) {
+          worldWins = preComputedWorldWins;
+        } else {
+          const parentEvent = activeNoodleParent(noodle, runtime.tracks, beat);
+          if (parentEvent !== undefined) {
+            const parentTrack = this.track(parentEvent.parentTrack);
+            const parentBeat = parentTrack === undefined ? undefined : latestEvent(parentTrack.position, beat)?.beat;
+            worldWins = childPosBeat !== undefined && (parentBeat === undefined || childPosBeat > parentBeat);
           }
-          const parentTrack = this.track(parentEvent.parentTrack);
-          const parentBeat = parentTrack === undefined ? undefined : latestEvent(parentTrack.position, beat)?.beat;
-          worldWins = childBeat !== undefined && (parentBeat === undefined || childBeat > parentBeat);
         }
       }
       if (
@@ -639,13 +739,14 @@ export class ChromaTrackRuntime {
       }
 
       const target = runtime.target;
+      const parentIdentity = isStaticIdentityParent(target.parent);
       if (scale === undefined) target.scale.copy(runtime.scale);
       else target.scale.fromArray(scale);
 
       if (localRotation !== undefined) target.quaternion.fromArray(localRotation);
       else if (rotation !== undefined) {
         this.targetRotation.fromArray(rotation);
-        if (target.parent !== null) {
+        if (target.parent !== null && !parentIdentity) {
           target.parent.updateWorldMatrix(true, false);
           target.parent.matrixWorld.decompose(this.parentPosition, this.parentRotation, this.parentScale);
           this.targetRotation.premultiply(this.parentRotation.invert());
@@ -656,7 +757,7 @@ export class ChromaTrackRuntime {
       if (localPosition !== undefined) target.position.fromArray(mapPosition(localPosition, this.v2));
       else if (position !== undefined) {
         this.worldPosition.fromArray(mapPosition(position, this.v2));
-        if (target.parent !== null) {
+        if (target.parent !== null && !parentIdentity) {
           target.parent.updateWorldMatrix(true, false);
           target.parent.worldToLocal(this.worldPosition);
         }
@@ -667,13 +768,28 @@ export class ChromaTrackRuntime {
       } else target.position.copy(runtime.position);
 
       target.updateMatrix();
-      target.updateWorldMatrix(false, true);
-      if (parent && noodle !== undefined && !worldWins) this.applyNoodleParent(runtime, noodle, beat, context, parentCache);
+      if (parent && noodle !== undefined && !worldWins) {
+        const applied = this.applyNoodleParent(runtime, noodle, beat, context, parentCache, preSampledParent, parentIdentity);
+        runtime.lastParentWorldWins = false;
+        runtime.lastParentHasMatrix = applied?.matrix !== undefined;
+        runtime.lastParentWorldStays = applied?.worldPositionStays ?? false;
+        if (applied?.matrix !== undefined) {
+          if (runtime.lastParentMatrix === undefined) runtime.lastParentMatrix = new Float64Array(16);
+          runtime.lastParentMatrix.set(applied.matrix);
+        }
+      } else {
+        target.updateWorldMatrix(false, true);
+        runtime.lastParentWorldWins = parent ? worldWins : undefined;
+        runtime.lastParentHasMatrix = undefined;
+        runtime.lastParentWorldStays = undefined;
+      }
       runtime.events = events;
       runtime.parent = parent;
       runtime.beat = beat;
       runtime.static = !moving;
-      runtime.nextChange = moving
+      runtime.selfStatic = !selfMoving;
+      runtime.lastChildPosBeat = childPosBeat;
+      runtime.nextChange = selfMoving
         ? undefined
         : runtime.tracks.reduce<number | undefined>((next, name) => {
             const track = this.track(name);
@@ -693,17 +809,22 @@ export class ChromaTrackRuntime {
     beat: number,
     context: PointSampleContext | undefined,
     cache: Map<NoodleParentEvent, NoodleParentSample>,
-  ) {
-    const parent = sampleNoodleParent(noodle, runtime.tracks, beat, context, cache);
-    if (parent?.matrix === undefined) return;
+    preSampled?: NoodleParentSample,
+    parentIdentity = false,
+  ): NoodleParentSample | undefined {
+    const parent = preSampled ?? sampleNoodleParent(noodle, runtime.tracks, beat, context, cache);
     const target = runtime.target;
+    if (parent?.matrix === undefined) {
+      target.updateWorldMatrix(false, true);
+      return parent;
+    }
     this.parentMatrix.fromArray(parent.matrix).premultiply(this.noodleBasis).multiply(this.noodleBasis);
-    if (parent.worldPositionStays) {
+    if (parent.worldPositionStays && !parentIdentity) {
       target.updateWorldMatrix(true, false);
       target.matrix.copy(target.matrixWorld);
     }
     target.matrix.premultiply(this.parentMatrix);
-    if (target.parent !== null) {
+    if (target.parent !== null && !parentIdentity) {
       target.parent.updateWorldMatrix(true, false);
       this.parentMatrixInverse.copy(target.parent.matrixWorld).invert();
       target.matrix.premultiply(this.parentMatrixInverse);
@@ -711,6 +832,7 @@ export class ChromaTrackRuntime {
     target.matrix.decompose(target.position, target.quaternion, target.scale);
     target.updateMatrix();
     target.updateWorldMatrix(false, true);
+    return parent;
   }
 
   private updateMaterials(beat: number, context?: PointSampleContext) {

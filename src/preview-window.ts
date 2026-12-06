@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: GPL-2.0-only
-import { FlyCamera } from './editor/fly-camera';
-import { Preview } from './editor/preview';
-import type { PreviewSnapshot, PreviewTick, RemoteEditorSnapshot } from './editor/preview-state';
+import { FlyCamera } from './editor/preview/fly-camera';
+import { Preview } from './editor/preview/preview';
+import type { PreviewSnapshot, PreviewTick, RemoteEditorSnapshot } from './editor/preview/preview-state';
 import { createRemoteEditor } from './editor/remote-editor';
-import { actionFor, comboOf } from './editor/hotkeys';
-import { NoteTrack, TRACK_POSE } from './editor/note-track';
-import { EnvView } from './editor/env-view';
-import { onSettings, setSettings, settings } from './editor/settings';
-import { beatsLabel, GRIDS } from './editor/grids';
-import { SmoothScroll } from './editor/smooth-scroll';
+import { actionFor, comboOf } from './editor/ui/hotkeys';
+import { NoteTrack, TRACK_POSE } from './editor/notes/note-track';
+import { EnvView } from './editor/scene/env-view';
+import { onSettings, setSettings, settings } from './editor/ui/settings';
+import { beatsLabel, GRIDS } from './editor/ui/grids';
+import { SmoothScroll } from './editor/ui/smooth-scroll';
 import { installTranslation } from './editor/i18n';
+import { RendererLifecycle } from './engine/renderer/renderer-lifecycle';
 
 const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const canvas = byId<HTMLCanvasElement>('preview');
@@ -143,15 +144,15 @@ topButton.addEventListener('click', () => {
 });
 byId('view-attach').addEventListener('click', () => api?.close());
 
-let fpsFrames = 0;
+let fpsRendered = RendererLifecycle.renderedFrames;
 let fpsSince = performance.now();
 function countFps(now: number) {
-  fpsFrames++;
   if (now - fpsSince >= 500) {
     const label = byId('fps');
     label.hidden = !settings().fps;
-    if (settings().fps) label.textContent = `${String(Math.round((fpsFrames * 1000) / (now - fpsSince)))} FPS`;
-    fpsFrames = 0;
+    const currentRendered = RendererLifecycle.renderedFrames;
+    if (settings().fps) label.textContent = `${String(Math.round(((currentRendered - fpsRendered) * 1000) / (now - fpsSince)))} FPS`;
+    fpsRendered = currentRendered;
     fpsSince = now;
   }
   requestAnimationFrame(countFps);

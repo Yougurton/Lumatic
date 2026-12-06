@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Shared Stage shell for secondary pages (manual / privacy / terms / licensing / supporters):
 // language detection + toggle, header drawer, scroll auto-hide, and website translations.
-import { setSettings, settings, type Language } from '../editor/settings';
+import { setSettings, settings, type Language } from '../editor/ui/settings';
 import { SUPPORTER_TIERS } from '../shared/supporters';
 import { applyWebTranslations, webText } from './i18n';
 import { installMobileEditorGate } from './mobile-gate';

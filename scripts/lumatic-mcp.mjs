@@ -578,7 +578,7 @@ const TOOLS = [
         materials: { type: 'object', description: 'Optional materials map { Name: { shader, color } } created alongside added objects.' },
         objects: {
           type: 'array',
-          description: 'Batch array of object specs. For add: {uid?, name, kind?:"shape"|"copy", shape?:"Cube"|"Sphere"|"Cylinder"|"Capsule"|"Plane"|"Quad"|"Triangle", position:[x,y,z], rotation:[rx,ry,rz], scale:[sx,sy,sz], material?, color?, shader?, collision?, light?:true|{type,id?}, tube?:{alpha?,bloom?}, array?:{kind:"row" (count,step:[x,y,z],rotate:[rx,ry,rz],scale?:number) | "circle" (count,radius,axis:"x"|"y"|"z",arc?,faceCenter?,twist?) | "grid" (counts:[nx,ny,nz],step:[x,y,z]) | "line" (count,end:[x,y,z],bend?:[x,y,z]) | "scatter" (count,volume:[x,y,z],rotSpread?,scaleMin?,scaleMax?,seed?)}, source? (for copy)}. For update: {uid, ...fields}.',
+          description: 'Batch array of object specs. For add: {uid?, name, kind?:"shape"|"copy", shape?:"Cube"|"Sphere"|"Cylinder"|"Capsule"|"Plane"|"Quad"|"Triangle", position:[x,y,z], rotation:[rx,ry,rz], scale:[sx,sy,sz], material?, color?, shader?, collision?, light?:true|{type,id?}, tube?:{alpha?,bloom?}, array?:{kind:"row" (count,step:[x,y,z],turn:[rx,ry,rz],grow?:number) | "circle" (count,axis:0|1|2,centre:[x,y,z],angle?:number,face?:boolean) | "grid" (counts:[nx,ny,nz],steps:[x,y,z]) | "line" (count,end:[x,y,z],bend?:[x,y,z]) | "scatter" (count,size:[x,y,z],turn?:number,sizeFrom?:number,sizeTo?:number,seed?:number)}, source? (for copy)}. For update: {uid, ...fields}.',
           items: { type: 'object' },
         },
         groupName: { type: 'string', description: 'For add: automatically create a SceneGroup containing all newly added objects.' },

@@ -2,20 +2,20 @@
 import { SongSpectrum } from '../engine/core/lighting/spectrogram';
 import { bootstrapBpmEvents, createBpmConverter } from '../engine/core/beatmap/bpm';
 import { ringTickSeconds } from '../engine/core/lighting/ring-motion';
-import { generatePatterns } from './note-generator';
+import { generatePatterns } from './notes/note-generator';
 import type { BeatmapCustomData, BpmEvent } from '../engine/core/beatmap/types';
 import { parseNoodleBeatmap, type NoodleBeatmapData } from '../engine/core/noodle-data';
 import { EMPTY_CHROMA_ENVIRONMENT, parseV2ChromaEnvironment, parseV3ChromaEnvironment, type ChromaEnvironmentData } from '../engine/core/chroma-environment';
 import { createAudioClock, createSilentClock, type SongClock } from '../engine/core/clock/song-clock';
 import type { DifficultyRow } from '../engine/mapfile/viewer-types';
-import { absorbAiSummary, detectAiProvenanceFromTexts, recordAiEdit, upsertInfoContributor, writeAiProvenanceToInfo, type AiDomain } from './ai-provenance';
-import { bakeLights, rawEvents, type OutEvent, type SchemeColors } from './bake';
-import { importEvents } from './import';
-import { difficultyFile, difficultyVersion, loadMap, loadProject, projectFileName, readBookmarks, readBpmChanges, requirementsOf, setRequirements, suggestChroma, suggestionsOf, writeDifficulty, type LoadedMap } from './map-io';
-import { EMPTY_FRAGMENT, expandGroupTargets, findPreset, findSceneGroup, fragmentRequirements, geometrySystems, hasMods, isDescendantSceneGroup, isEmptyFragment, loadPreset, modsFragment, parentOfSceneGroup, removeSceneGroupById, ringSystemParts, SCENE_GROUP_COLORS, sceneGroupMembers, walkSceneGroups, type EnvironmentFragment, type EnvironmentMods, type LookupMethod, type SceneGroup, type ScenePivot } from './environment-mods';
-import { createAudioSampler, memberWindow, orderMembers, scheduleMotionForMember } from './scene-clips';
-import type { SceneEffectPreset } from './scene-presets';
-import { setInfoEnvironment } from './map-settings';
+import { absorbAiSummary, detectAiProvenanceFromTexts, lookupLocalAiFingerprint, mergeAiSummary, recordAiEdit, rememberLocalAiFingerprint, summarizeAiProvenance, upsertInfoContributor, writeAiProvenanceToInfo, type AiDomain } from './map/ai-provenance';
+import { bakeLights, rawEvents, type OutEvent, type SchemeColors } from './lighting/bake';
+import { importEvents } from './lighting/import';
+import { difficultyFile, difficultyVersion, loadMap, loadProject, projectFileName, readBookmarks, readBpmChanges, requirementsOf, setRequirements, suggestChroma, suggestionsOf, writeDifficulty, type LoadedMap } from './map/map-io';
+import { EMPTY_FRAGMENT, expandGroupTargets, findPreset, findSceneGroup, fragmentRequirements, geometrySystems, hasMods, isDescendantSceneGroup, isEmptyFragment, loadPreset, modsFragment, parentOfSceneGroup, removeSceneGroupById, ringSystemParts, SCENE_GROUP_COLORS, sceneGroupMembers, walkSceneGroups, type EnvironmentFragment, type EnvironmentMods, type LookupMethod, type SceneGroup, type ScenePivot } from './scene/environment-mods';
+import { createAudioSampler, memberWindow, orderMembers, scheduleMotionForMember } from './scene/scene-clips';
+import type { SceneEffectPreset } from './scene/scene-presets';
+import { setInfoEnvironment } from './map/map-settings';
 import { loadEnvironmentData } from '../engine/renderer/environment/environment-worker-client';
 import { environmentLookupIds } from '../engine/renderer/environment/chroma-environment';
 import type { EnvironmentData } from '../engine/renderer/environment/types';
@@ -41,37 +41,37 @@ import {
   type RawEvent,
   type StartMode,
 } from './model';
-import { clipRank, resolveRgb } from './bake';
-import { buildEffect, childrenSignature, defaultParams, effectItems, effectNeededLength, effectNeedsChroma, KIND_NAMES, type Effect, type EffectExtras, type EffectKind, type EffectParams } from './effects';
-import { defaultGls } from './gls';
-import { adjustClips, type Adjustment } from './adjust';
-import { laserEvents } from './lasers';
-import { writeMapColors, type MapColors } from './map-colors';
-import type { BoxGroupBlock } from './box-groups';
+import { clipRank, resolveRgb } from './lighting/bake';
+import { buildEffect, childrenSignature, defaultParams, effectItems, effectNeededLength, effectNeedsChroma, KIND_NAMES, type Effect, type EffectExtras, type EffectKind, type EffectParams } from './lighting/effects';
+import { defaultGls } from './lighting/gls';
+import { adjustClips, type Adjustment } from './lighting/adjust';
+import { laserEvents } from './lighting/lasers';
+import { writeMapColors, type MapColors } from './map/map-colors';
+import type { BoxGroupBlock } from './lighting/box-groups';
 import { colorSchemeForDifficulty, parseInfo, type InfoColorScheme } from '../engine/core/beatmap/info';
-import { findBandFlux, findBpm } from './audio-tools';
-import type { BpmResult } from './bpm-detect';
-import { BANDS } from './onsets';
-import { lightGroupName, otherEventName, setEnvironmentTracks } from './names';
+import { findBandFlux, findBpm } from './audio/audio-tools';
+import type { BpmResult } from './audio/bpm-detect';
+import { BANDS } from './audio/onsets';
+import { lightGroupName, otherEventName, setEnvironmentTracks } from './map/names';
 import type { MapFolder } from './platform';
-import { choose } from './menu';
+import { choose } from './ui/menu';
 import { tr, translate } from './i18n';
-import { copyName, expandObjects, isLightShader, sceneCommand, type FogValues, type SceneLink, type TubeValues, SHADERS, SHAPES, type SceneEdit, type SceneMaterial, type SceneObject } from './environment-mods';
-import { arrayCount, mirrored, mirroredArray, type SceneArray } from './env-array';
-import { ALL_PARTS, animValue, defaultMotion, hasKeys, isPeriodic, linkDelta, motionParts, movedLinkDelta, movedValue, normalizeRigMotions, offsetAnim, partsOf, pivotMemberPlacing, placingMatrix, usesGroupPivot, type AnimKey, type AnimPart, type MotionKind, type SceneAnim, type SceneMotion } from './env-anim';
-import { localFromWorld, localOf, sceneTree, worldMatrix } from './env-scene';
+import { copyName, expandObjects, isLightShader, sceneCommand, type FogValues, type SceneLink, type TubeValues, SHADERS, SHAPES, type SceneEdit, type SceneMaterial, type SceneObject } from './scene/environment-mods';
+import { arrayCount, mirrored, mirroredArray, type SceneArray } from './scene/env-array';
+import { ALL_PARTS, animValue, defaultMotion, hasKeys, isPeriodic, linkDelta, motionParts, movedLinkDelta, movedValue, normalizeRigMotions, offsetAnim, partsOf, pivotMemberPlacing, placingMatrix, usesGroupPivot, type AnimKey, type AnimPart, type MotionKind, type SceneAnim, type SceneMotion } from './scene/env-anim';
+import { localFromWorld, localOf, sceneTree, worldMatrix } from './scene/env-scene';
 import { Matrix4 } from 'three';
-import type { LightInfo, Preview } from './preview';
-import { computeSpectrogram, type Spectrogram } from './spectrogram';
-import { readPreview, writePreview } from './map-settings';
-import { settings } from './settings';
-import { checkMap, type MapIssue } from './checks';
-import { jumpOf } from './jump';
-import { allObjects, chainFromNote, directionOf, findAttachedArcs, objectSpan, syncAttachedArcs, usesNoodlePlaces, noteRolls, readFakeWalls, strobeWalls, type MapNote, type MapWall, emptyObjects, engineObjects, readObjects, unsupported, type MapObjects, type ObjectKind, type WallKind } from './notes';
+import type { LightInfo, Preview } from './preview/preview';
+import { computeSpectrogram, type Spectrogram } from './audio/spectrogram';
+import { readPreview, writePreview } from './map/map-settings';
+import { settings } from './ui/settings';
+import { checkMap, type MapIssue } from './notes/checks';
+import { jumpOf } from './notes/jump';
+import { allObjects, chainFromNote, directionOf, findAttachedArcs, objectSpan, syncAttachedArcs, usesNoodlePlaces, noteRolls, readFakeWalls, strobeWalls, type MapNote, type MapWall, emptyObjects, engineObjects, readObjects, unsupported, type MapObjects, type ObjectKind, type WallKind } from './notes/notes';
 import { effectiveNoteJumpSpeed } from '../engine/core/beatmap/info';
 import { createRingRotationSampler, deterministicRingRandom } from '../engine/core/lighting/ring-motion';
 import type { BasicEvent } from '../engine/core/beatmap/types';
-import { chromaCustomData, chromaMoveBeats, newPose, newRingBlock, newZoomBlock, cloneRingBlock, EVENT_SHAPES, fitRingBlock, isLasers, isTurn, laserBlockMove, TRACK_PREFIX, poseRingEvents, poseZoomEvents, type ZoomSystemInfo, ringAnimations, ringEnhancements, type RingAnimation, type RingBlock, type RingEnhancement, type RingSystemInfo } from './rings';
+import { chromaCustomData, chromaMoveBeats, newPose, newRingBlock, newZoomBlock, cloneRingBlock, EVENT_SHAPES, fitRingBlock, isLasers, isTurn, laserBlockMove, TRACK_PREFIX, poseRingEvents, poseZoomEvents, type ZoomSystemInfo, ringAnimations, ringEnhancements, type RingAnimation, type RingBlock, type RingEnhancement, type RingSystemInfo } from './lighting/rings';
 
 /**
  * The editor's state and everything that changes it: the open map and difficulty, the project
@@ -233,6 +233,16 @@ export class Editor {
       if (domain !== null && this.project !== null) {
         this.project.aiProvenance = recordAiEdit(this.project.aiProvenance, domain, 'mcp', itemCount);
         this.dirty = true;
+        const summary = summarizeAiProvenance(this.project.aiProvenance);
+        const map = this.map;
+        const row = this.row;
+        if (summary.detected && map !== null && row !== null) {
+          const infoName = map.folder.files.find((name) => name.toLowerCase() === 'info.dat');
+          const file = difficultyFile(row);
+          if (infoName !== undefined) {
+            void map.folder.readText(infoName).then((infoText) => rememberLocalAiFingerprint(infoText, file, undefined, summary)).catch(() => undefined);
+          }
+        }
       }
       return result;
     } finally {
@@ -615,11 +625,13 @@ export class Editor {
   ringEditorHook: ((id: string) => void) | null = null;
   status = '';
   private dirtyValue = false;
+  private dirtyRevision = 0;
   onDirty: (() => void) | null = null;
   get dirty() {
     return this.dirtyValue;
   }
   set dirty(value: boolean) {
+    if (value) this.dirtyRevision++;
     if (value && !this.dirtyValue) this.onDirty?.();
     this.dirtyValue = value;
   }
@@ -1097,8 +1109,12 @@ export class Editor {
       existingMods.add('Chroma');
     }
     if (existingMods.size > 0) this.project.confirmedMods = [...existingMods];
-    // Recover any AI/MCP provenance from Info.dat or difficulty hidden marker
-    const recoveredAi = detectAiProvenanceFromTexts(infoText, fileText === '' ? [] : [fileText]);
+    // Recover any AI/MCP provenance scoped to this difficulty from Info.dat, difficulty data, or local index
+    const diffTexts = fileText === '' ? [] : [fileText];
+    const recoveredAi = mergeAiSummary(
+      detectAiProvenanceFromTexts(infoText, diffTexts, file),
+      lookupLocalAiFingerprint(infoText, file, diffTexts),
+    );
     if (recoveredAi.detected) {
       this.project.aiProvenance = absorbAiSummary(this.project.aiProvenance, recoveredAi);
     }
@@ -3824,6 +3840,8 @@ export class Editor {
     const file = difficultyFile(row);
     // (changed while it's being written: still unsaved after)
     const version = this.version;
+    const noteVersion = this.noteVersion;
+    const dirtyRevision = this.dirtyRevision;
     const original = await map.folder.readText(file);
     const events = this.bake();
     await breather();
@@ -3863,12 +3881,14 @@ export class Editor {
       }
       info = writeAiProvenanceToInfo(info, file, project.aiProvenance, typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.2.0-beta');
       await map.folder.writeText(infoName, info);
+      const aiSummary = summarizeAiProvenance(project.aiProvenance);
+      if (aiSummary.detected) rememberLocalAiFingerprint(info, file, text, aiSummary);
     }
     project.savedAt = Date.now();
     await breather();
     await map.folder.writeText(projectFileName(file), JSON.stringify(project));
     await map.folder.refresh();
-    if (this.version === version) this.dirty = false;
+    if (this.version === version && this.noteVersion === noteVersion && this.dirtyRevision === dirtyRevision) this.dirty = false;
     const counts = `${String(this.objects.notes.length)} notes, ${String(this.objects.bombs.length)} bombs, ${String(this.objects.walls.length)} walls`;
     this.setStatus(lost.length > 0 ? `Saved: ${file}, but not written: ${lost.join('; ')}` : `Saved: ${file} (${String(events.length)} events, ${counts})`);
   }

@@ -63,45 +63,47 @@
             };
         var primaryStyle = 'display:inline-block;padding:11px 18px;background:#6aa6ff;color:#101114;border-radius:9px;font-weight:600;text-decoration:none;';
         var secondaryStyle = 'display:inline-block;padding:10px 16px;border:1px solid #2a2c34;color:#d9dce4;border-radius:9px;font-weight:500;text-decoration:none;';
-        document.open();
-        document.close();
+        window.__lumaticGateBlocked = true;
+        document.documentElement.classList.add('lumatic-gated');
         document.documentElement.lang = ru ? 'ru' : 'en';
-        var vp = document.createElement('meta');
-        vp.name = 'viewport';
-        vp.content = 'width=device-width,initial-scale=1';
-        if (document.head) document.head.appendChild(vp);
         document.title = t.title;
-        if (!document.body) document.documentElement.appendChild(document.createElement('body'));
-        document.body.setAttribute('style', 'background:#101114;margin:0;min-height:100vh;padding:16px;box-sizing:border-box;');
-        var card = document.createElement('div');
-        card.setAttribute('style', 'margin:10vh auto 0;max-width:560px;padding:32px 28px;background:#16171c;border:1px solid #2a2c34;border-radius:14px;color:#d9dce4;font:15px/1.55 system-ui,sans-serif;');
-        var mark = document.createElement('img');
-        mark.src = 'lumatic-wordmark.svg';
-        mark.alt = 'Lumatic';
-        mark.setAttribute('style', 'width:200px;max-width:78%;display:block;margin:0 auto 24px;');
-        var head = document.createElement('h1');
-        head.setAttribute('style', 'font-size:20px;font-weight:600;margin:0 0 14px;color:#d9dce4;');
-        head.textContent = t.title;
-        var p1 = document.createElement('p');
-        p1.setAttribute('style', 'margin:0 0 12px;color:#d9dce4;');
-        p1.textContent = mobile ? t.reason : t.chromium;
-        var p2 = document.createElement('p');
-        p2.setAttribute('style', 'margin:0 0 24px;color:#8a90a0;');
-        p2.textContent = t.note;
-        var row = document.createElement('div');
-        row.setAttribute('style', 'display:flex;gap:14px;flex-wrap:wrap;align-items:center;');
-        var home = document.createElement('a');
-        home.href = './index.html';
-        home.textContent = t.home;
-        home.setAttribute('style', mobile ? primaryStyle : secondaryStyle);
-        var download = document.createElement('a');
-        download.href = 'https://github.com/Yougurton/Lumatic/releases/latest';
-        download.textContent = t.download;
-        download.setAttribute('style', mobile ? secondaryStyle : primaryStyle);
-        if (mobile) row.append(home, download);
-        else row.append(download, home);
-        card.append(mark, head, p1, p2, row);
-        document.body.appendChild(card);
+        var renderGate = function () {
+          var appRoot = document.getElementById('app');
+          if (appRoot) appRoot.remove();
+          document.body.innerHTML = '';
+          document.body.setAttribute('style', 'background:#101114;margin:0;min-height:100vh;padding:16px;box-sizing:border-box;overflow:auto;');
+          var card = document.createElement('div');
+          card.setAttribute('style', 'margin:10vh auto 0;max-width:560px;padding:32px 28px;background:#16171c;border:1px solid #2a2c34;border-radius:14px;color:#d9dce4;font:15px/1.55 system-ui,sans-serif;');
+          var mark = document.createElement('img');
+          mark.src = 'lumatic-wordmark.svg';
+          mark.alt = 'Lumatic';
+          mark.setAttribute('style', 'width:200px;max-width:78%;display:block;margin:0 auto 24px;');
+          var head = document.createElement('h1');
+          head.setAttribute('style', 'font-size:20px;font-weight:600;margin:0 0 14px;color:#d9dce4;');
+          head.textContent = t.title;
+          var p1 = document.createElement('p');
+          p1.setAttribute('style', 'margin:0 0 12px;color:#d9dce4;');
+          p1.textContent = mobile ? t.reason : t.chromium;
+          var p2 = document.createElement('p');
+          p2.setAttribute('style', 'margin:0 0 24px;color:#8a90a0;');
+          p2.textContent = t.note;
+          var row = document.createElement('div');
+          row.setAttribute('style', 'display:flex;gap:14px;flex-wrap:wrap;align-items:center;');
+          var home = document.createElement('a');
+          home.href = './index.html';
+          home.textContent = t.home;
+          home.setAttribute('style', mobile ? primaryStyle : secondaryStyle);
+          var download = document.createElement('a');
+          download.href = 'https://github.com/Yougurton/Lumatic/releases/latest';
+          download.textContent = t.download;
+          download.setAttribute('style', mobile ? secondaryStyle : primaryStyle);
+          if (mobile) row.append(home, download);
+          else row.append(download, home);
+          card.append(mark, head, p1, p2, row);
+          document.body.appendChild(card);
+        };
+        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', renderGate, { once: true });
+        else renderGate();
       })();
     </script>
     <style>
@@ -126,6 +128,16 @@
         font: 13px system-ui, 'Segoe UI', sans-serif;
         overflow: clip;
         user-select: none;
+      }
+      html.lumatic-gated,
+      html.lumatic-gated body {
+        height: auto;
+        min-height: 100vh;
+        overflow: auto;
+        user-select: text;
+      }
+      html.lumatic-gated #app {
+        display: none !important;
       }
       #app {
         display: grid;
@@ -2878,10 +2890,15 @@
         display: flex;
         align-items: center;
         gap: 8px;
-        min-width: 185px;
+        min-width: 215px;
       }
       .set-slider input {
         flex: 1;
+      }
+      .set-slider .ins-value {
+        white-space: nowrap;
+        min-width: 72px;
+        text-align: right;
       }
       .ce-dialog input.set-number {
         width: 100px;
@@ -4744,39 +4761,58 @@
       </section>
     </div>
     <script type="module">
-      // Prepare the cached editor shell before loading the application modules. On a
-      // first visit this lets the service worker capture every tool request; later visits
-      // can load the same editor while offline. Electron keeps using its native files.
-      if (import.meta.env.PROD && window.chroeditorNative === undefined) {
-        window.__lumaticOfflineReady = false;
-        if ('serviceWorker' in navigator && window.isSecureContext) {
-          try {
+      // Register the offline service worker in the background without blocking first load,
+      // and skip both SW registration and app boot when the web gate blocked this browser.
+      if (!window.__lumaticGateBlocked) {
+        if (import.meta.env.PROD && window.chroeditorNative === undefined) {
+          if ('serviceWorker' in navigator && window.isSecureContext) {
             const page = new URL(document.baseURI);
             const scope = new URL('./', page);
-            await navigator.serviceWorker.register(new URL('service-worker.js', scope), {
-              scope: scope.pathname,
-              updateViaCache: 'none',
-            });
-            await Promise.race([
-              navigator.serviceWorker.ready,
-              new Promise((resolve) => window.setTimeout(resolve, 20000)),
-            ]);
-            if (!navigator.serviceWorker.controller) {
-              await Promise.race([
-                new Promise((resolve) => navigator.serviceWorker.addEventListener('controllerchange', resolve, { once: true })),
-                new Promise((resolve) => window.setTimeout(resolve, 5000)),
-              ]);
-            }
-            window.__lumaticOfflineReady = navigator.serviceWorker.controller !== null;
-            if (window.__lumaticOfflineReady && navigator.storage?.persist !== undefined) {
-              void navigator.storage.persist().catch(() => false);
-            }
-          } catch (error) {
-            console.warn('[lumatic] offline support could not be prepared', error);
+            const registrationPromise = navigator.serviceWorker
+              .register(new URL('service-worker.js', scope), {
+                scope: scope.pathname,
+                updateViaCache: 'none',
+              })
+              .catch((error) => {
+                console.warn('[lumatic] offline support could not be prepared', error);
+                return undefined;
+              });
+            window.__lumaticSwRegistration = registrationPromise;
+            window.__lumaticOfflineSetup = (async () => {
+              const registration = await registrationPromise;
+              if (registration === undefined) {
+                window.__lumaticOfflineReady = false;
+                return false;
+              }
+              try {
+                await Promise.race([
+                  navigator.serviceWorker.ready,
+                  new Promise((resolve) => window.setTimeout(resolve, 20000)),
+                ]);
+                if (!navigator.serviceWorker.controller) {
+                  await Promise.race([
+                    new Promise((resolve) => navigator.serviceWorker.addEventListener('controllerchange', resolve, { once: true })),
+                    new Promise((resolve) => window.setTimeout(resolve, 5000)),
+                  ]);
+                }
+                const ready = navigator.serviceWorker.controller !== null;
+                window.__lumaticOfflineReady = ready;
+                if (ready && navigator.storage?.persist !== undefined) {
+                  void navigator.storage.persist().catch(() => false);
+                }
+                return ready;
+              } catch (error) {
+                console.warn('[lumatic] offline support could not be prepared', error);
+                window.__lumaticOfflineReady = false;
+                return false;
+              }
+            })();
+          } else {
+            window.__lumaticOfflineReady = false;
           }
         }
+        await import('../src/main.ts');
       }
-      await import('../src/main.ts');
     </script>
   </body>
 </html>

@@ -1,8 +1,8 @@
 # Lumatic
 
-**A standalone desktop editor for Beat Saber maps, lighting, and Chroma environments.**
+**A standalone Beat Saber map, lighting, and Chroma environment editor — for Windows desktop and desktop Chromium browsers (with offline support).**
 
-Lumatic brings a timeline-first lighting workflow, practical beatmap editing tools, and a 3D environment editor into one application. Create and arrange lighting effects against the music, organize environment lights by ID, edit notes and obstacles, and preview your work in a live 3D scene.
+Lumatic brings a timeline-first lighting workflow, Beat Saber beatmap editing and validation, a 3D Chroma/Noodle scene editor, and optional MCP automation into one application. Create and arrange lighting effects against the music, organize environment lights by Light ID, edit notes and obstacles with MapCheck-aligned rules, and preview your work in a live 3D scene.
 
 [![The Lumatic lighting workspace with a timeline and live 3D preview](docs/images/lumatic-showreel-poster.jpg)](docs/images/lumatic-showreel-poster.jpg)
 
@@ -14,20 +14,20 @@ Lumatic is built around a simple idea: complex Beat Saber lighting should be eas
 
 Instead of relying on a 3D timeline where the mapper constantly moves around the environment, Lumatic uses a flat, layered timeline inspired by video and motion-graphics editors. The 3D viewport remains available for visual feedback and scene editing, while the timeline is the main workspace for arranging and shaping a lightshow.
 
-Lumatic is a standalone desktop application built on the [ChroViewer](https://github.com/Umbranoxio/chroviewer) rendering and beatmap technology, with editor workflows developed specifically for Beat Saber mapping and lighting.
+Lumatic is built on the [ChroViewer](https://github.com/Umbranoxio/chroviewer) rendering and beatmap foundation by **Umbranox**, with editor workflows developed specifically for Beat Saber mapping and lighting.
 
 ## Features
 
 ### Lighting timeline
 
 - **Timeline-first workflow.** Place, move, trim, copy, and arrange lighting clips directly against the song.
-- **Procedural effects.** Create patterns such as waves, fills, strobes, gradients, flicker, pulses, twinkles, and fire-like motion by adjusting effect parameters.
-- **Editable effects.** Effects remain adjustable after placement instead of becoming an opaque, one-time generated result.
-- **Layered lighting.** Put effects on separate layers so overlapping patterns can combine — for example, a persistent base light with a moving colour wave above it.
-- **Light ID organization.** Select individual environment lights and organize them into groups and nested subgroups.
+- **Vanilla & Chroma support.** Vanilla-compatible effects (`Strobe`, `Two-color strobe`, `Pulse`, `Light by loudness`) work out of the box without mods; Chroma-only effects are visually marked in the library and prompt for confirmation before adding Chroma features to a map.
+- **Procedural, editable effects.** Create waves, fills, strobes, gradients, flicker, pulses, twinkles, fire/vibrato, and audio-reactive effects (`Equaliser`, `Level meter`, `Light by loudness`, `Wave to the sound`) that remain adjustable after placement.
+- **Layered lighting.** Put effects on separate layers so overlapping patterns combine cleanly.
+- **Light ID organization.** Select individual environment lights and organize them into groups, nested subgroups, and predefined rig templates.
 - **Visual group identification.** Selecting a group or individual Light ID highlights its lights in the 3D preview.
 - **Reusable structures and presets.** Save group layouts, effect presets, and selected map regions as templates.
-- **Live 3D preview.** Scrub or play the song and see the lighting result in the environment.
+- **Live 3D preview.** Scrub or play the song and see lighting, rings, and environment changes in real time (with a detachable 3D preview window on desktop).
 
 [![Lighting clips on the timeline with effect parameters and a live 3D preview](docs/images/02-lighting-timeline.png)](docs/images/02-lighting-timeline.png)
 
@@ -35,96 +35,76 @@ Lumatic is a standalone desktop application built on the [ChroViewer](https://gi
 
 - Create and edit Group Lighting System (GLS) groups and events.
 - Configure supported filters, distribution, timing, brightness, transitions, and easing.
-- Edit ring poses and ring zoom.
-- Build ring and laser movement patterns with dedicated controls.
+- Edit ring poses, continuous spin/zoom, steps, and audio/grid glitches.
+- Build rotating laser speed, step, and sway patterns with dedicated controls.
 - Preview supported lighting and environment animation in 3D.
 
 ### Audio and timing tools
 
 - Import common audio formats, including MP3, WAV, FLAC, OGG, and M4A.
 - Read song and map metadata.
-- Estimate BPM and the first beat, then refine the beat grid.
-- Find and adjust the downbeat.
-- Listen with metronome clicks to check beat alignment.
+- Estimate BPM and the first beat, refine the beat grid, and guard against accidental mid-song BPM desyncs.
+- Listen with metronome clicks, event clicks, and note hit sounds (configurable for the Notes tab only or across all modes).
 - Inspect audio using a spectrogram and frequency-band analysis.
-- Prepare map audio as Ogg Vorbis and add leading silence when needed.
-- Use audio analysis as part of the lighting workflow.
-
-Audio analysis provides tools and signals for editing; it does not automatically create a finished lightshow.
+- Prepare map audio as Ogg Vorbis (via WebAssembly `libogg`/`libvorbis`) and add leading silence when needed.
 
 [![Map properties, BPM settings, beat grid, and audio controls](docs/images/04-audio-tools.png)](docs/images/04-audio-tools.png)
 
-### Beatmap editing
+### Beatmap editing and MapCheck validation
 
-- Edit notes, bombs, walls, arcs, and chains.
-- Work with map objects on a timeline synchronized to the song.
-- Draw, select, move, copy, and adjust objects.
-- Use note-generation helpers to suggest playable patterns.
-- Split long walls into shorter segments with configurable spacing or density.
-- Select map regions and reuse selected content as templates.
-- Review potential mapping issues with configurable checks.
-- Jump from a reported issue to the affected part of the map.
+- Edit notes, bombs, walls, arcs, and chains synchronized to the song timeline; arcs automatically follow attached notes when moved or rotated.
+- Create and manage difficulties across **Standard**, **One Saber**, **No Arrows**, **Lightshow**, **Lawless**, and **Legacy** modes (90°/360° creation is not yet supported).
+- Use note-generation helpers and split long walls into strobe segments with configurable spacing or density.
+- **MapCheck-aligned validation:** includes a **MapCheck Default** profile (adapting [BeatSaber-MapCheck](https://github.com/KivalEvan/BeatSaber-MapCheck) parity, hitbox, vision block, and arc rules) alongside **Lumatic + extras** (including audio-measured beat-grid drift detection `beatSync`), with a grouped collapsible issue list and click-to-jump navigation.
 
-The checks draw on guidance from the Beat Saber Mapping Wiki (BSMG), BeatLeader, and ScoreSaber. They help identify potential problems; they do not guarantee ranking approval.
+Mapping checks draw on guidance from the Beat Saber Mapping Wiki (BSMG), BeatLeader, ScoreSaber, and BeatSaber-MapCheck. They help catch common issues; they do not guarantee ranking approval.
 
 [![Notes, obstacles, and mapping checks on the timeline and in the 3D preview](docs/images/05-mapping-workspace.png)](docs/images/05-mapping-workspace.png)
 
 ### 3D environment editor (Alpha)
 
-Lumatic includes a dedicated scene-editing workspace for Chroma environment modifications.
+Lumatic includes a dedicated Scene workspace for Chroma and Noodle Extensions environment modifications (with explicit mod confirmation gates before applying mod-dependent changes):
 
-- Browse, search, and select objects in the scene hierarchy or 3D viewport.
-- Move, rotate, and scale objects with transform gizmos.
-- Hide, duplicate, and restore scene objects.
-- Create custom primitive geometry.
-- Configure supported materials and lights.
-- Arrange objects in editable arrays and patterns.
-- Parent objects and use supported track relationships.
-- Animate supported object transforms and material properties with keyframes.
-- Edit animation timing, curves, and easing.
-- Adjust supported environment properties.
-- Validate scenes for common issues, including missing objects, obstructed play space, Light ID conflicts, and unused materials.
+- Browse, search, and select objects in the scene hierarchy or 3D viewport, with Blender-style Workbench or rendered lighting preview.
+- Move, rotate, and scale objects with transform gizmos, grid snapping, and separate Scene timeline layers.
+- Hide, duplicate, and restore stock scene objects; configure `BloomFog`.
+- Create custom primitive geometry (`Cube`, `Sphere`, `Cylinder`, `Capsule`, `Plane`, `Quad`, `Triangle`), materials, and custom Chroma lights.
+- Arrange objects in editable arrays (`row`, `circle`, `grid`, `line`, `scatter`) and group/pivot rigs (`AssignTrackParent`).
+- Animate object transforms, material properties, and procedural motions (including a 96-mel audio Equalizer motion) with keyframes, curves, and easing.
+- Validate scenes for missing objects, obstructed play space, Light ID conflicts, unused materials, and Quest performance load.
 - Import and export supported Chroma environment files.
-
-The environment editor aims to provide a direct, scene-oriented workflow instead of requiring every change to be made through raw JSON.
 
 ### Game environment support (Alpha)
 
-- Browse the environments included with Lumatic.
-- Use ready-made custom Chroma environments bundled with the project, subject to their individual terms and attribution requirements.
-- Point Lumatic to a local Beat Saber installation to inspect and convert additional game environments.
-- Keep converted environment data in the user's local Lumatic data folder; it is not added to maps automatically.
-- Preview available environments in the 3D viewport.
+- Browse built-in environments and ready-made custom Chroma environments bundled with Lumatic (subject to their individual terms and attribution requirements; Lumatic automatically adds the environment author to `Info.dat` `_contributors` and reminds you to credit them on BeatSaver export).
+- Point the Windows desktop app to a local Beat Saber installation to inspect and convert additional game environments into your local Lumatic data folder.
 
-Lumatic does not distribute a copy of Beat Saber or bundle the user's game installation. Environment conversion uses files from the user's own installed game. The optional converter requires Python, UnityPy, and Pillow; see [scripts/game-environments.py](scripts/game-environments.py).
+Lumatic does not distribute a copy of Beat Saber or bundle game files. The optional game-environment converter requires Python, UnityPy, and Pillow; see [scripts/game-environments.py](scripts/game-environments.py).
 
-### Map workflow and Meta Quest
+### Web editor, offline support, and Meta Quest
 
-- Open and edit local Beat Saber map folders.
-- Work with map metadata, difficulties, audio, and environment settings.
-- Manage maps in the built-in map library.
-- Prepare BeatSaver-compatible map archives, with checks for missing referenced files and common packaging issues.
-- Send maps to a connected Meta Quest headset using ADB over USB or supported wireless workflows.
-- Discover and pair devices using Android wireless debugging.
-- Use an existing ADB installation or download Android platform-tools through the application.
-- Upload to supported WIP or custom-level folders.
+- **Desktop Chromium web version:** open and save Beat Saber map folders directly on disk using the File System Access API (Chrome, Edge, Opera, Vivaldi over HTTPS/localhost), with **offline caching** via Service Worker for the editor shell and bundled environments.
+- **Windows desktop app:** adds a built-in map browser, detachable 3D preview window for a second monitor, local game-environment conversion, automatic updates, crash recovery autosaves, and **Meta Quest** deployment over USB or Wi-Fi (ADB).
+- **BeatSaver packaging:** packs clean BeatSaver-ready `.zip` archives with upfront checks for missing files, required/suggested mods, custom-environment author credits, and AI/MCP provenance disclosure.
+
+### MCP automation and AI provenance
+
+- The desktop app includes an opt-in local automation server (`Lumatic.exe --automation`, bound to `127.0.0.1`) and a zero-dependency stdio MCP bridge ([scripts/lumatic-mcp.mjs](scripts/lumatic-mcp.mjs), bundled as `mcp/lumatic-mcp.mjs` alongside `AGENTS.md` in desktop builds).
+- Compatible AI agents can inspect maps, analyze audio, author lighting/scenes/notes, run dry-run `lumatic_check` validations, copy lightshows across difficulties, and inspect contact sheets — see [docs/automation-mcp.md](docs/automation-mcp.md) and [docs/AGENTS.md](docs/AGENTS.md).
+- Whenever a map is created or edited through MCP tools, Lumatic automatically records AI assistance per domain (`notes`, `lights`, `scene`) in `Info.dat` (including an `AI-assist` entry in `_contributors`) and warns before BeatSaver export so BeatSaver's AI-mapping disclosure rules are respected.
 
 ## Beat Saber formats and mod ecosystem
-
-Lumatic works with standard Beat Saber beatmap data and supported custom data used by the modding community.
 
 | Format or mod | Current role |
 |---|---|
 | Beat Saber v2 | Supported map format. |
-| Beat Saber v3 | Supported map format and current target for many modern lighting workflows. |
-| Beat Saber v4 | Can be opened/viewed, but complete editing and writing support is not implemented. |
-| Chroma | Custom lighting, environment modifications, materials, and related map data. |
-| Noodle Extensions | Supported track relationships and animation data used by environment workflows. |
+| Beat Saber v3 | Supported map format and primary target for modern lighting workflows. |
+| Beat Saber v4 | Can be opened/viewed; complete editing and writing support is not implemented yet. |
+| Chroma | Custom lighting, Light IDs, environment modifications, materials, and related map data. |
+| Noodle Extensions | Supported track relationships (`AssignTrackParent`), pivot rigs, player motion, and free-grid placements. |
 | Heck / GLS | Group Lighting System and related lighting workflows. |
 
-Maps that use mod-dependent features still require the corresponding mods in Beat Saber. Lumatic does not install those mods into the game.
-
-**Format note:** Lumatic currently saves v2 and v3 maps. v4 support is incomplete. When a workflow depends on lighting or custom data that cannot yet be written to v4, use a v3 copy.
+Maps that use mod-dependent features still require the corresponding mods in Beat Saber. Lumatic writes required/suggested mods to `Info.dat`, but does not install mods into the game.
 
 ## Technology
 
@@ -132,30 +112,30 @@ Maps that use mod-dependent features still require the corresponding mods in Bea
 |---|---|
 | Desktop runtime | [Electron](https://www.electronjs.org/) |
 | Application language | [TypeScript](https://www.typescriptlang.org/) |
-| Renderer development and build | [Vite](https://vite.dev/) |
+| Renderer & site build | [Vite](https://vite.dev/) |
 | 3D rendering | [Three.js](https://threejs.org/) |
-| Rendering and beatmap foundation | [ChroViewer](https://github.com/Umbranoxio/chroviewer) |
+| Rendering and beatmap foundation | [ChroViewer](https://github.com/Umbranoxio/chroviewer) (Umbranox) |
+| Map-checking reference algorithms | [BeatSaber-MapCheck](https://github.com/KivalEvan/BeatSaber-MapCheck) (KivalEvan) |
 | Electron bundling | esbuild |
 | Windows packaging | electron-builder, Inno Setup |
-| Audio encoding | Web Audio API and WebAssembly encoders |
+| Audio encoding | Web Audio API and WebAssembly Ogg Vorbis (`wasm-media-encoders`) |
 | Game environment conversion | Python, UnityPy, Pillow |
 | Quest communication | Android Debug Bridge (ADB) |
 
-Other direct dependencies include `troika-three-text`, `zod`, `fflate`, `lzma-web`, `better-result`, and `use-intl`. The full dependency list and third-party licensing information are maintained in `package.json` and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Other direct dependencies include `troika-three-text`, `zod`, `fflate`, `lzma-web`, `better-result`, and `use-intl`. Full dependency and asset notices (including `Sofia Sans` under SIL OFL 1.1) are maintained in `package.json` and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## Getting started
 
-### Download
+### Download or use in the browser
 
-When public builds are available, download the Windows installer or app package from [GitHub Releases](https://github.com/Yougurton/Lumatic/releases).
-
-The online installer downloads the official Electron runtime during installation rather than bundling it into the Lumatic application payload. See [Windows online installer](docs/online-installer.md) for details.
+- **Windows desktop app:** download the latest installer or zip build from [GitHub Releases](https://github.com/Yougurton/Lumatic/releases). The online installer downloads the official Electron runtime during installation rather than bundling it into the application payload (see [docs/online-installer.md](docs/online-installer.md)).
+- **Web editor:** available on the Lumatic website in desktop Chromium browsers (Chrome, Edge, Opera, Vivaldi).
 
 ### Run from source
 
 **Requirements**
 
-- Node.js 22 and npm.
+- Node.js 22+ and npm.
 - Git.
 - Windows is the currently configured desktop packaging target.
 - Python, UnityPy, and Pillow are needed only for the optional game-environment conversion workflow.
@@ -165,17 +145,16 @@ Clone the repository and install dependencies:
 ```powershell
 git clone https://github.com/Yougurton/Lumatic.git
 cd Lumatic
-git switch dev
 npm ci
 ```
 
-Start the renderer development server:
+Start the Vite development server (serves pages from `pages/`):
 
 ```powershell
 npm run dev
 ```
 
-Build and launch the desktop application:
+Build and launch the Electron desktop application:
 
 ```powershell
 npm run build
@@ -187,96 +166,77 @@ npm start
 | Command | Description |
 |---|---|
 | `npm run dev` | Start the Vite development server. |
-| `npm run typecheck` | Run the TypeScript type checker. |
-| `npm run build` | Build the renderer and Electron main/preload bundles. |
-| `npm start` | Build and launch the application with Electron. |
+| `npm run typecheck` | Run the TypeScript type checker (`tsc --noEmit`). |
+| `npm run build` | Build the renderer/website (`dist/`) and Electron bundles (`dist-electron/`). |
+| `npm start` | Build and launch the desktop application with Electron. |
+| `npm run notices` | Regenerate `THIRD_PARTY_NOTICES.md` from installed packages and bundled assets. |
 | `npm run dist:app` | Build the app-only Windows distribution payload. |
-| `npm run dist:win:online` | Build the app payload and Windows online installer. |
-| `npm run release:check` | Check release readiness and source state. |
-| `npm run dist:source` | Create a source archive. |
+| `npm run dist:win` | Build the standalone Windows zip and run distribution verification. |
+| `npm run dist:win:online` | Build the app payload and Windows online installer (Inno Setup). |
+| `npm run verify:dist` | Verify packaging, license files, and forbidden-package exclusions. |
+| `npm run release:check` | Check release readiness (clean tree and exact version tag). |
+| `npm run dist:source` | Create a release source archive. |
 
 For the complete Windows installer and release process, see [docs/online-installer.md](docs/online-installer.md).
 
 ## Project structure
 
 ```text
-electron/       Electron main process, preload bridge, file access,
-                updates, map library, ADB / Quest integration
-src/editor/     Editor UI and application logic:
-                timeline, lighting, GLS, notes, environment,
-                audio, map library, settings and presets
-src/engine/     3D renderer and Beat Saber environment / lighting engine
-public/         Static assets and built-in environment data
-scripts/        Environment conversion and release / packaging tools
-tests/          Automated tests
+electron/       Electron main process, preload bridge, local automation HTTP server,
+                file access, updates, map library, ADB / Quest integration
+pages/          HTML entry points for the editor, detached 3D preview, and website
+                (built to dist/*.html by Vite)
+src/editor/     Editor core (editor.ts, model.ts, platform.ts, automation-api.ts, updates.ts)
+  i18n/         Editor localization (index.ts, en.ts, ru.ts — drop new locales here)
+  lighting/     Lighting timeline, effects, bake, rings, lasers, GLS, box-groups, presets
+  notes/        Note/wall/arc/chain placement, note timeline, MapCheck validation
+  scene/        3D Scene editor, Chroma environment mods, animations, custom environments
+  audio/        Audio tools, OGG worker, BPM/onset detection, spectrogram, sound effects
+  map/          Map I/O, difficulties, properties/colors, BeatSaver/Quest export, AI provenance
+  preview/      3D preview viewport, fly camera, detached Electron preview bridge
+  ui/           Shared dialogs, menus, color/easing pickers, settings, hotkeys
+src/engine/     3D renderer and Beat Saber environment / lighting / Noodle engine
+src/web/        Public website, i18n, mobile gate, and offline Service Worker
+src/shared/     Shared data (e.g. Boosty supporters list)
+public/         Static assets, website font (Sofia Sans), built-in & Chroma environments
+docs/           User/agent docs (AGENTS.md, automation-mcp.md, online-installer.md)
+licenses/       Third-party license texts (libogg, libvorbis, BeatSaber-MapCheck)
+scripts/        MCP stdio bridge, notices generator, game-env converter, release scripts
+tests/          Automated unit and integration tests
 ```
 
-The Electron main process mediates filesystem access through a preload API. The renderer does not receive unrestricted Node.js access; map and system operations go through the application's controlled bridge.
-
-## Roadmap
-
-Lumatic is actively evolving. Areas being explored or planned include:
-
-- **More procedural lighting tools:** expand the effect system and make complex effects easier to customize and reuse.
-- **Audio-assisted lighting:** develop tools that suggest useful lighting events from musical structure while keeping the mapper in control of the final result.
-- **Deeper environment workflows:** expand scene editing, animation, and support for more environment features.
-- **Broader format compatibility:** continue improving support for Beat Saber map formats and modded data, including the v4 writing path.
-- **Workflow refinement:** improve map editing, previews, presets, and quality-of-life tools based on mapper feedback.
-
-Roadmap items are plans, not release commitments. Scope and priorities may change during beta development.
+The Electron main process mediates filesystem access through a preload API; the renderer does not receive unrestricted Node.js access.
 
 ## Current limitations
 
 - Beat Saber v4 maps can be opened, but complete v4 editing and writing support is not yet available.
-- Some Chroma environment materials and shaders may be approximations in the preview; check important results in Beat Saber itself.
-- Chroma environment export does not yet preserve every feature of the editor's internal scene and animation model.
-- Support for mod-specific features varies; maps may still require the corresponding Beat Saber mods.
-- Lumatic is in beta. Keep backups of maps while testing development builds.
+- Creating 90° and 360° beatmap characteristics is not supported yet.
+- Some Chroma environment materials, fog, and shaders are approximations in the 3D preview; verify important scenes in Beat Saber itself.
+- The web editor requires a desktop Chromium browser over HTTPS/localhost (File System Access API) and is not supported on phones.
+- Lumatic is in beta (`0.2.0-beta`). Keep backups of your maps while testing.
 
 ## Credits and third-party content
 
-Lumatic builds on [ChroViewer](https://github.com/Umbranoxio/chroviewer) (GPL-2.0-only), which provides rendering and beatmap/environment technology. The bundled environment descriptions are community-recreated presets originating from [ChroMapper](https://github.com/Caeden117/ChroMapper) (GPL-2.0), ported through ChroViewer, and adapted for Lumatic (ChroMapper → ChroViewer → Lumatic), rather than extracted Beat Saber game files.
+- **Umbranox** — [ChroViewer](https://github.com/Umbranoxio/chroviewer) (GPL-2.0-only), which provides the 3D rendering and beatmap/environment foundation, including community-recreated environment presets originating from [ChroMapper](https://github.com/Caeden117/ChroMapper) (GPL-2.0).
+- **KivalEvan** — [BeatSaber-MapCheck](https://github.com/KivalEvan/BeatSaber-MapCheck) (MIT), whose Beat Saber map-checking rules and pattern-analysis algorithms Lumatic's map checker adapts.
+- **Bundled Chroma environments:** MadChase ([ChaseEnvs](https://github.com/MadChase/ChaseEnvs), MIT), Phøenix ([BSCEL](https://github.com/Phoenix-BS/BSCEL), MIT), Lonely ([Lonely's Chroma Environments](https://github.com/LonelyCen/Chroma-Environments); BTS Witch Edit — Fatalution).
+- **Website typeface:** [Sofia Sans](https://github.com/lettersoup/Sofia-Sans) (SIL Open Font License 1.1).
 
-The project also includes or references third-party libraries, environment data, and assets. Their authors and license terms are documented in:
+Complete attribution and license texts are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), `public/custom-envs/licenses/`, and `licenses/`. Beat Saber and its game assets belong to their respective rights holders; Lumatic is an independent community project not affiliated with or endorsed by Beat Games.
 
-- [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
-- `public/custom-envs/licenses/`
-- [public/custom-envs/README.md](public/custom-envs/README.md)
+## Community, feedback, and support
 
-Please check the relevant terms and attribution requirements before reusing bundled environments or assets. Beat Saber and its game assets belong to their respective rights holders. Lumatic is an independent community project and is not affiliated with or endorsed by Beat Games.
-
-## Contributing and feedback
-
-Bug reports, reproducible examples, and workflow feedback are welcome. When reporting a rendering or map-compatibility issue, include:
-
-- Lumatic version and operating system.
-- Beat Saber version and environment name.
-- A short description of the expected and actual result.
-- Relevant logs or a minimal map/project example, when it is safe and legal to share.
-
-Please do not upload or commit extracted Beat Saber game assets, converted environment bundles, or other copyrighted game files.
+- **Discord:** [discord.gg/72eXkyKQB7](https://discord.gg/72eXkyKQB7) — questions, updates, and mapping/lighting discussion.
+- **Bug reports & feature requests:** [GitHub Issues](https://github.com/Yougurton/Lumatic/issues) (please include Lumatic version, OS/browser, Beat Saber environment, steps to reproduce, and logs or a minimal example — do not upload copyrighted Beat Saber game files).
+- **Support development:** [Boosty (boosty.to/yougurton)](https://boosty.to/yougurton).
 
 ## AI-Assisted Development Disclosure
 
-Lumatic is developed with substantial assistance from AI coding tools, including **Claude** and **KimiCode**. AI assistance is a significant part of the development workflow and is used for implementation work, not just occasional suggestions.
+Lumatic is developed with substantial assistance from AI coding tools, including **Gemini**, **Claude**, and **KimiCode**. AI assistance is a significant part of the development workflow for implementation, refactoring, testing, localization, and documentation.
 
-### How AI is used
-
-- **Code implementation:** AI tools help write and modify application code, implement features from specifications, generate boilerplate, and refactor existing code.
-- **Debugging assistance:** AI tools are used to investigate errors, interpret logs, propose fixes, and iterate on implementation problems.
-- **Documentation and localization:** AI assists with drafting and revising documentation, technical explanations, and translations.
-
-### Human direction and validation
-
-- **Product direction and requirements:** The project maintainer defines Lumatic's goals, feature priorities, expected workflows, and user-facing behaviour.
-- **Design decisions:** The editor's concepts, interface direction, and feature requirements are specified and guided by the maintainer.
-- **Testing and evaluation:** AI-generated changes are evaluated in the context of the application. The maintainer tests workflows, reports unexpected behaviour, and guides further corrections.
-
-### Review limitations
-
-AI-generated code can contain bugs, incomplete implementations, or incorrect assumptions. Code review is best-effort and does not mean that every generated line has been independently audited. Automated tests and manual checks are used where appropriate, but they cannot guarantee that every issue has been found.
-
-Lumatic is an active beta project. Please report bugs, regressions, and unexpected behaviour through [GitHub Issues](https://github.com/Yougurton/Lumatic/issues). Clear reproduction steps and small example projects are especially helpful.
+- **Human direction and validation:** the project maintainer defines Lumatic's goals, design direction, feature priorities, and tests workflows directly in the editor and Beat Saber.
+- **Review limitations:** AI-generated code can contain bugs or incomplete edge cases. Automated tests and manual checks are used, but cannot guarantee every issue has been found.
+- **AI map-authoring transparency:** Lumatic supports optional MCP AI-agent workflows and automatically records AI/MCP involvement in `Info.dat` metadata, reminding mappers of BeatSaver's AI-notes disclosure requirements before export.
 
 ## License
 
@@ -284,4 +244,4 @@ Copyright © Yougurton
 
 Lumatic is licensed under **GNU General Public License v2.0 only (GPL-2.0-only)**. See [LICENSE](LICENSE) for the full license text.
 
-Third-party libraries and bundled assets may have separate licenses or usage terms; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and the relevant asset license files.
+Third-party libraries, fonts, and bundled assets keep their own licenses and terms; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

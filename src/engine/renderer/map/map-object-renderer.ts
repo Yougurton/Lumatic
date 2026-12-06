@@ -169,6 +169,7 @@ export class MapObjectRenderer {
   private wallCoreHighMaterial: Material | null = null;
   private wallCoreEntries: WallCoreEntry[] = [];
   private screenDisplacementEffects = true;
+  private mirrorDetailedWalls = true;
   // Whether walls (obstacles) get built into the instanced groups at all this frame — see
   // setShowWalls. Defaults to shown; main.ts drives the effective default through it,
   // same pattern as setShowPlayerPlatform in map-view.ts.
@@ -293,9 +294,9 @@ export class MapObjectRenderer {
         : new InstancedGroup(wallCoreGeometry(), legacySolidWallCoreMaterial, data.capacity.walls);
     this.wallFrames = new InstancedGroup(wallFrameGeometry(), wallFrameMaterial, data.capacity.walls, true);
     this.wallFakeGlows = new InstancedGroup(wallFrameGeometry(), wallFakeGlowMaterial, data.capacity.walls, true);
-    this.wallCores.mesh.userData.mirrorExcluded = true;
-    if (this.legacySolidWallCores !== null) this.legacySolidWallCores.mesh.userData.mirrorExcluded = true;
-    this.wallFakeGlows.mesh.userData.mirrorExcluded = true;
+    this.wallCores.mesh.userData.mirrorExcluded = !this.mirrorDetailedWalls;
+    if (this.legacySolidWallCores !== null) this.legacySolidWallCores.mesh.userData.mirrorExcluded = !this.mirrorDetailedWalls;
+    this.wallFakeGlows.mesh.userData.mirrorExcluded = !this.mirrorDetailedWalls;
     for (const group of [...this.arrowGlows, ...this.decorativeArrowGlows]) {
       group.mesh.layers.set(AFTER_SCREEN_DISPLACEMENT_LAYER);
     }
@@ -407,6 +408,16 @@ export class MapObjectRenderer {
     const material = enabled ? this.wallCoreHighMaterial : this.wallCoreLowMaterial;
     if (material !== null) this.wallCores.mesh.material = material;
     this.wallCores.mesh.layers.set(enabled ? SCREEN_DISPLACEMENT_LAYER : 0);
+  }
+
+  /** Controls whether walls render full translucent bodies + refraction + edge glow in floor
+   *  reflections, or simplified wireframe outlines only. Call mirror.updateMaterials() after toggling. */
+  setMirrorDetailedWalls(enabled: boolean) {
+    this.mirrorDetailedWalls = enabled;
+    const excluded = !enabled;
+    if (this.wallCores !== null) this.wallCores.mesh.userData.mirrorExcluded = excluded;
+    if (this.legacySolidWallCores !== null) this.legacySolidWallCores.mesh.userData.mirrorExcluded = excluded;
+    if (this.wallFakeGlows !== null) this.wallFakeGlows.mesh.userData.mirrorExcluded = excluded;
   }
 
   /** Toggles whether walls are actually drawn — the map data (jump timing, per-wall Noodle
