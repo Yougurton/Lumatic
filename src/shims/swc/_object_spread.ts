@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 /** In place of @swc/helpers' helper of the same name (Apache-2.0): the own properties (and symbols) of
  *  each source copied onto the target, in order. */
 export function _(target: Record<PropertyKey, unknown>, ...sources: (Record<PropertyKey, unknown> | null | undefined)[]) {

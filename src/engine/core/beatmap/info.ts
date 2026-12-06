@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Derived from ChroViewer (GPL-2.0-only, © Umbranoxio), modified for Lumatic
 import { z } from 'zod';
 
 import { DEFAULT_COLORS, type LegacyColorOverrides, type Rgb } from '../colors';
@@ -92,8 +94,11 @@ const v4ColorSchemeSchema = z.object({
 const v2DifficultySchema = z.object({
   _difficulty: stringSchema,
   _beatmapFilename: stringSchema,
-  _environmentNameIdx: integerSchema,
-  _beatmapColorSchemeIdx: integerSchema,
+  // (these two indices are optional in practice: maps made by this editor's "add difficulty" used
+  // to omit them, and Beat Saber itself treats an absent index as 0 - a strict requirement here
+  // made zod silently drop the WHOLE difficulties array, so such maps opened as "no difficulties")
+  _environmentNameIdx: integerSchema.catch(0),
+  _beatmapColorSchemeIdx: integerSchema.catch(0),
   _noteJumpMovementSpeed: numberSchema,
   _noteJumpStartBeatOffset: numberSchema,
   _customData: v2CustomDataSchema.optional().catch(undefined),
@@ -226,7 +231,7 @@ export interface InfoDifficulty {
    *  Chroma, NE is virtually always declared as a hard requirement — without the mod, NE-authored
    *  object positions/rotations/animations don't apply at all and the map looks completely
    *  different — so trusting _requirements/_suggestions here is reliable, unlike the heavier
-   *  content-sniffing needed for Chroma (see hasChromaFeatures in wallpaper/main.ts). */
+   *  content-sniffing that Chroma would need. */
   requiresNoodleExtensions: boolean;
   customColors?: LegacyColorOverrides;
   environmentRemoval: string[];

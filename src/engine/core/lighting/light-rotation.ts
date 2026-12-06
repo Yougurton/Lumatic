@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Derived from ChroViewer (GPL-2.0-only, © Umbranoxio), modified for Lumatic
 import type { BasicEvent } from '../beatmap/types';
 import { beatSaberBoolean, beatSaberNumber } from '../beatmap/value-schema';
 
@@ -28,8 +30,8 @@ function createRotationSampler(
   const keyframes: RotationKeyframe[] = [];
 
   // The random direction/angle is keyed by the event's time plus its rank among events at that
-  // same time — not by its index in the list: a list that gets trimmed at the front (the
-  // wallpaper's live generated show) would otherwise re-randomise every remaining event on each
+  // same time — not by its index in the list: a list that gets trimmed at the front would
+  // otherwise re-randomise every remaining event on each
   // trim, and the lasers would jump to new angles mid-motion.
   let index = 0;
   let tieBeat = Number.NaN;

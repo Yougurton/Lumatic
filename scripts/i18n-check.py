@@ -93,13 +93,13 @@ def renumber(s):
 
 root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 known = set()
-for line in open(os.path.join(root, 'src/editor/i18n-en.ts'), encoding='utf8'):
+for line in open(os.path.join(root, 'src/editor/i18n/en.ts'), encoding='utf8'):
     m = re.match(r'\s*("(?:[^"\\]|\\.)*"):', line)
     if m: known.add(json.loads(m.group(1)))
-files = sorted(glob.glob(root + '/src/**/*.ts', recursive=True)) + [root + '/index.html']
+files = sorted(glob.glob(root + '/src/**/*.ts', recursive=True)) + [root + '/pages/editor.html']
 missing = {}
 for f in files:
-    if f.endswith('i18n-en.ts'): continue
+    if f.replace('\\', '/').endswith('/i18n/en.ts') or f.replace('\\', '/').endswith('/i18n/ru.ts'): continue
     src = open(f, encoding='utf8').read()
     if f.endswith('.html'):
         found = [m.group(1) for m in re.finditer(r'(?:title|placeholder|aria-label)="([^"]*)"', src)]

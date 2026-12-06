@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Derived from ChroViewer (GPL-2.0-only, © Umbranoxio), modified for Lumatic
 import { z } from 'zod';
 
 export type BeatSaberJsonValue = null | boolean | number | string | BeatSaberJsonValue[] | BeatSaberJsonObject;
@@ -37,7 +39,7 @@ export function beatSaberTrack(value: BeatSaberJsonValue | undefined) {
   return value?.constructor === String ? [String(value)] : beatSaberStringArray(value);
 }
 
-const beatSaberValueSchema = z.custom<BeatSaberJsonValue | undefined>();
+const beatSaberValueSchema = z.custom<BeatSaberJsonValue | undefined>().optional();
 
 export const beatSaberNumberSchema = beatSaberValueSchema.transform(beatSaberNumber);
 

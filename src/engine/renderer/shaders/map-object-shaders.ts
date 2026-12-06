@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Derived from ChroViewer (GPL-2.0-only, © Umbranoxio), modified for Lumatic
 import { LIGHT_EMISSIVE_FOG_MIN } from '../fog-math';
 import {
   ACES_CHUNK,
@@ -677,8 +679,10 @@ varying float vAlpha;
 ${FOG_CHUNK}
 ${NOODLE_CUTOUT_NOISE_CHUNK}
 void main() {
-  float cutout = 1.0 - clamp(_NoodleDissolve, 0.0, 1.0);
-  if (noodleCutoutNoise(vWorldPos * 0.25) < cutout) discard;
+  if (_NoodleDissolve < 0.9999) {
+    float cutout = 1.0 - clamp(_NoodleDissolve, 0.0, 1.0);
+    if (noodleCutoutNoise(vWorldPos * 0.25) < cutout) discard;
+  }
   float edge = max(1.0 - 2.0 * abs(vEdge - 0.5), 0.0);
   edge *= mix(0.015, 1.0, edge);
   float fogVisibility = 1.0 - chroFogAmount(vWorldPos, _FogStartOffset, _FogScale);

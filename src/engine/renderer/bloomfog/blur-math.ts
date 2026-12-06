@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Derived from ChroViewer (GPL-2.0-only, © Umbranoxio), modified for Lumatic
 export const BLOOMFOG_CAPTURE_SIZE = 512;
 export const BLOOMFOG_CAPTURE_FOV = 129.8;
 export const BLOOMFOG_LINE_WIDTH = 0.0201;

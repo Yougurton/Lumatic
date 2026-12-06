@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Derived from ChroViewer (GPL-2.0-only, © Umbranoxio), modified for Lumatic
 import {
   BackSide,
   Color,
@@ -58,6 +60,8 @@ export class PlanarMirror {
   readonly reflectionTexture: { value: Texture };
 
   private readonly target: WebGLRenderTarget | null;
+  private readonly targetSize: number;
+  private displacementTarget: WebGLRenderTarget | null = null;
   private readonly black = blackTexture();
   private readonly mirrorCamera = new PerspectiveCamera();
   private readonly clearColorTmp = new Color();
@@ -80,6 +84,7 @@ export class PlanarMirror {
 
   constructor(quality: QualitySettings, width: number, length: number) {
     const size = mirrorTextureSize(quality.mirrorQuality);
+    this.targetSize = size;
     this.target =
       quality.mirrorQuality === 'none'
         ? null
@@ -110,7 +115,10 @@ export class PlanarMirror {
       if (metadata.success && metadata.data.mirrorExcluded === true) this.excludedObjects.add(mesh.data);
       const environmentLayer = metadata.success ? metadata.data.environmentLayer : undefined;
       if (environmentLayer !== undefined && (this.reflectionLayers & (1 << environmentLayer)) === 0) {
-        mesh.data.layers.set(MAIN_ONLY_LAYER);
+        if (mesh.data.layers.isEnabled(0)) {
+          mesh.data.layers.disable(0);
+          mesh.data.layers.enable(MAIN_ONLY_LAYER);
+        }
       }
       const materials = Array.isArray(mesh.data.material) ? mesh.data.material : [mesh.data.material];
       for (const entry of materials) {
@@ -120,11 +128,24 @@ export class PlanarMirror {
     });
   }
 
+  private ensureDisplacementTarget() {
+    if (this.displacementTarget === null) {
+      this.displacementTarget = new WebGLRenderTarget(this.targetSize, this.targetSize, {
+        format: RGBAFormat,
+        depthBuffer: true,
+        stencilBuffer: true,
+        samples: 0,
+      });
+    }
+    return this.displacementTarget;
+  }
+
   render(
     renderer: WebGLRenderer,
     scene: Scene,
     camera: PerspectiveCamera,
     prepareReflection?: (renderer: WebGLRenderer, camera: PerspectiveCamera) => void,
+    wallDisplacement?: { active: boolean; screenTexture: { value: Texture } },
   ) {
     if (this.target === null) return;
 
@@ -160,9 +181,10 @@ export class PlanarMirror {
       this.pointScratch,
       this.normalScratch,
     );
+    const useDisplacement = wallDisplacement?.active === true;
     mirror.layers.mask = camera.layers.mask;
     mirror.layers.disable(MAIN_ONLY_LAYER);
-    mirror.layers.disable(SCREEN_DISPLACEMENT_LAYER);
+    if (!useDisplacement) mirror.layers.disable(SCREEN_DISPLACEMENT_LAYER);
 
     for (const material of this.flippedMaterials) {
       material.side = material.side === FrontSide ? BackSide : FrontSide;
@@ -174,6 +196,7 @@ export class PlanarMirror {
     const prevTarget = renderer.getRenderTarget();
     renderer.getClearColor(this.clearColorTmp);
     const prevClearAlpha = renderer.getClearAlpha();
+    const prevScreenTex = useDisplacement ? wallDisplacement.screenTexture.value : null;
     try {
       renderer.setClearColor(0x000000, 0);
       renderer.setRenderTarget(this.target);
@@ -187,8 +210,21 @@ export class PlanarMirror {
         this.cScratch,
       );
       mirror.projectionMatrixInverse.copy(mirror.projectionMatrix).invert();
+      if (useDisplacement && prevScreenTex !== null) {
+        const dispTarget = this.ensureDisplacementTarget();
+        const savedMask = mirror.layers.mask;
+        mirror.layers.disable(SCREEN_DISPLACEMENT_LAYER);
+        mirror.layers.disable(AFTER_SCREEN_DISPLACEMENT_LAYER);
+        renderer.setRenderTarget(dispTarget);
+        renderer.clear(true, true, true);
+        renderer.render(scene, mirror);
+        mirror.layers.mask = savedMask;
+        wallDisplacement.screenTexture.value = dispTarget.texture;
+        renderer.setRenderTarget(this.target);
+      }
       renderer.render(scene, mirror);
     } finally {
+      if (useDisplacement && prevScreenTex !== null) wallDisplacement.screenTexture.value = prevScreenTex;
       renderer.setRenderTarget(prevTarget);
       renderer.setClearColor(this.clearColorTmp, prevClearAlpha);
       for (const material of this.flippedMaterials) {
@@ -201,6 +237,7 @@ export class PlanarMirror {
 
   dispose() {
     this.target?.dispose();
+    this.displacementTarget?.dispose();
     this.black.dispose();
     this.mesh.geometry.dispose();
   }

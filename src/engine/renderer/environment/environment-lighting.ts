@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Derived from ChroViewer (GPL-2.0-only, © Umbranoxio), modified for Lumatic
 import { Mesh, type Object3D } from 'three';
 
 import { createBackgroundGradientMaterial } from '../materials/scene-materials';
@@ -236,7 +238,7 @@ function addParametricLights(
             if (mesh !== undefined) mesh.frustumCulled = false;
           });
         }
-        const renderer = scene.rendererMeshes.get(lightNode);
+        const renderer = scene.rendererMeshes.get(lightNode) ?? scene.instancedVisibility.get(lightNode);
         const initialRendererVisible = renderer?.visible ?? true;
         let currentAlpha = 1;
         let currentLength = controller.Length;
@@ -271,9 +273,21 @@ function addParametricLights(
                 : (currentLength + (controller.AddWidthToLength === 0 ? 0 : controller.Width)) * lengthFactor;
             const height = Math.min(fullHeight, currentCollisionLength);
             if (box.UpdateTransform !== 0) {
-              lightTransform.scale.set(width * 0.5, height * 0.5, width * 0.5);
-              lightTransform.position.set(0, (0.5 - controller.Center) * height, 0);
-              lightTransform.updateMatrix();
+              const sx = width * 0.5;
+              const sy = height * 0.5;
+              const py = (0.5 - controller.Center) * height;
+              if (
+                lightTransform.scale.x !== sx ||
+                lightTransform.scale.y !== sy ||
+                lightTransform.scale.z !== sx ||
+                lightTransform.position.x !== 0 ||
+                lightTransform.position.y !== py ||
+                lightTransform.position.z !== 0
+              ) {
+                lightTransform.scale.set(sx, sy, sx);
+                lightTransform.position.set(0, py, 0);
+                lightTransform.updateMatrix();
+              }
             }
             const alphaStart = controller.OverrideChildrenAlpha === 0 ? box.AlphaStart : currentStartAlpha;
             const alphaEnd = controller.OverrideChildrenAlpha === 0 ? box.AlphaEnd : controller.EndAlpha;

@@ -1,0 +1,410 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#050608" />
+    <title>Lumatic — редактор карт и освещения для Beat Saber</title>
+    <meta
+      name="description"
+      content="Lumatic — автономный редактор карт и освещения Beat Saber: послойный таймлайн света, группы Light ID, процедурные эффекты и живое 3D-превью."
+    />
+    <link rel="icon" type="image/png" href="./favicon.png" />
+    <link rel="apple-touch-icon" href="./icon.png" />
+    <link rel="stylesheet" href="../src/web/site.css" />
+  </head>
+  <body>
+    <a class="st-skip" href="#main" data-i18n="skip">Перейти к содержимому</a>
+
+    <header class="st-header" data-header>
+      <div class="st-header-inner">
+        <a class="st-brand" href="#top" aria-label="Lumatic">
+          <img src="./lumatic-wordmark.svg" alt="Lumatic" width="112" height="48" />
+        </a>
+
+        <nav class="st-nav" aria-label="Основная навигация" data-i18n-aria="aria.nav">
+          <a href="#features" data-i18n="nav.features">Возможности</a>
+          <a href="#workspace" data-i18n="nav.workspace">Интерфейс</a>
+          <a href="#download" data-i18n="nav.download">Скачать</a>
+          <a href="#news" data-i18n="nav.news">Релизы</a>
+          <a href="./manual.html" data-i18n="nav.manual">Руководство</a>
+          <a href="./supporters.html" data-i18n="nav.supporters">Спонсоры</a>
+        </nav>
+
+        <div class="st-header-actions">
+          <button class="st-lang" type="button" data-language-toggle>EN</button>
+          <a class="st-btn st-btn-ghost st-btn-sm st-header-cta" href="./editor.html" data-i18n="cta.open">Открыть редактор</a>
+          <button
+            class="st-menu-btn"
+            type="button"
+            data-menu-toggle
+            aria-expanded="false"
+            aria-controls="st-drawer"
+            aria-label="Меню"
+            data-i18n-aria="aria.menu"
+          >
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6h14M3 10h14M3 14h14" /></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="st-drawer" id="st-drawer" data-drawer hidden>
+        <nav class="st-drawer-nav" aria-label="Меню" data-i18n-aria="aria.menu">
+          <a href="#features" data-i18n="nav.features">Возможности</a>
+          <a href="#workspace" data-i18n="nav.workspace">Интерфейс</a>
+          <a href="#download" data-i18n="nav.download">Скачать</a>
+          <a href="#news" data-i18n="nav.news">Релизы</a>
+          <a href="./manual.html" data-i18n="nav.manual">Руководство</a>
+          <a href="./supporters.html" data-i18n="nav.supporters">Спонсоры</a>
+          <a class="st-btn st-btn-primary" href="./editor.html" data-i18n="cta.open">Открыть редактор</a>
+        </nav>
+      </div>
+    </header>
+
+    <main id="main" tabindex="-1">
+      <!-- ================================================================
+           Stage: the light show fills the screen; the timeline sits at its edge
+           ================================================================ -->
+      <section class="st-hero" id="top" data-hero aria-labelledby="hero-title">
+        <video
+          class="st-hero-video"
+          data-hero-video
+          muted
+          loop
+          playsinline
+          preload="none"
+          aria-label="Запись светового шоу Lumatic в окружении PanicEnvironment, без звука"
+          data-i18n-aria="aria.heroVideo"
+        ></video>
+        <div class="st-hero-scrim" aria-hidden="true"></div>
+
+        <div class="st-hero-copy" data-hero-copy>
+          <h1 id="hero-title" data-i18n-html="hero.title">Создавать свет проще.</h1>
+          <p data-i18n="hero.lead">
+            Lumatic — редактор карт Beat Saber для света и нот. Размещайте эффекты на таймлайне, объединяйте источники света в группы и сразу проверяйте результат.
+          </p>
+          <div class="st-hero-actions">
+            <a class="st-btn st-btn-primary" href="./editor.html">
+              <span data-i18n="cta.open">Открыть редактор</span>
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h12M11 5l5 5-5 5" /></svg>
+            </a>
+            <a class="st-link" href="https://github.com/Yougurton/Lumatic/releases/latest" data-i18n="cta.download">Скачать для Windows</a>
+          </div>
+        </div>
+
+        <div class="st-score" data-score>
+          <div class="st-score-panel" id="st-score-panel" data-score-panel aria-hidden="true">
+            <div class="st-score-head">
+              <div class="st-score-title">
+                <strong data-i18n="score.title">Таймлайн этого фрагмента</strong>
+                <span data-i18n="score.meta">Настоящий проект Lumatic: группы, эффекты и движение колец</span>
+              </div>
+              <button class="st-icon-btn" type="button" data-score-close aria-label="Свернуть таймлайн" data-i18n-aria="aria.collapse">
+                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15" /></svg>
+              </button>
+            </div>
+            <div class="st-score-body">
+              <div class="st-score-labels" data-score-labels aria-hidden="true"></div>
+              <div class="st-score-track" data-score-track>
+                <canvas data-score-canvas aria-hidden="true"></canvas>
+                <i class="st-playhead" data-score-playhead aria-hidden="true"></i>
+              </div>
+            </div>
+          </div>
+
+          <div class="st-strip">
+            <button class="st-icon-btn st-play" type="button" data-hero-play aria-pressed="false" aria-label="Пауза" data-i18n-aria="aria.pause">
+              <svg class="st-ico-pause" viewBox="0 0 20 20" aria-hidden="true"><path d="M7 4.5v11M13 4.5v11" /></svg>
+              <svg class="st-ico-play" viewBox="0 0 20 20" aria-hidden="true"><path d="M6.5 4.5l9 5.5-9 5.5z" /></svg>
+            </button>
+            <div class="st-strip-meta">
+              <span data-i18n="score.label">Таймлайн</span>
+              <span class="st-num"><span data-i18n="score.beat">бит</span> <output data-hero-beat>6.0</output></span>
+            </div>
+            <div
+              class="st-strip-track"
+              data-strip
+              role="slider"
+              tabindex="0"
+              aria-label="Перемотка светового шоу"
+              data-i18n-aria="aria.seek"
+              aria-valuemin="0"
+              aria-valuemax="16"
+              aria-valuenow="6"
+            >
+              <canvas data-strip-canvas aria-hidden="true"></canvas>
+              <i class="st-playhead" data-strip-playhead aria-hidden="true"></i>
+              <span class="st-strip-loading" data-strip-loading aria-hidden="true"></span>
+            </div>
+            <button
+              class="st-strip-expand"
+              type="button"
+              data-score-toggle
+              aria-expanded="false"
+              aria-controls="st-score-panel"
+            >
+              <span data-i18n="score.open">Весь таймлайн</span>
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 12.5l5-5 5 5" /></svg>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           Why Lumatic: the philosophy behind the flat timeline + key
+           lighting capabilities
+           ================================================================ -->
+      <section class="st-section st-why" id="why" aria-labelledby="why-title">
+        <div class="st-shell st-why-grid">
+          <div class="st-why-story">
+            <h2 id="why-title" data-i18n="why.title">Почему Lumatic?</h2>
+            <p class="st-why-lead" data-i18n="why.lead">
+              В основе Lumatic простая идея: сложное освещение в Beat Saber должно быть проще создавать, понимать и редактировать.
+            </p>
+            <p class="st-why-body" data-i18n="why.body">
+              Вместо 3D-таймлайна, где мапперу приходится постоянно перемещаться по сцене, Lumatic использует плоский послойный таймлайн в духе видеоредакторов и программ для моушн-графики. 3D-окно всегда рядом для наглядного превью и редактирования сцены, а главным рабочим пространством для сборки светового шоу остаётся таймлайн.
+            </p>
+            <p class="st-why-credit" data-i18n-html="why.credit">
+              Lumatic опирается на движок рендера и работы с картами <a href="https://github.com/Umbranoxio/chroviewer" target="_blank" rel="noopener noreferrer">ChroViewer</a> от Umbranox, дополненный рабочими процессами специально для маппинга и освещения Beat Saber.
+            </p>
+          </div>
+
+          <div class="st-why-features">
+            <h3 class="st-why-eyebrow" data-i18n="why.listHeading">Таймлайн освещения</h3>
+            <dl class="st-why-list">
+              <div>
+                <dt data-i18n="why.f1.t">Таймлайн на первом месте</dt>
+                <dd data-i18n="why.f1.d">Размещайте, двигайте, обрезайте, копируйте и выстраивайте световые клипы прямо по песне.</dd>
+              </div>
+              <div>
+                <dt data-i18n="why.f2.t">Поддержка Vanilla и Chroma</dt>
+                <dd data-i18n="why.f2.d">Эффекты, совместимые с ванильной игрой (Строб, Двухцветный строб, Пульс, Свет по громкости), работают сразу без модов; эффекты Chroma визуально отмечены в библиотеке и запрашивают подтверждение перед добавлением в карту.</dd>
+              </div>
+              <div>
+                <dt data-i18n="why.f3.t">Процедурные редактируемые эффекты</dt>
+                <dd data-i18n="why.f3.d">Волны, заливки, стробы, градиенты, мерцание, пульсы, искры, огонь/вибрато и аудиореактивные эффекты (Эквалайзер, Индикатор уровня, Свет по громкости, Волна по звуку), которые остаются редактируемыми после размещения.</dd>
+              </div>
+              <div>
+                <dt data-i18n="why.f4.t">Послойный свет</dt>
+                <dd data-i18n="why.f4.d">Разносите эффекты по отдельным слоям, чтобы перекрывающиеся паттерны чисто складывались друг с другом.</dd>
+              </div>
+              <div>
+                <dt data-i18n="why.f5.t">Организация по Light ID</dt>
+                <dd data-i18n="why.f5.d">Выбирайте отдельные лампы окружения и объединяйте их в группы, вложенные подгруппы и готовые шаблоны ригов.</dd>
+              </div>
+              <div>
+                <dt data-i18n="why.f6.t">Наглядная подсветка групп</dt>
+                <dd data-i18n="why.f6.d">Выбор группы или отдельного Light ID сразу подсвечивает соответствующие лампы в 3D-превью.</dd>
+              </div>
+              <div>
+                <dt data-i18n="why.f7.t">Повторно используемые структуры и пресеты</dt>
+                <dd data-i18n="why.f7.d">Сохраняйте схемы групп, пресеты эффектов и выделенные участки карты как шаблоны.</dd>
+              </div>
+            </dl>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           Features: one large film with chapters
+           ================================================================ -->
+      <section class="st-section" id="features" aria-labelledby="features-title">
+        <div class="st-shell st-head">
+          <h2 id="features-title" data-i18n="features.title">Свет, окружение и ноты — в одном окне</h2>
+          <p data-i18n="features.lead">Три коротких записи из редактора в реальной скорости.</p>
+        </div>
+
+        <div class="st-film st-shell" data-film>
+          <div class="st-film-media" data-film-media>
+            <div class="st-film-cam" data-film-cam>
+              <video
+                data-film-video
+                muted
+                playsinline
+                preload="metadata"
+                poster="./shows/groups-workflow.webp"
+                aria-label="Запись работы в редакторе Lumatic"
+                data-i18n-aria="aria.filmVideo"
+              >
+                <source src="./shows/groups-workflow.mp4" type="video/mp4" />
+              </video>
+            </div>
+            <p class="st-film-caption" data-film-caption aria-live="polite"></p>
+            <button class="st-film-play" type="button" data-film-play aria-label="Смотреть" data-i18n-aria="aria.play">
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6.5 4.5l9 5.5-9 5.5z" /></svg>
+            </button>
+            <button class="st-icon-btn st-film-fs" type="button" data-film-fs aria-label="На весь экран" data-i18n-aria="aria.fullscreen">
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 7.5v-4h4M12.5 3.5h4v4M16.5 12.5v4h-4M7.5 16.5h-4v-4" /></svg>
+            </button>
+          </div>
+
+          <div class="st-film-chapters" role="tablist" aria-label="Записи" data-i18n-aria="aria.chapters">
+            <button type="button" role="tab" aria-selected="true" class="is-active" data-chapter="groups">
+              <i class="st-film-progress" aria-hidden="true"><b data-chapter-bar></b></i>
+              <strong data-i18n="ch.groups.title">Группы и Light ID</strong>
+              <span data-i18n="ch.groups.text">Вложенные группы, шаблоны ригов и подсветка выбранных ламп в 3D.</span>
+            </button>
+            <button type="button" role="tab" aria-selected="false" data-chapter="environment" tabindex="-1">
+              <i class="st-film-progress" aria-hidden="true"><b data-chapter-bar></b></i>
+              <strong data-i18n="ch.env.title">Модификации окружения</strong>
+              <span data-i18n="ch.env.text">Убираем лишние объекты сцены и меняем размер света колец.</span>
+            </button>
+            <button type="button" role="tab" aria-selected="false" data-chapter="notes" tabindex="-1">
+              <i class="st-film-progress" aria-hidden="true"><b data-chapter-bar></b></i>
+              <strong data-i18n="ch.notes.title">Ноты и стены</strong>
+              <span data-i18n="ch.notes.text">Строб из стены, копирование участка и вставка с отзеркаливанием.</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           Workspace: real screenshots with a spotlight on each area,
+           followed only by capabilities not already shown visually
+           ================================================================ -->
+      <section class="st-section" id="workspace" aria-labelledby="workspace-title">
+        <div class="st-shell st-head">
+          <h2 id="workspace-title" data-i18n="ws.title">Редактор крупным планом</h2>
+          <p data-i18n="ws.lead">Выберите область — прожектор покажет, где она находится на настоящем экране Lumatic.</p>
+        </div>
+
+        <div class="st-shell st-inspect" data-inspect>
+          <div class="st-seg" role="tablist" aria-label="Экраны редактора" data-i18n-aria="aria.views">
+            <button type="button" role="tab" aria-selected="true" class="is-active" data-view="lighting" data-i18n="ws.v.lighting">Свет</button>
+            <button type="button" role="tab" aria-selected="false" data-view="scene" tabindex="-1" data-i18n="ws.v.scene">Сцена</button>
+            <button type="button" role="tab" aria-selected="false" data-view="notes" tabindex="-1" data-i18n="ws.v.notes">Ноты</button>
+            <button type="button" role="tab" aria-selected="false" data-view="checks" tabindex="-1" data-i18n="ws.v.checks">Проверка</button>
+            <button type="button" role="tab" aria-selected="false" data-view="audio" tabindex="-1" data-i18n="ws.v.audio">Аудио</button>
+          </div>
+
+          <div class="st-inspect-grid">
+            <ul class="st-callouts" data-callouts></ul>
+            <figure class="st-shot">
+              <button class="st-shot-frame" type="button" data-shot-open aria-label="Открыть снимок крупнее" data-i18n-aria="aria.zoom">
+                <img data-shot-img src="./screenshots/lighting.webp" alt="" width="1600" height="1424" />
+                <span class="st-spot" data-spot aria-hidden="true"></span>
+              </button>
+            </figure>
+          </div>
+        </div>
+
+        <div class="st-shell">
+          <dl class="st-specs">
+            <div><dt data-i18n="spec.gls.t">Кольца и лазеры</dt><dd data-i18n="spec.gls.d">Задайте длительность и положение движения колец и лазеров — скорость Lumatic рассчитает автоматически.</dd></div>
+            <div><dt data-i18n="spec.env.t">Chroma-окружения</dt><dd data-i18n="spec.env.d">Редактор сцены (Alpha): иерархия, гизмо, материалы, массивы, ключевые кадры, импорт и экспорт.</dd></div>
+            <div><dt data-i18n="spec.formats.t">Форматы карт</dt><dd data-i18n="spec.formats.d">Сохранение в v2 и v3. Карты v4 открываются для просмотра, запись v4 пока не поддерживается.</dd></div>
+          </dl>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           Download: browser vs Windows, facts only
+           ================================================================ -->
+      <section class="st-section" id="download" aria-labelledby="download-title">
+        <div class="st-shell st-head">
+          <h2 id="download-title" data-i18n="dl.title">В браузере или в приложении для Windows</h2>
+          <p data-i18n="dl.lead">Редактор один и тот же. Сборка для Windows добавляет то, что браузеру недоступно.</p>
+        </div>
+
+        <div class="st-shell st-platforms">
+          <article class="st-platform">
+            <h3 data-i18n="dl.web.t">Chromium на компьютере</h3>
+            <ul>
+              <li data-i18n="dl.web.1">Chrome, Edge и другие Chromium-браузеры на Windows, Linux и macOS.</li>
+              <li data-i18n="dl.web.2">Папки карт открываются и сохраняются прямо на диске.</li>
+              <li data-i18n="dl.web.3">Папки с системными файлами вроде desktop.ini Chromium открыть не может — храните карты в обычных папках.</li>
+              <li data-i18n="dl.web.4">Сам редактор рассчитан на большой экран; на телефоне редактирование не поддерживается.</li>
+            </ul>
+            <a class="st-btn st-btn-primary" href="./editor.html" data-i18n="cta.open">Открыть редактор</a>
+          </article>
+
+          <article class="st-platform">
+            <h3 data-i18n="dl.win.t">Приложение для Windows</h3>
+            <ul>
+              <li data-i18n="dl.win.1">Отправка карты на Meta Quest по USB или Wi-Fi через ADB.</li>
+              <li data-i18n="dl.win.2">Конвертация окружений из вашей установленной Beat Saber.</li>
+              <li data-i18n="dl.win.3">Отсоединяемое окно 3D-превью для второго монитора.</li>
+              <li data-i18n="dl.win.4">Удобный проводник карт с сортировкой по версиям и папкам.</li>
+            </ul>
+            <a class="st-btn st-btn-ghost" href="https://github.com/Yougurton/Lumatic/releases/latest" data-i18n="cta.download">Скачать для Windows</a>
+          </article>
+        </div>
+
+        <div class="st-shell st-support-grid">
+          <article class="st-support-card" id="ai-notice">
+            <h3 data-i18n="ai.title">ИИ-разработка, MCP и маркировка карт</h3>
+            <p data-i18n="ai.dev">Lumatic создаётся с применением современных ИИ-инструментов разработки — при этом архитектура, дизайн, проверка и все решения остаются за автором. Весь код открыт под лицензией GPL-2.0-only.</p>
+            <p data-i18n="ai.mcp">Редактор поддерживает подключение ИИ-агентов по протоколу MCP (свет, сцена, ноты). Если карта создавалась или редактировалась с помощью ИИ-инструментов, Lumatic автоматически помечает это в метаданных Info.dat и предупреждает перед экспортом на BeatSaver.</p>
+            <div class="st-support-card-actions">
+              <a class="st-link" href="./terms.html#ai-disclosure" data-i18n="ai.more">Подробнее о политике ИИ и MCP</a>
+            </div>
+          </article>
+
+          <article class="st-support-card" id="support">
+            <h3 data-i18n="support.title">Сообщество и поддержка</h3>
+            <p data-i18n="support.body">Lumatic — бесплатный независимый проект с открытым исходным кодом. Заходите в наш Discord за помощью, новостями и обсуждением карт, а поддержать дальнейшее развитие можно на Boosty.</p>
+            <div class="st-support-card-actions">
+              <a class="st-btn st-btn-discord" href="https://discord.gg/unGxjhVc8w" target="_blank" rel="noopener noreferrer" data-i18n="cta.discord">Сервер в Discord</a>
+              <a class="st-btn st-btn-boosty" href="https://boosty.to/yougurton" target="_blank" rel="noopener noreferrer" data-i18n="cta.boosty">Поддержать на Boosty</a>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           Releases
+           ================================================================ -->
+      <section class="st-section" id="news" aria-labelledby="news-title">
+        <div class="st-shell st-head st-head-row">
+          <div>
+            <h2 id="news-title" data-i18n="news.title">Последние релизы</h2>
+            <p data-i18n="news.lead">Прямо из репозитория на GitHub.</p>
+          </div>
+          <a class="st-link" href="https://github.com/Yougurton/Lumatic/releases" target="_blank" rel="noopener noreferrer" data-i18n="news.all">Все релизы</a>
+        </div>
+        <div class="st-shell">
+          <div class="st-releases" id="st-releases" aria-busy="true">
+            <p class="st-note" role="status" data-i18n="news.loading">Загружаю список релизов…</p>
+          </div>
+          <p class="st-note" id="st-releases-fallback" role="status" hidden>
+            <span data-i18n="news.failed">Не получилось загрузить релизы.</span>
+            <a href="https://github.com/Yougurton/Lumatic/releases" target="_blank" rel="noopener noreferrer" data-i18n="news.openGh">Открыть на GitHub</a>
+          </p>
+        </div>
+      </section>
+    </main>
+
+    <footer class="st-footer">
+      <div class="st-shell st-footer-inner">
+        <div class="st-footer-brand">
+          <img src="./lumatic-wordmark.svg" alt="Lumatic" width="104" height="45" loading="lazy" />
+          <p data-i18n="footer.note">Независимый проект сообщества. Не связан с Beat Games и не одобрен ею. Рендер основан на ChroViewer.</p>
+          <p class="st-footer-license" data-i18n="footer.license">Свободное ПО под лицензией GPL-2.0-only.</p>
+        </div>
+        <nav class="st-footer-links" aria-label="Ссылки" data-i18n-aria="aria.footer">
+          <a href="./editor.html" data-i18n="cta.open">Открыть редактор</a>
+          <a href="./manual.html" data-i18n="nav.manual">Руководство</a>
+          <a href="https://github.com/Yougurton/Lumatic" target="_blank" rel="noopener noreferrer">GitHub</a>
+          <a href="https://discord.gg/unGxjhVc8w" target="_blank" rel="noopener noreferrer">Discord</a>
+          <a href="https://boosty.to/yougurton" target="_blank" rel="noopener noreferrer" data-i18n="footer.boosty">Поддержать (Boosty)</a>
+          <a href="./licensing.html" data-i18n="footer.licensing">Лицензии</a>
+          <a href="./privacy.html" data-i18n="footer.privacy">Приватность</a>
+          <a href="./terms.html" data-i18n="footer.terms">Условия</a>
+        </nav>
+      </div>
+    </footer>
+
+    <dialog class="st-lightbox" data-lightbox>
+      <div class="st-lightbox-head">
+        <strong data-lightbox-title></strong>
+        <button class="st-icon-btn" type="button" data-lightbox-close aria-label="Закрыть" data-i18n-aria="aria.close">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15" /></svg>
+        </button>
+      </div>
+      <div class="st-lightbox-body"><img data-lightbox-img src="" alt="" /></div>
+    </dialog>
+
+    <script type="module" src="../src/web/landing.ts"></script>
+  </body>
+</html>

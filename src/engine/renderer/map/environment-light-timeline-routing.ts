@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import { Matrix4, Quaternion, Vector3 } from 'three';
 
 import type { BasicEvent } from '../../core/beatmap/types';

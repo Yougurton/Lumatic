@@ -1,0 +1,65 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+/** Whether matching rules follow MapCheck Default or retain Lumatic's additional checks. */
+export type CheckProfile = 'mapcheck' | 'lumatic';
+
+/** Lumatic IDs enabled by the MapCheck Default profile — the MapCheck modules plus Lumatic's own extras. */
+export const MAPCHECK_PROFILE_RULES = [
+  'stacked',
+  'handclap',
+  'parallel',
+  'preSwing',
+  'postSwing',
+  'hitboxInline',
+  'hitboxStaircase',
+  'doubleDirectional',
+  'inlineSharpAngle',
+  'varyingSwingSpeed',
+  'slowSlider',
+  'visionBlock',
+  'angleOffset',
+  'fastStream',
+  'hammerHit',
+  'wallShape',
+  'centerWallRecovery',
+  'arcs',
+  'improperChain',
+  'hotStart',
+  'coldEnd',
+  'longOutro',
+  'jump',
+  'offbeatPrecision',
+  'unlitBomb',
+  'insufficientLight',
+  'excessiveDouble',
+  'beatSync',
+] as const;
+
+/** Lumatic-only IDs that have no MapCheck counterpart, and the MapCheck modules disabled in its Default preset. */
+export const MAPCHECK_DEFAULT_DISABLED_CHECKS = [
+  'sameSwingAngle',
+  'shradoAngle',
+  'sliderSpacing',
+  'bombSpacing',
+  'inWall',
+  'dangerDash',
+  'rapidDodge',
+  'chains',
+  'mapLength',
+  'cross',
+  'disembodied',
+  'bombWall',
+  'bombSpam',
+  'widePrecision',
+  'incorrectSide',
+  'rapidCrossover',
+  'wideInward',
+  'towers',
+  'detachedWalls',
+  'extendedCrouch',
+  'cornerCrouch',
+  'skyStream',
+  'visualClutter',
+  'armTangle',
+  'facePuncher',
+];

@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { convertMap, type ConvertInput } from '../src/editor/convert';
+import { convertMap, type ConvertInput } from '../src/editor/lighting/convert';
 import { parseInfo } from '../src/engine/core/beatmap/info';
 import { parseDifficulty } from '../src/engine/core/beatmap/parse';
 import type { Difficulty } from '../src/engine/core/beatmap/types';

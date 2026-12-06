@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 
@@ -241,9 +242,9 @@ export async function readMapCover(file: string, gameFolder: string) {
 }
 
 export async function copyMapToWip(source: string, gameFolder: string) {
-  if ((await mapLibraryKind(source, gameFolder)) !== 'levels') throw new Error('Копировать можно только карту из CustomLevels');
+  if ((await mapLibraryKind(source, gameFolder)) !== 'levels') throw new Error('Can copy only a map from CustomLevels');
   const root = (await libraryRoots(gameFolder)).wip;
-  if (root === null) throw new Error('Рядом с CustomLevels нужна папка CustomWIPLevels');
+  if (root === null) throw new Error('A CustomWIPLevels folder is needed next to CustomLevels');
   await fs.mkdir(root, { recursive: true });
   const base = `${path.basename(source)} (copy)`;
   let destination = path.join(root, base);

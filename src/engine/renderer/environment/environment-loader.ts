@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Derived from ChroViewer (GPL-2.0-only, © Umbranoxio), modified for Lumatic
 import { Mesh, ShaderMaterial } from 'three';
 import { BLOOMFOG_BACKGROUND_LAYER } from '../bloomfog/pipeline';
 import { setSdfPoints } from '../materials/sdf-points';
@@ -32,7 +34,16 @@ export function buildEnvironment(
           source: undefined,
         }
       : buildChromaEnvironmentVariant(data, chromaEnvironment);
-  const scene = buildEnvironmentScene(variant.data, materialContext, chromaEnvironment !== undefined);
+  const chromaMaterialTrackNames =
+    variant.materialTracks.size > 0
+      ? new Set([...variant.materialTracks.values()].flat())
+      : undefined;
+  const scene = buildEnvironmentScene(
+    variant.data,
+    materialContext,
+    chromaEnvironment !== undefined,
+    chromaMaterialTrackNames,
+  );
   const lighting = buildEnvironmentLighting(variant.data, materialContext, scene);
   const reflections = buildEnvironmentReflections(variant.data, scene, lighting);
   const motion = buildEnvironmentMotion(variant.data, scene.nodes);
@@ -143,6 +154,7 @@ export function buildEnvironment(
       ]),
     ),
     applyChromaRemoval: scene.applyChromaRemoval,
+    nodes: scene.nodes,
     enforceChromaRemoval: scene.enforceChromaRemoval,
     applyConstraints: scene.applyConstraints,
     syncInstancedMeshes: scene.syncInstancedMeshes,

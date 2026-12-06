@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Derived from ChroViewer (GPL-2.0-only, © Umbranoxio), modified for Lumatic
 import { z } from 'zod';
 
 import type {
@@ -110,7 +112,7 @@ function groupSchema<T extends z.ZodType>(box: T) {
   return z.object({
     b: numberSchema,
     g: integerSchema,
-    t: integerSchema,
+    t: integerSchema.default(0),
     e: z.array(box).catch([]),
     customData: customDataSchema.optional().catch(undefined),
   });

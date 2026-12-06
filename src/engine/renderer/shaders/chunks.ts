@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Derived from ChroViewer (GPL-2.0-only, © Umbranoxio), modified for Lumatic
 import { LIGHT_EMISSIVE_FOG_FULL, LIGHT_EMISSIVE_FOG_MIN } from '../fog-math';
 
 // recreated tone and fog response
@@ -26,6 +28,7 @@ uniform float _FogEnabled;
 uniform float _HeightFogEnabled;
 uniform float _FogHeightOffset;
 uniform float _FogHeightScale;
+uniform float _WorkbenchShading;
 
 float chroDistanceFog(vec3 worldPos, float fogStartOffset, float fogScale) {
   vec3 delta = worldPos - cameraPosition;
@@ -44,6 +47,9 @@ float chroHeightFog(vec3 worldPos) {
 float chroFogAmount(vec3 worldPos, float fogStartOffset, float fogScale) {
   if (_FogEnabled == 0.0) return 0.0;
   float fogFactor = chroDistanceFog(worldPos, fogStartOffset, fogScale);
+  if (_WorkbenchShading > 0.5) {
+    return clamp(fogFactor * 0.16, 0.0, 0.35);
+  }
   if (_HeightFogEnabled != 0.0) {
     fogFactor = 1.0 - chroHeightFog(worldPos) * (1.0 - fogFactor);
   }
@@ -254,6 +260,7 @@ uniform float _CutoutSoftening;
 ${NOODLE_CUTOUT_NOISE_CHUNK}
 float applyNoodleDissolve() {
   float visibility = vDissolve;
+  if (visibility >= 0.9999) return 0.0;
   float cutout = 1.0 - visibility;
   cutout -= _CutoutSoftening * 4.0 * visibility * (1.0 - visibility);
   float cutoutDistance = noodleCutoutNoise(vCutoutPos * 0.25 * _CutoutSize) - cutout;
@@ -269,6 +276,7 @@ uniform sampler2D _CutoutNoiseTex;
 uniform float _CutoutTexScale;
 ${noise3dAtlasChunk('_CutoutNoiseTex', 'nativeCutoutNoise')}
 float applyNativeCutoutDissolve() {
+  if (vDissolve >= 0.9999) return 0.0;
   float cutout = 1.0 - vDissolve;
   float cutoutDistance = nativeCutoutNoise(vCutoutPos * _CutoutTexScale) - cutout * 1.1 + 0.1;
   if (cutoutDistance < 0.0) discard;

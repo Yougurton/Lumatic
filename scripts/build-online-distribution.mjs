@@ -53,7 +53,7 @@ async function main() {
     console.warn(`WARNING: Electron ${electronVersion} is outside the currently supported release branches. Upgrade it before a public release.`);
   }
 
-  await ensureExists(path.join(ROOT, 'dist', 'index.html'), 'Vite renderer output');
+  await ensureExists(path.join(ROOT, 'dist', 'editor.html'), 'Vite renderer output');
   await ensureExists(path.join(ROOT, 'dist-electron', 'main.cjs'), 'Electron main-process bundle');
   await ensureExists(path.join(ROOT, 'dist-electron', 'preload.cjs'), 'Electron preload bundle');
 
@@ -81,13 +81,22 @@ async function main() {
     throw new Error('The online app.asar contains forbidden runtime packages');
   }
 
+  await fs.copyFile(path.join(ROOT, 'scripts', 'game-environments.py'), path.join(PAYLOAD, 'resources', 'game-environments.py'));
+  await fs.copyFile(path.join(ROOT, 'scripts', 'game-environment-materials.json'), path.join(PAYLOAD, 'resources', 'game-environment-materials.json'));
   await fs.copyFile(path.join(ROOT, 'LICENSE'), path.join(PAYLOAD, 'LICENSE.txt'));
   await fs.copyFile(path.join(ROOT, 'THIRD_PARTY_NOTICES.md'), path.join(PAYLOAD, 'THIRD_PARTY_NOTICES.md'));
+  await fs.copyFile(path.join(ROOT, 'docs', 'AGENTS.md'), path.join(PAYLOAD, 'AGENTS.md'));
+  await fs.mkdir(path.join(PAYLOAD, 'mcp'), { recursive: true });
+  await fs.copyFile(path.join(ROOT, 'scripts', 'lumatic-mcp.mjs'), path.join(PAYLOAD, 'mcp', 'lumatic-mcp.mjs'));
 
   const payloadFiles = {
     'resources/app.asar': new Uint8Array(await fs.readFile(APP_ASAR)),
+    'resources/game-environments.py': new Uint8Array(await fs.readFile(path.join(PAYLOAD, 'resources', 'game-environments.py'))),
+    'resources/game-environment-materials.json': new Uint8Array(await fs.readFile(path.join(PAYLOAD, 'resources', 'game-environment-materials.json'))),
     'LICENSE.txt': new Uint8Array(await fs.readFile(path.join(PAYLOAD, 'LICENSE.txt'))),
     'THIRD_PARTY_NOTICES.md': new Uint8Array(await fs.readFile(path.join(PAYLOAD, 'THIRD_PARTY_NOTICES.md'))),
+    'AGENTS.md': new Uint8Array(await fs.readFile(path.join(PAYLOAD, 'AGENTS.md'))),
+    'mcp/lumatic-mcp.mjs': new Uint8Array(await fs.readFile(path.join(PAYLOAD, 'mcp', 'lumatic-mcp.mjs'))),
   };
   const zipBytes = zipSync(payloadFiles, { level: 9 });
   await fs.writeFile(PAYLOAD_ZIP, zipBytes);

@@ -1,17 +1,22 @@
-import { FlyCamera } from './editor/fly-camera';
-import { Preview } from './editor/preview';
-import type { PreviewSnapshot, PreviewTick, RemoteEditorSnapshot } from './editor/preview-state';
+// SPDX-License-Identifier: GPL-2.0-only
+import { FlyCamera } from './editor/preview/fly-camera';
+import { Preview } from './editor/preview/preview';
+import type { PreviewSnapshot, PreviewTick, RemoteEditorSnapshot } from './editor/preview/preview-state';
 import { createRemoteEditor } from './editor/remote-editor';
-import { actionFor, comboOf } from './editor/hotkeys';
-import { NoteTrack, TRACK_POSE } from './editor/note-track';
-import { EnvView } from './editor/env-view';
-import { onSettings, setSettings, settings } from './editor/settings';
-import { beatsLabel, GRIDS } from './editor/grids';
-import { SmoothScroll } from './editor/smooth-scroll';
+import { actionFor, comboOf } from './editor/ui/hotkeys';
+import { NoteTrack, TRACK_POSE } from './editor/notes/note-track';
+import { EnvView } from './editor/scene/env-view';
+import { onSettings, setSettings, settings } from './editor/ui/settings';
+import { beatsLabel, GRIDS } from './editor/ui/grids';
+import { SmoothScroll } from './editor/ui/smooth-scroll';
+import { installTranslation } from './editor/i18n';
+import { RendererLifecycle } from './engine/renderer/renderer-lifecycle';
 
 const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const canvas = byId<HTMLCanvasElement>('preview');
 const status = byId('status');
+// (the detached window's own page: translate its labels and texts when the language isn't English)
+installTranslation();
 const preview = new Preview(canvas);
 const fly = new FlyCamera(preview, canvas, (text) => {
   status.textContent = text;
@@ -37,10 +42,10 @@ function syncViewTools() {
   byId<HTMLButtonElement>('view-notes').disabled = current?.tab === 'notes';
   const mode = byId('view-mode');
   mode.hidden = current?.tab !== 'notes';
-  mode.textContent = current?.noteView === 'track' ? '🎮 Как в игре' : '🛤 Дорожка';
+  mode.textContent = current?.noteView === 'track' ? '🎮 As in game' : '🛤 Track';
   const grid = current?.snap ?? 0.25;
   const view = current?.viewSnap ?? null;
-  const name = (value: number) => GRIDS.find(([known]) => Math.abs(known - value) < 1e-9)?.[1] ?? (value > 0 ? beatsLabel(value) : 'нет');
+  const name = (value: number) => GRIDS.find(([known]) => Math.abs(known - value) < 1e-9)?.[1] ?? (value > 0 ? beatsLabel(value) : 'none');
   byId('grid-badge').querySelector<HTMLElement>('.gb-value')!.textContent = view === null ? name(grid) : `${name(grid)} → ${name(view)}`;
 }
 onSettings(syncViewTools);
@@ -75,7 +80,7 @@ api?.onSnapshot((state: PreviewSnapshot) => {
     })
     .catch((error: unknown) => {
       console.error('[lumatic] detached preview update failed', error);
-      status.textContent = `Ошибка обновления 3D: ${error instanceof Error ? error.message : String(error)}`;
+      status.textContent = `3D update error: ${error instanceof Error ? error.message : String(error)}`;
     });
 });
 let lastTick: PreviewTick | null = null;
@@ -131,7 +136,7 @@ let alwaysOnTop = false;
 function showAlwaysOnTop(value: boolean) {
   alwaysOnTop = value;
   topButton.classList.toggle('active', value);
-  topButton.title = value ? 'Окно закреплено поверх других. Открепить' : 'Держать 3D-окно поверх других окон';
+  topButton.title = value ? 'The window is always on top. Unpin' : 'Keep the 3D window on top';
 }
 api?.onAlwaysOnTop(showAlwaysOnTop);
 topButton.addEventListener('click', () => {
@@ -139,21 +144,21 @@ topButton.addEventListener('click', () => {
 });
 byId('view-attach').addEventListener('click', () => api?.close());
 
-let fpsFrames = 0;
+let fpsRendered = RendererLifecycle.renderedFrames;
 let fpsSince = performance.now();
 function countFps(now: number) {
-  fpsFrames++;
   if (now - fpsSince >= 500) {
     const label = byId('fps');
     label.hidden = !settings().fps;
-    if (settings().fps) label.textContent = `${String(Math.round((fpsFrames * 1000) / (now - fpsSince)))} FPS`;
-    fpsFrames = 0;
+    const currentRendered = RendererLifecycle.renderedFrames;
+    if (settings().fps) label.textContent = `${String(Math.round(((currentRendered - fpsRendered) * 1000) / (now - fpsSince)))} FPS`;
+    fpsRendered = currentRendered;
     fpsSince = now;
   }
   requestAnimationFrame(countFps);
 }
 requestAnimationFrame(countFps);
-if (api === undefined) status.textContent = 'Отдельный 3D-вид доступен в приложении Lumatic';
+if (api === undefined) status.textContent = 'The detached 3D view is available in the Lumatic app';
 else api.ready();
 
 (window as unknown as { chroeditorDetached: unknown }).chroeditorDetached = { preview, fly, remote, noteTrack, envView };

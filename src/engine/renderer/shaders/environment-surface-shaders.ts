@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Derived from ChroViewer (GPL-2.0-only, © Umbranoxio), modified for Lumatic
+import { MAP_POINT_LIGHT_COUNT } from '../materials/shared';
 import { ACES_CHUNK, BASE_COLOR_CHUNK, DXT5_NORMAL_CHUNK, FOG_CHUNK } from './chunks';
 
 // (a volume texture of the game — its 3D noise — as the converter lays it out: its slices side by
@@ -44,7 +47,9 @@ uniform float _VertexDisplacementMaskMultiplier;
 uniform float _VertexDisplacementMaskOffset;
 uniform float _TimeSeconds;
 uniform float _SongTime;
+#ifndef USE_ENV_INSTANCING
 uniform float _TimeOffset;
+#endif
 #endif
 uniform vec3 _DisplacementAxisMultiplier;
 uniform float _DisplacementStrength;
@@ -70,8 +75,19 @@ varying vec4 vVertexColor;
 #if defined(MESH_PACKING) || defined(USE_SECONDARY_UV)
 attribute vec2 uv1;
 #endif
+#ifdef USE_ENV_INSTANCING
+attribute vec4 aInstanceEmission;
+attribute float aInstanceTimeOffset;
+varying vec4 vEnvInstanceEmission;
+varying float vEnvTimeOffset;
+#define _TimeOffset vEnvTimeOffset
+#endif
 
 void main() {
+  #ifdef USE_ENV_INSTANCING
+  vEnvInstanceEmission = aInstanceEmission;
+  vEnvTimeOffset = aInstanceTimeOffset;
+  #endif
   vec3 localPosition = position;
   vec3 localNormal = normal;
   mat3 instanceBasis = mat3(1.0);
@@ -156,7 +172,8 @@ varying vec4 vScreenPos;
 ${ACES_CHUNK}
 ${FOG_CHUNK}
 void main() {
-  vec4 albedo = vec4(chroToneMap(_Color), _ColorAlpha);
+  vec3 unlitCol = _WorkbenchShading > 0.5 ? max(chroToneMap(_Color), vec3(0.14)) : chroToneMap(_Color);
+  vec4 albedo = vec4(unlitCol, _ColorAlpha);
   albedo = applyChroFog(albedo, vScreenPos, vWorldPos, _FogStartOffset, _FogScale);
   gl_FragColor = clamp(albedo, 0.0, 1.0);
   #include <colorspace_fragment>
@@ -262,8 +279,19 @@ void main() {
   #endif
   float reflectionWeight = _Smoothness * mix(0.4, 2.0, _Metallic);
   vec3 reflectionColor = mix(vec3(1.0), _Color, _Metallic);
+  vec3 waterLit = reflection * reflectionColor * _ReflectionIntensity * reflectionWeight;
+  if (_WorkbenchShading > 0.5) {
+    vec3 wbAlbedo = max(_Color, vec3(0.10, 0.16, 0.22));
+    vec3 wbRight = normalize(cross(vec3(0.0, 1.0, 0.0), viewDirection) + vec3(0.0001, 0.0, 0.0));
+    vec3 wbCamUp = normalize(cross(viewDirection, wbRight));
+    vec3 wbKeyDir = normalize(viewDirection * 0.72 + wbRight * 0.42 + wbCamUp * 0.55);
+    float wbKey = max(dot(normal, wbKeyDir), 0.0);
+    float wbHemi = 0.5 + 0.5 * clamp(normal.y, -1.0, 1.0);
+    float wbSpec = pow(max(dot(normal, normalize(wbKeyDir + viewDirection)), 0.0), 24.0) * 0.14;
+    waterLit += wbAlbedo * (0.28 + 0.46 * wbKey + 0.14 * wbHemi) + vec3(wbSpec);
+  }
   vec4 albedo = vec4(
-    chroToneMap(reflection * reflectionColor * _ReflectionIntensity * reflectionWeight),
+    chroToneMap(waterLit),
     _ColorAlpha
   );
   float fogStartOffset = _FogStartOffset + _FallingFogStartOffset * (1.0 - clamp(normal.y, 0.0, 1.0));
@@ -299,6 +327,10 @@ uniform vec3 _PrivatePointLightColor;
 uniform vec3 _PrivatePointLightPosition;
 uniform float _PrivatePointLightLocal;
 uniform float _PrivatePointLightIntensity;
+#ifdef POINT_LIGHTS
+uniform vec3 _PointLightPositions[${MAP_POINT_LIGHT_COUNT}];
+uniform vec3 _PointLightColors[${MAP_POINT_LIGHT_COUNT}];
+#endif
 uniform float _GroundFadeEnabled;
 uniform float _GroundFadeScale;
 uniform float _GroundFadeOffset;
@@ -364,8 +396,16 @@ uniform vec2 _SecondaryEmissionMaskSpeed;
 uniform float _PrimaryEmissionGain;
 uniform float _SecondaryEmissionGain;
 uniform float _ReflectionIntensity;
+#ifdef USE_ENV_INSTANCING
+varying vec4 vEnvInstanceEmission;
+varying float vEnvTimeOffset;
+#define _EmissionTexColor (vEnvInstanceEmission.rgb)
+#define _EmissionTexColorAlpha (vEnvInstanceEmission.a)
+#define _TimeOffset vEnvTimeOffset
+#else
 uniform vec3 _EmissionTexColor;
 uniform float _EmissionTexColorAlpha;
+#endif
 #ifdef EMISSION_COLOR_GRADIENT
 uniform sampler2D _EmissionGradientTex;
 uniform float _EmissionGradientPosition;
@@ -413,7 +453,9 @@ uniform float _EmissionTexBloomIntensity;
 uniform float _EmissionTexWhiteBoostMultiplier;
 uniform float _TimeSeconds;
 uniform float _SongTime;
+#ifndef USE_ENV_INSTANCING
 uniform float _TimeOffset;
+#endif
 uniform float _FogStartOffset;
 uniform float _FogScale;
 #ifdef EMISSION_SOURCE_SDF
@@ -565,6 +607,23 @@ void main() {
       specularLight += chroSpecularTerm(lightDir, viewDirection, normal, albedo, metallic, smoothness) * pointColor;
     }
   }
+  #ifdef POINT_LIGHTS
+  // (the map's own light-ID tubes, as point lights — the game lights a map's custom
+  // geometry with them; see the environment light runtime's brightest-segment selection)
+  for (int i = 0; i < ${MAP_POINT_LIGHT_COUNT}; i++) {
+    vec3 pointLightColor = _PointLightColors[i];
+    if (pointLightColor.r == 0.0 && pointLightColor.g == 0.0 && pointLightColor.b == 0.0) continue;
+    vec3 pointOffset = _PointLightPositions[i] - vWorldPos;
+    float pointDistanceSq = dot(pointOffset, pointOffset);
+    vec3 lightDir = pointOffset * inversesqrt(max(pointDistanceSq, 1e-6));
+    float attenuation = 1.0 / (1.0 + 0.08 * pointDistanceSq);
+    diffuseLight += chroDiffuseTerm(normal, lightDir) * pointLightColor * attenuation * _DiffuseEnabled;
+    if (_SpecularEnabled != 0.0) {
+      specularLight += chroSpecularTerm(lightDir, viewDirection, normal, albedo, metallic, smoothness)
+        * pointLightColor * attenuation;
+    }
+  }
+  #endif
   vec3 calculated = diffuseLight * albedo * (1.0 - metallic);
   if (_SpecularEnabled != 0.0) {
     calculated += specularLight * _SpecularIntensity;
@@ -582,6 +641,22 @@ void main() {
   float reflectionWeight = smoothness * mix(0.4, 2.0, metallic);
   calculated += reflection * reflectionWeight * _ReflectionIntensity;
   #endif
+  if (_WorkbenchShading > 0.5) {
+    // Static uniform studio fill light: keeps all surface textures (diffuse, normal, dirt/occlusion,
+    // metal/smoothness, emission, reflections) and optional map light events visible underneath.
+    vec3 wbAlbedo = max(albedo, vec3(0.14));
+    vec3 wbRight = normalize(cross(vec3(0.0, 1.0, 0.0), viewDirection) + vec3(0.0001, 0.0, 0.0));
+    vec3 wbCamUp = normalize(cross(viewDirection, wbRight));
+    vec3 wbKeyDir = normalize(viewDirection * 0.72 + wbRight * 0.42 + wbCamUp * 0.55);
+    vec3 wbFillDir = normalize(viewDirection * 0.45 - wbRight * 0.65 - wbCamUp * 0.25);
+    float wbKey = max(dot(normal, wbKeyDir), 0.0);
+    float wbFill = max(dot(normal, wbFillDir), 0.0);
+    float wbBack = max(dot(normal, -viewDirection), 0.0) * 0.22;
+    float wbHemi = 0.5 + 0.5 * clamp(normal.y, -1.0, 1.0);
+    float wbLight = 0.30 + 0.52 * wbKey + 0.20 * wbFill + 0.14 * wbHemi + wbBack;
+    float wbSpec = pow(max(dot(normal, normalize(wbKeyDir + viewDirection)), 0.0), 18.0) * 0.10;
+    calculated += wbAlbedo * wbLight + vec3(wbSpec);
+  }
   #ifdef OCCLUSION
     #ifdef OCCLUSION_DIRT
   // (the surface's own picture — stone, dirt — darkening what the lights give it)
@@ -766,7 +841,7 @@ void main() {
   #ifdef VERTEX_EMISSION_MAIN_EFFECT
   color.a += vVertexColor.a * vVertexColor.a * _EmissionColorAlpha * _VertexEmissionBloomIntensity;
   #endif
-  if (_GroundFadeEnabled != 0.0) {
+  if (_GroundFadeEnabled != 0.0 && _WorkbenchShading < 0.5) {
     color *= clamp((vWorldPos.y + _GroundFadeOffset) * _GroundFadeScale, 0.0, 1.0);
   }
   #ifndef TONE_MAP_BEFORE_EMISSION
@@ -788,7 +863,7 @@ void main() {
   #else
   color = applyChroFog(color, vScreenPos, vWorldPos, _FogStartOffset, _FogScale * fogSuppression);
   #endif
-  if (_DistanceDarkeningEnabled != 0.0) {
+  if (_DistanceDarkeningEnabled != 0.0 && _WorkbenchShading < 0.5) {
     vec3 offset = vWorldPos - _DarkeningCenter;
     float distanceAlongAxis = max(0.0, dot(offset, normalize(_DarkeningDirection)));
     float factor = clamp(distanceAlongAxis * _DarkeningScale, 0.0, 1.0) * _DarkeningIntensity;

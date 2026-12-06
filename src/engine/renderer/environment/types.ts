@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Derived from ChroViewer (GPL-2.0-only, © Umbranoxio), modified for Lumatic
 import type { EnvironmentColorScheme } from '../../core/colors';
 import type { FogParams } from '../fog-math';
 import type { AnimationCurveData } from './animation-curve';
@@ -26,6 +28,8 @@ export interface EnvironmentMaterialData {
   floats: Record<string, number>;
   textures?: Record<string, EnvironmentTextureData>;
   keywords: string[];
+  /** A map's custom-geometry material: the map's light-ID tubes light it as point lights. */
+  receiveMapPointLights?: boolean;
 }
 
 export interface EnvironmentTextureData {

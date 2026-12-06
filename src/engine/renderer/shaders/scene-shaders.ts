@@ -1,7 +1,17 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Derived from ChroViewer (GPL-2.0-only, © Umbranoxio), modified for Lumatic
 import { ACES_CHUNK, BASE_COLOR_CHUNK, DXT5_NORMAL_CHUNK, FOG_CHUNK, noise3dAtlasChunk } from './chunks';
 
 export const PARAMETRIC_BOX_VERT = /* glsl */ `
+#ifdef USE_ENV_INSTANCING
+attribute vec4 aInstanceColor;
+attribute vec4 aInstanceAlphaWidth;
+varying vec4 vEnvInstanceColor;
+varying vec4 vEnvAlphaWidth;
+#define _AlphaWidth aInstanceAlphaWidth
+#else
 uniform vec4 _AlphaWidth;
+#endif
 varying vec3 vWorldPos;
 varying vec4 vScreenPos;
 varying float vLengthFactor;
@@ -9,6 +19,10 @@ varying float vLengthFactor;
 varying vec3 vInstanceColor;
 #endif
 void main() {
+  #ifdef USE_ENV_INSTANCING
+  vEnvInstanceColor = aInstanceColor;
+  vEnvAlphaWidth = aInstanceAlphaWidth;
+  #endif
   vec4 localPos = vec4(position, 1.0);
   #ifdef OPAQUE_LENGTH_FACTOR
   vLengthFactor = position.y * 0.5;
@@ -31,10 +45,17 @@ void main() {
 `;
 
 export const OPAQUE_LIGHT_FRAG = /* glsl */ `
+#ifdef USE_ENV_INSTANCING
+varying vec4 vEnvInstanceColor;
+varying vec4 vEnvAlphaWidth;
+#define _ColorMultiplier (vEnvInstanceColor.a)
+#define _AlphaWidth vEnvAlphaWidth
+#else
 uniform float _ColorMultiplier;
+uniform vec4 _AlphaWidth;
+#endif
 uniform float _FogStartOffset;
 uniform float _FogScale;
-uniform vec4 _AlphaWidth;
 varying vec3 vWorldPos;
 varying vec4 vScreenPos;
 varying float vLengthFactor;
@@ -53,7 +74,11 @@ void main() {
     _FogStartOffset,
     _FogScale / max(emission, 1.0)
   );
+  #ifdef USE_ENV_INSTANCING
+  vec3 light = vEnvInstanceColor.rgb * emission;
+  #else
   vec3 light = baseColor() * emission;
+  #endif
   vec4 albedo = vec4(
     light * 2.0 + fogFactor * (chroFogColor(vScreenPos).rgb - light),
     emission
@@ -64,10 +89,17 @@ void main() {
 `;
 
 export const TRANSPARENT_LIGHT_FRAG = /* glsl */ `
+#ifdef USE_ENV_INSTANCING
+varying vec4 vEnvInstanceColor;
+varying vec4 vEnvAlphaWidth;
+#define _ColorMultiplier (vEnvInstanceColor.a)
+#define _AlphaWidth vEnvAlphaWidth
+#else
 uniform float _ColorMultiplier;
+uniform vec4 _AlphaWidth;
+#endif
 uniform float _FogStartOffset;
 uniform float _FogScale;
-uniform vec4 _AlphaWidth;
 varying vec3 vWorldPos;
 varying vec4 vScreenPos;
 varying float vLengthFactor;
@@ -78,8 +110,13 @@ void main() {
   float alphaWidth = abs(mix(_AlphaWidth.x, _AlphaWidth.y, vLengthFactor));
   float sourceAlpha = _ColorMultiplier * alphaWidth * alphaWidth * alphaWidth;
   float emission = sourceAlpha * sourceAlpha;
+  #ifdef USE_ENV_INSTANCING
+  vec3 baseCol = vEnvInstanceColor.rgb;
+  #else
+  vec3 baseCol = baseColor();
+  #endif
   vec4 albedo = applyTransparentLightFog(
-    vec4(baseColor() * emission, emission),
+    vec4(baseCol * emission, emission),
     vWorldPos,
     _FogStartOffset,
     _FogScale / max(sourceAlpha, 1.0)
@@ -91,13 +128,20 @@ void main() {
 `;
 
 export const FAKE_GLOW_FRAG = /* glsl */ `
+#ifdef USE_ENV_INSTANCING
+varying vec4 vEnvInstanceColor;
+varying vec4 vEnvAlphaWidth;
+#define _ColorMultiplier (vEnvInstanceColor.a)
+#define _AlphaWidth vEnvAlphaWidth
+#else
 uniform float _ColorMultiplier;
+uniform vec4 _AlphaWidth;
+#endif
 uniform float _BloomType;
 uniform float _BloomMultiplier;
 uniform float _BloomWhiteMultiplier;
 uniform float _SquareAlpha;
 uniform float _UseFogForLights;
-uniform vec4 _AlphaWidth;
 uniform sampler2D _MainTex;
 uniform vec2 _MainTexScale;
 uniform vec2 _MainTexOffset;
@@ -163,7 +207,11 @@ vec4 shapeChroGlow(vec4 color, float mainAlpha) {
   #endif
 }
 void main() {
+  #ifdef USE_ENV_INSTANCING
+  vec4 albedo = vec4(vEnvInstanceColor.rgb, _ColorMultiplier);
+  #else
   vec4 albedo = vec4(baseColor(), _ColorMultiplier);
+  #endif
   float mainAlpha = 1.0;
   #ifdef MAIN_TEXTURE
   vec2 mainUv = vUv;
@@ -223,8 +271,18 @@ void main() {
 `;
 
 export const FAKE_GLOW_VERT = /* glsl */ `
+#ifdef USE_ENV_INSTANCING
+attribute vec4 aInstanceColor;
+attribute vec4 aInstanceAlphaWidth;
+attribute vec4 aInstanceSizeParams;
+varying vec4 vEnvInstanceColor;
+varying vec4 vEnvAlphaWidth;
+#define _SizeParams aInstanceSizeParams
+#define _AlphaWidth aInstanceAlphaWidth
+#else
 uniform vec4 _SizeParams;
 uniform vec4 _AlphaWidth;
+#endif
 uniform float _CapUVSize;
 varying vec3 vWorldPos;
 varying vec2 vUv;
@@ -235,6 +293,15 @@ varying float vLengthFactor;
 varying vec3 vInstanceColor;
 #endif
 void main() {
+  #ifdef USE_ENV_INSTANCING
+  vEnvInstanceColor = aInstanceColor;
+  vEnvAlphaWidth = aInstanceAlphaWidth;
+  #endif
+  #ifdef USE_INSTANCING
+  mat4 glowWorldMatrix = modelMatrix * instanceMatrix;
+  #else
+  mat4 glowWorldMatrix = modelMatrix;
+  #endif
   vec3 localPosition = position;
   #ifdef PARAMETRIC_SLICE
   float capVertex = step(0.49, abs(uv.y - 0.5));
@@ -297,8 +364,8 @@ void main() {
   vUv = uv;
   vSliceUv = vec3(uv.x * widthFactor, sliceUvY, widthFactor);
   #ifdef Y_AXIS_BILLBOARD
-  vec3 worldOrigin = (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
-  mat3 localToWorld = mat3(modelMatrix);
+  vec3 worldOrigin = (glowWorldMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+  mat3 localToWorld = mat3(glowWorldMatrix);
   vec3 columnCross = cross(localToWorld[1], localToWorld[2]);
   float inverseDeterminant = 1.0 / dot(localToWorld[0], columnCross);
   vec3 toCamera = cameraPosition - worldOrigin;
@@ -318,14 +385,14 @@ void main() {
     height,
     look.x * billboardX - look.y * position.z
   );
-  vec3 worldPosition = (modelMatrix * vec4(slicePosition, 1.0)).xyz;
+  vec3 worldPosition = (glowWorldMatrix * vec4(slicePosition, 1.0)).xyz;
   #else
   #ifdef ALPHA_WIDTH_SCALE
   vec3 slicePosition = vec3(position.x * width, height, position.z);
   #else
   vec3 slicePosition = vec3(width, height, position.z);
   #endif
-  vec3 worldPosition = (modelMatrix * vec4(slicePosition, 1.0)).xyz;
+  vec3 worldPosition = (glowWorldMatrix * vec4(slicePosition, 1.0)).xyz;
   #endif
   vWorldPos = worldPosition;
   gl_Position = projectionMatrix * viewMatrix * vec4(worldPosition, 1.0);
@@ -406,6 +473,9 @@ void main() {
   albedo *= mix(vec4(1.0), dirt, _DirtIntensity);
   #endif
   albedo = applyChroFog(albedo, vScreenPos, vWorldPos, _FogStartOffset, _FogScale);
+  if (_WorkbenchShading > 0.5) {
+    albedo.rgb = mix(max(albedo.rgb, vec3(0.055, 0.062, 0.078)), vec3(0.085, 0.095, 0.118), 0.35);
+  }
   gl_FragColor = vec4(albedo.rgb, 0.0);
   #include <colorspace_fragment>
 }
@@ -422,10 +492,17 @@ void main() {
 export const SKYBOX_FRAG = /* glsl */ `
 uniform sampler2D _BloomPrePassTexture;
 uniform vec2 _CustomFogTextureToScreenRatio;
+uniform float _WorkbenchShading;
 varying vec4 vScreenPos;
 void main() {
   vec2 uv = (vScreenPos.xy / vScreenPos.w - 0.5) * _CustomFogTextureToScreenRatio + 0.5;
-  gl_FragColor = vec4(texture2D(_BloomPrePassTexture, uv).rgb, 0.0);
+  vec3 bg = texture2D(_BloomPrePassTexture, uv).rgb;
+  if (_WorkbenchShading > 0.5) {
+    float screenY = clamp(vScreenPos.y / max(vScreenPos.w, 1e-4), 0.0, 1.0);
+    vec3 studioBg = mix(vec3(0.022, 0.026, 0.034), vec3(0.044, 0.052, 0.068), screenY);
+    bg = max(studioBg, bg * 0.35 + studioBg * 0.85);
+  }
+  gl_FragColor = vec4(bg, 0.0);
   #include <colorspace_fragment>
 }
 `;

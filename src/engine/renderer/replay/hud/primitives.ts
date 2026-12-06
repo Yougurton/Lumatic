@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Derived from ChroViewer (GPL-2.0-only, © Umbranoxio), modified for Lumatic
 import {
   AddEquation,
   ConstantAlphaFactor,
@@ -77,7 +79,7 @@ export function hudText(
   bloomAlpha = flyingScoreBloomAlpha,
   // Off by default: troika lays text out (and fetches the font) on its own the first time the
   // mesh is actually rendered. Syncing eagerly here made every HUD label request the font at
-  // startup even when no replay HUD is ever shown (the wallpaper), which doesn't ship the font.
+  // startup even when no replay HUD is ever shown.
   sync = false,
 ) {
   const mesh = new Text();

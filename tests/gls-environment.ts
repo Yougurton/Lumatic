@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { lightGroupsOf } from '../src/editor/box-groups';
-import { describeLightGroups, groupCan } from '../src/editor/gls-environment';
+import { lightGroupsOf } from '../src/editor/lighting/box-groups';
+import { describeLightGroups, groupCan } from '../src/editor/lighting/gls-environment';
 import type { EnvironmentData } from '../src/engine/renderer/environment/types';
 
 /**

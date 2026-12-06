@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Derived from ChroViewer (GPL-2.0-only, © Umbranoxio), modified for Lumatic
 import { secondsToSongBpmTime, songBpmTimeToSeconds } from '../beatmap/bpm';
 import type { Difficulty } from '../beatmap/types';
 import { NoteType } from '../beatmap/types';
@@ -73,7 +75,7 @@ export interface WallInstance extends ObjectMotion {
   legacyPrefabScaling?: boolean;
   legacySolidCore?: boolean;
   /** True for walls that look like real obstacles meant for the player to dodge (see
-   *  isGameplayWall) rather than Noodle scenery — the wallpaper hides these. */
+   *  isGameplayWall) rather than Noodle scenery. */
   gameplay?: boolean;
 }
 

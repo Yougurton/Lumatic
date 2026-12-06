@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Derived from ChroViewer (GPL-2.0-only, © Umbranoxio), modified for Lumatic
 import { EMPTY_CHROMA_ENVIRONMENT, type ChromaEnvironmentData } from '../chroma-environment';
 import { EMPTY_NOODLE_BEATMAP, type NoodleBeatmapData } from '../noodle-data';
 

@@ -1,4 +1,4 @@
-import { adjustClips, NO_ADJUSTMENT, type Adjustment } from '../src/editor/adjust';
+import { adjustClips, NO_ADJUSTMENT, type Adjustment } from '../src/editor/lighting/adjust';
 import type { LightClip } from '../src/editor/model';
 
 /**

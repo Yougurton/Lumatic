@@ -1,4 +1,6 @@
-import type { CubeTexture, Group, Object3D, ShaderMaterial, Vector3, Vector4 } from 'three';
+// SPDX-License-Identifier: GPL-2.0-only
+// Derived from ChroViewer (GPL-2.0-only, © Umbranoxio), modified for Lumatic
+import type { Camera, CubeTexture, Group, Object3D, ShaderMaterial, Vector3, Vector4 } from 'three';
 
 import type { ChromaEnvironmentData } from '../../core/chroma-environment';
 import type { Rgb } from '../../core/colors';
@@ -35,6 +37,8 @@ export interface LoadedEnvironment {
   directionalLights: EnvironmentDirectionalLight[];
   bakedReflectionProbe?: EnvironmentBakedReflectionProbe;
   data: EnvironmentData;
+  /** Live Three.js scene nodes indexed 1:1 with `data.objects[index]` (carries live ring/laser/GLS/Chroma transforms). */
+  nodes?: readonly Object3D[];
   chromaEnvironment?: ChromaEnvironmentData;
   chromaTracks?: Map<string, Object3D[]>;
   chromaMaterialTracks?: Map<string, ShaderMaterial[]>;
@@ -43,7 +47,7 @@ export interface LoadedEnvironment {
   applyChromaRemoval: (ids: readonly string[]) => void;
   enforceChromaRemoval: () => void;
   applyConstraints: () => boolean;
-  syncInstancedMeshes: () => void;
+  syncInstancedMeshes: (camera?: Camera) => void;
   applyReflections: (segments: EnvironmentLightSegment[]) => void;
   dispose: () => void;
 }

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Derived from ChroViewer (GPL-2.0-only, © Umbranoxio), modified for Lumatic
 export type Rgb = readonly [number, number, number];
 
 export const BOMB_COLOR: Rgb = [0.538, 0.538, 0.538];

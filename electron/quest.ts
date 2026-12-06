@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import { app, net } from 'electron';
 import { execFile } from 'node:child_process';
 import { existsSync, promises as fs } from 'node:fs';

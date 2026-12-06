@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Derived from ChroViewer (GPL-2.0-only, © Umbranoxio), modified for Lumatic
 export const MIN_RENDER_SCALE = 0.25;
 export const MAX_RENDER_SCALE = 2;
 export const MAX_DEVICE_PIXEL_RATIO = 2;

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Derived from ChroViewer (GPL-2.0-only, © Umbranoxio), modified for Lumatic
 export type MirrorQuality = 'none' | 'low' | 'medium' | 'high';
 
 export interface QualitySettings {

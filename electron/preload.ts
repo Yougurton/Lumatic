@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import { contextBridge, ipcRenderer, webFrame } from 'electron';
 
 function listen<T extends unknown[]>(channel: string, callback: (...values: T) => void) {

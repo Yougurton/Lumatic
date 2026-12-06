@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Derived from ChroViewer (GPL-2.0-only, © Umbranoxio), modified for Lumatic
 import { Color, PerspectiveCamera, Scene, WebGLRenderer } from 'three';
 
 import { nextRenderDeadline } from './render-frame-pacing';
@@ -23,6 +25,7 @@ export class RendererLifecycle {
   private contextLost = false;
   private renderScale = 1;
   private active = true;
+  private suspended = false;
 
   onContextLost?: () => void;
   onContextRestored?: () => void;
@@ -80,6 +83,13 @@ export class RendererLifecycle {
     }
   }
 
+  setSuspended(suspended: boolean) {
+    if (this.suspended === suspended) return;
+    this.suspended = suspended;
+    if (suspended) this.stopLoop();
+    else this.startLoop();
+  }
+
   private applyPixelRatio() {
     const renderer = this.renderer;
     if (renderer === null) return;
@@ -130,7 +140,7 @@ export class RendererLifecycle {
 
   private readonly frame = (timestamp: number) => {
     this.frameHandle = null;
-    if (!this.active || this.contextLost || document.hidden) return;
+    if (!this.active || this.suspended || this.contextLost || document.hidden) return;
     this.scheduleFrame();
     if (!this.renderer) return;
     const nextFrameAt = nextRenderDeadline(timestamp, this.nextFrameAt);
@@ -147,7 +157,7 @@ export class RendererLifecycle {
   }
 
   private scheduleFrame() {
-    if (!this.active || this.frameHandle !== null || this.contextLost || document.hidden) return;
+    if (!this.active || this.suspended || this.frameHandle !== null || this.contextLost || document.hidden) return;
     this.frameHandle = requestAnimationFrame(this.frame);
   }
 

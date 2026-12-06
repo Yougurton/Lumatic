@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Derived from ChroViewer (GPL-2.0-only, © Umbranoxio), modified for Lumatic
 import { Matrix4, Quaternion, Vector3 } from 'three';
 
 const clamp01 = (value: number) => Math.min(Math.max(value, 0), 1);

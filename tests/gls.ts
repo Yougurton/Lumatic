@@ -1,4 +1,4 @@
-import { defaultFilter, filterFor, filterUnits, generateGls, newColorBox, pointsToBlocks } from '../src/editor/gls';
+import { defaultFilter, filterFor, filterUnits, generateGls, newColorBox, pointsToBlocks } from '../src/editor/lighting/gls';
 import type { LightClip } from '../src/editor/model';
 
 /**

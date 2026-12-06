@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Derived from ChroViewer (GPL-2.0-only, © Umbranoxio), modified for Lumatic
 import type { Obstacle } from '../beatmap/types';
 
 export const LANE_SIZE = 0.6;

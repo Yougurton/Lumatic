@@ -1,5 +1,5 @@
 import { unzipSync } from 'fflate';
-import { packForBeatSaver, packName, referencedFiles } from '../src/editor/beatsaver';
+import { packForBeatSaver, packName, referencedFiles } from '../src/editor/map/beatsaver';
 
 /**
  * A map packed for BeatSaver: Info.dat and what it points to, nothing of Lumatic's own.

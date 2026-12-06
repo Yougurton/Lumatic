@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Derived from ChroViewer (GPL-2.0-only, © Umbranoxio), modified for Lumatic
 export function blueNoiseData(size = 64) {
   const length = size * size;
   const white = new Float32Array(length);

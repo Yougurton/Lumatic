@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Derived from ChroViewer (GPL-2.0-only, © Umbranoxio), modified for Lumatic
 import { Group, Mesh, PlaneGeometry, Quaternion, Vector3, type MeshBasicMaterial } from 'three';
 import type { Text } from 'troika-three-text';
 

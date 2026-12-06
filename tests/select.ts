@@ -1,5 +1,5 @@
-import { matchObjects } from '../src/editor/note-filter';
-import { emptyObjects, placeOf, readObjects, setPlace, usesNoodlePlaces, writeObjects, type MapObjects } from '../src/editor/notes';
+import { matchObjects } from '../src/editor/notes/note-filter';
+import { emptyObjects, placeOf, readObjects, setPlace, usesNoodlePlaces, writeObjects, type MapObjects } from '../src/editor/notes/notes';
 
 /**
  * The notes side's "select by…" and the free grid's places (Noodle Extensions' coordinates).

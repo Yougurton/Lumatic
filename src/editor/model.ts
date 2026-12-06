@@ -1,6 +1,9 @@
-import type { EnvironmentFragment, EnvironmentMods } from './environment-mods';
-import type { Effect } from './effects';
-import type { RingBlock } from './rings';
+// SPDX-License-Identifier: GPL-2.0-only
+import type { AiProvenance } from './map/ai-provenance';
+import type { EnvironmentFragment, EnvironmentMods } from './scene/environment-mods';
+import type { Effect } from './lighting/effects';
+import type { RingBlock } from './lighting/rings';
+import type { SceneEffectPreset } from './scene/scene-presets';
 
 /**
  * The editor's own picture of a lightshow (what the project file keeps): light clips on the
@@ -118,6 +121,8 @@ export interface Project {
   ignoredIssues?: string[];
   /** The map's presets (each difficulty's project has the map's, all the same; presets.ts). */
   presets?: unknown[];
+  /** Custom Scene animation effect presets saved for this map (mirrored with app storage). */
+  scenePresets?: SceneEffectPreset[];
   /** When it was last saved (ms since 1970): an autosave newer than this is offered back. */
   savedAt?: number;
   /** Colours kept for this map (each difficulty's project has the map's, all the same). */
@@ -137,6 +142,12 @@ export interface Project {
   writtenEnvironment?: EnvironmentFragment;
   /** Mods put into the difficulty's requirements for them (taken out when not needed any more). */
   addedRequirements?: string[];
+  /** Mods the user explicitly confirmed for this difficulty ('Chroma' | 'Noodle Extensions'). */
+  confirmedMods?: ('Chroma' | 'Noodle Extensions')[];
+  /** Whether the user confirmed adding/editing mid-song BPM changes on this difficulty. */
+  confirmedBpmChange?: boolean;
+  /** Provenance tracking for MCP/AI-assisted edits vs manual edits (persisted & mirrored to Info.dat). */
+  aiProvenance?: AiProvenance;
 }
 
 /** A named place in the song (Beat Saber editors' bookmarks: v2 `_bookmarks`, v3 `bookmarks`). */
@@ -234,7 +245,7 @@ export function parentOf(groups: LightGroup[], item: GroupItem): { items: GroupI
  */
 export function clipPriority(clip: LightClip, groups: readonly LightGroup[]): number {
   if (clip.scope === 'light') return 9;
-  if (clip.target !== undefined) return Math.min(8, findGroup(groups, clip.target)?.depth ?? 1);
+  if (clip.target !== undefined) return Math.min(8, findGroup(groups, clip.target)?.depth ?? 0);
   return 0;
 }
 

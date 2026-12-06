@@ -11,7 +11,7 @@ Object.assign(globalThis, {
   performance: { now: () => now },
   localStorage: { getItem: () => null, setItem: () => undefined },
 });
-const { SmoothScroll } = await import('../src/editor/smooth-scroll');
+const { SmoothScroll } = await import('../src/editor/ui/smooth-scroll');
 
 let checks = 0;
 let failures = 0;

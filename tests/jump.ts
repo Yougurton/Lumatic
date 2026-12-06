@@ -1,4 +1,4 @@
-import { jumpOf, jumpWarnings, offsetForReaction } from '../src/editor/jump';
+import { jumpOf, jumpWarnings, offsetForReaction } from '../src/editor/notes/jump';
 
 /**
  * The jump: the game's half jump and jump distance, a reaction time turned back into an offset, and

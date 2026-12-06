@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Derived from ChroViewer (GPL-2.0-only, © Umbranoxio), modified for Lumatic
 import { Matrix4, Quaternion, Vector3 } from 'three';
 
 import { eventProgress, eventProviderBeat } from './animation/event-timing';
@@ -629,18 +631,37 @@ function parentMatrixForTracks(
   return current.multiply(initial.invert());
 }
 
+export function hasNoodleParent(data: NoodleBeatmapData, tracks: readonly string[], beat: number) {
+  return latestParentEvent(data, tracks, beat) !== undefined;
+}
+
+/** The parent assignment currently active for the given tracks, if any. */
+export function activeNoodleParent(data: NoodleBeatmapData, tracks: readonly string[], beat: number) {
+  return latestParentEvent(data, tracks, beat);
+}
+
+export interface NoodleParentSample {
+  matrix: number[];
+  worldPositionStays: boolean;
+}
+
 export function sampleNoodleParent(
   data: NoodleBeatmapData,
   tracks: readonly string[],
   beat: number,
   context?: PointSampleContext,
+  cache?: Map<NoodleParentEvent, NoodleParentSample>,
 ) {
   const event = latestParentEvent(data, tracks, beat);
   if (event === undefined) return undefined;
-  return {
+  const cached = cache?.get(event);
+  if (cached !== undefined) return cached;
+  const sample = {
     matrix: parentObjectMatrix(data, event, beat, context, false, new Set(), false).toArray(),
     worldPositionStays: event.worldPositionStays,
   };
+  cache?.set(event, sample);
+  return sample;
 }
 
 function genericTrackTransform(

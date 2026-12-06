@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 /** Default cap; the "FPS limit" setting changes it (setMaxRenderFrameRate). */
 export const MAX_RENDER_FRAME_RATE = 120;
 

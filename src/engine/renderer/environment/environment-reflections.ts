@@ -1,4 +1,7 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Derived from ChroViewer (GPL-2.0-only, © Umbranoxio), modified for Lumatic
 import {
+  Box3,
   BoxGeometry,
   Color,
   DoubleSide,
@@ -34,6 +37,11 @@ interface ReflectionCollider {
   mesh: Mesh;
   node: Object3D;
   reflective: boolean;
+  localBox: Box3;
+  worldBox: Box3;
+  lastMatrix: Float64Array;
+  lastVisible: boolean;
+  hasMatrix: boolean;
 }
 
 interface ReflectionLight {
@@ -46,9 +54,36 @@ interface ReflectionLight {
   showHitPoint: boolean;
 }
 
+interface CachedBounceState {
+  active: boolean;
+  origin: Vector3;
+  direction: Vector3;
+  bounceMaximum: number;
+  bounceLength: number;
+  hit: ReflectionHit | undefined;
+}
+
 interface ReflectionSource {
   main: ReflectionLight;
   bounces: ReflectionLight[];
+  cacheValid: boolean;
+  cachedColliderRev: number;
+  cachedMaxLength: number;
+  cachedMatrix: Float64Array;
+  cachedMainHit: ReflectionHit | undefined;
+  cachedMainLength: number;
+  cachedBounces: CachedBounceState[];
+}
+
+function matrixEqual(a: Float64Array, b: readonly number[]) {
+  for (let i = 0; i < 16; i++) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+}
+
+function copyMatrix16(dst: Float64Array, src: readonly number[]) {
+  for (let i = 0; i < 16; i++) dst[i] = src[i]!;
 }
 
 interface ReflectionHit {
@@ -75,9 +110,20 @@ function buildReflectionColliders(
 
   function addCollider(geometry: BufferGeometry | undefined, node: Object3D | undefined, reflective: boolean) {
     if (geometry === undefined || node === undefined) return;
+    if (geometry.boundingBox === null) geometry.computeBoundingBox();
+    const localBox = geometry.boundingBox !== null ? geometry.boundingBox.clone() : new Box3();
     const mesh = new Mesh(geometry, collisionMaterial);
     mesh.matrixAutoUpdate = false;
-    colliders.push({ mesh, node, reflective });
+    colliders.push({
+      mesh,
+      node,
+      reflective,
+      localBox,
+      worldBox: new Box3(),
+      lastMatrix: new Float64Array(16),
+      lastVisible: false,
+      hasMatrix: false,
+    });
   }
 
   for (const [objectIndex, object] of data.objects.entries()) {
@@ -221,7 +267,24 @@ function buildReflectionSources(data: EnvironmentData, scene: EnvironmentSceneBu
         light.target.node.visible = false;
         bounces.push(light);
       }
-      sources.push({ main, bounces });
+      sources.push({
+        main,
+        bounces,
+        cacheValid: false,
+        cachedColliderRev: -1,
+        cachedMaxLength: -1,
+        cachedMatrix: new Float64Array(16),
+        cachedMainHit: undefined,
+        cachedMainLength: 0,
+        cachedBounces: bounces.map(() => ({
+          active: false,
+          origin: new Vector3(),
+          direction: new Vector3(),
+          bounceMaximum: 0,
+          bounceLength: 0,
+          hit: undefined,
+        })),
+      });
     }
   }
   return sources;
@@ -263,19 +326,32 @@ export function buildEnvironmentReflections(
 
   const raycaster = new Raycaster();
   raycaster.near = RAY_EPSILON;
-  const activeMeshes: Mesh[] = [];
+  const activeColliders: ReflectionCollider[] = [];
+  const candidateMeshes: Mesh[] = [];
   const colliderByMesh = new Map(colliders.map((collider) => [collider.mesh, collider]));
   const normalMatrix = new Matrix3();
   const origin = new Vector3();
   const direction = new Vector3();
   const reflectedDirection = new Vector3();
+  const bounceRayOrigin = new Vector3();
+  const boxHitPoint = new Vector3();
   const hitColor = new Color();
   const changedNodes = new Set<Object3D>();
+  let colliderRevision = 0;
 
   function trace(rayOrigin: Vector3, rayDirection: Vector3, maximumDistance: number): ReflectionHit | undefined {
     raycaster.far = maximumDistance;
     raycaster.set(rayOrigin, rayDirection);
-    for (const intersection of raycaster.intersectObjects<Mesh>(activeMeshes, false)) {
+    const maxDistSq = maximumDistance * maximumDistance;
+    candidateMeshes.length = 0;
+    for (const collider of activeColliders) {
+      const hitPt = raycaster.ray.intersectBox(collider.worldBox, boxHitPoint);
+      if (hitPt === null) continue;
+      if (hitPt.distanceToSquared(rayOrigin) > maxDistSq) continue;
+      candidateMeshes.push(collider.mesh);
+    }
+    if (candidateMeshes.length === 0) return undefined;
+    for (const intersection of raycaster.intersectObjects<Mesh>(candidateMeshes, false)) {
       const collider = colliderByMesh.get(intersection.object);
       const faceNormal = intersection.face?.normal;
       if (collider === undefined || faceNormal === undefined) continue;
@@ -302,12 +378,27 @@ export function buildEnvironmentReflections(
 
   function apply(segments: EnvironmentLightSegment[]) {
     changedNodes.clear();
-    activeMeshes.length = 0;
+    activeColliders.length = 0;
+    let collidersChanged = false;
     for (const collider of colliders) {
-      if (!worldVisible(collider.node)) continue;
-      collider.mesh.matrixWorld.copy(collider.node.matrixWorld);
-      activeMeshes.push(collider.mesh);
+      const visible = worldVisible(collider.node);
+      if (visible !== collider.lastVisible) {
+        collider.lastVisible = visible;
+        collidersChanged = true;
+      }
+      if (!visible) continue;
+      const elements = collider.node.matrixWorld.elements;
+      if (!collider.hasMatrix || !matrixEqual(collider.lastMatrix, elements)) {
+        copyMatrix16(collider.lastMatrix, elements);
+        collider.hasMatrix = true;
+        collider.mesh.matrixWorld.copy(collider.node.matrixWorld);
+        collider.worldBox.copy(collider.localBox).applyMatrix4(collider.mesh.matrixWorld);
+        collidersChanged = true;
+      }
+      activeColliders.push(collider);
     }
+    if (collidersChanged) colliderRevision++;
+
     for (const source of sources) {
       const mainOutput = segments[source.main.outputIndex];
       if (mainOutput === undefined) continue;
@@ -317,13 +408,31 @@ export function buildEnvironmentReflections(
         for (const bounce of source.bounces) hideReflection(bounce, segments);
         continue;
       }
-      source.main.target.node.getWorldPosition(origin);
-      direction.copy(LOCAL_UP).transformDirection(source.main.target.node.matrixWorld);
-      // (the light's length is in its own units: a laser drawn scaled up reaches as far as it looks)
-      const lengthScale = Math.max(worldAxisScale.setFromMatrixColumn(source.main.target.node.matrixWorld, 1).length(), 1e-6);
-      let hit = trace(origin, direction, maximumLength * lengthScale);
-      if (hit !== undefined) hit.distance /= lengthScale;
-      const mainLength = hit?.distance ?? maximumLength;
+      const sourceMatrix = source.main.target.node.matrixWorld.elements;
+      const cacheHit =
+        source.cacheValid &&
+        source.cachedColliderRev === colliderRevision &&
+        source.cachedMaxLength === maximumLength &&
+        matrixEqual(source.cachedMatrix, sourceMatrix);
+
+      let mainHit: ReflectionHit | undefined;
+      let mainLength: number;
+
+      if (cacheHit) {
+        mainHit = source.cachedMainHit;
+        mainLength = source.cachedMainLength;
+      } else {
+        source.main.target.node.getWorldPosition(origin);
+        direction.copy(LOCAL_UP).transformDirection(source.main.target.node.matrixWorld);
+        // (the light's length is in its own units: a laser drawn scaled up reaches as far as it looks)
+        const lengthScale = Math.max(worldAxisScale.setFromMatrixColumn(source.main.target.node.matrixWorld, 1).length(), 1e-6);
+        mainHit = trace(origin, direction, maximumLength * lengthScale);
+        if (mainHit !== undefined) mainHit.distance /= lengthScale;
+        mainLength = mainHit?.distance ?? maximumLength;
+        source.cachedMainHit = mainHit;
+        source.cachedMainLength = mainLength;
+      }
+
       setReflectedSegment(
         source.main,
         mainOutput,
@@ -332,17 +441,42 @@ export function buildEnvironmentReflections(
         source.main.target.startAlpha,
         changedNodes,
       );
-      setHitPoint(source.main, hit, maximumLength, mainOutput, hitColor, changedNodes);
+      setHitPoint(source.main, mainHit, maximumLength, mainOutput, hitColor, changedNodes);
 
-      let canReflect = hit?.reflective === true;
-      let remainingLength = Math.max(maximumLength - mainLength, 0);
       let startAlpha = mainOutput.endAlpha ?? 1;
-      let bounceOrigin = hit?.point;
-      if (hit !== undefined) reflectedDirection.copy(direction).reflect(hit.normal).normalize();
+      if (cacheHit) {
+        for (let i = 0; i < source.bounces.length; i++) {
+          const bounce = source.bounces[i]!;
+          const cached = source.cachedBounces[i]!;
+          const bounceOutput = segments[bounce.outputIndex];
+          if (!cached.active || bounceOutput === undefined) {
+            hideReflection(bounce, segments);
+            continue;
+          }
+          bounce.target.node.visible = true;
+          setWorldTransform(bounce.target.node, cached.origin, LOCAL_UP, cached.direction);
+          changedNodes.add(bounce.target.node);
+          bounceOutput.color = [mainOutput.color[0], mainOutput.color[1], mainOutput.color[2]];
+          bounceOutput.alpha = mainOutput.alpha;
+          setReflectedSegment(bounce, bounceOutput, cached.bounceMaximum, cached.bounceLength, startAlpha, changedNodes);
+          setHitPoint(bounce, cached.hit, cached.bounceMaximum, bounceOutput, hitColor, changedNodes);
+          startAlpha = bounceOutput.endAlpha ?? 1;
+        }
+        continue;
+      }
 
-      for (const bounce of source.bounces) {
+      let canReflect = mainHit?.reflective === true;
+      let remainingLength = Math.max(maximumLength - mainLength, 0);
+      let bounceOrigin = mainHit?.point;
+      if (mainHit !== undefined) reflectedDirection.copy(direction).reflect(mainHit.normal).normalize();
+
+      for (let i = 0; i < source.bounces.length; i++) {
+        const bounce = source.bounces[i]!;
+        const cached = source.cachedBounces[i]!;
         const bounceOutput = segments[bounce.outputIndex];
         if (!canReflect || bounceOutput === undefined || bounceOrigin === undefined) {
+          cached.active = false;
+          cached.hit = undefined;
           hideReflection(bounce, segments);
           continue;
         }
@@ -353,12 +487,19 @@ export function buildEnvironmentReflections(
         bounceOutput.color = [mainOutput.color[0], mainOutput.color[1], mainOutput.color[2]];
         bounceOutput.alpha = mainOutput.alpha;
         const bounceMaximum = remainingLength;
-        const rayOrigin = bounceOrigin.clone().addScaledVector(reflectedDirection, RAY_EPSILON);
-        hit = trace(rayOrigin, reflectedDirection, bounceMaximum);
+        bounceRayOrigin.copy(bounceOrigin).addScaledVector(reflectedDirection, RAY_EPSILON);
+        const hit = trace(bounceRayOrigin, reflectedDirection, bounceMaximum);
         const bounceLength = Math.min(
           (hit?.distance ?? bounceMaximum) + (hit === undefined ? 0 : RAY_EPSILON),
           bounceMaximum,
         );
+        cached.active = true;
+        cached.origin.copy(bounceOrigin);
+        cached.direction.copy(reflectedDirection);
+        cached.bounceMaximum = bounceMaximum;
+        cached.bounceLength = bounceLength;
+        cached.hit = hit;
+
         setReflectedSegment(bounce, bounceOutput, bounceMaximum, bounceLength, startAlpha, changedNodes);
         setHitPoint(bounce, hit, bounceMaximum, bounceOutput, hitColor, changedNodes);
 
@@ -368,6 +509,10 @@ export function buildEnvironmentReflections(
         bounceOrigin = hit?.point;
         if (hit !== undefined) reflectedDirection.reflect(hit.normal).normalize();
       }
+      copyMatrix16(source.cachedMatrix, sourceMatrix);
+      source.cachedColliderRev = colliderRevision;
+      source.cachedMaxLength = maximumLength;
+      source.cacheValid = true;
     }
     updateChangedSubtrees(changedNodes);
   }

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import { app } from 'electron';
 import { appendFileSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import path from 'node:path';

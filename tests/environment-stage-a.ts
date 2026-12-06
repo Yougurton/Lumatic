@@ -1,4 +1,4 @@
-import { checkScene } from '../src/editor/env-checks';
+import { checkScene } from '../src/editor/scene/env-checks';
 
 Object.assign(globalThis, {
   window: globalThis,
@@ -7,7 +7,7 @@ Object.assign(globalThis, {
   localStorage: { getItem: () => null, setItem: () => undefined },
 });
 const { Editor } = await import('../src/editor/editor');
-import { objectCommand, sceneCommand } from '../src/editor/environment-mods';
+import { objectCommand, sceneCommand } from '../src/editor/scene/environment-mods';
 import type { EnvironmentData } from '../src/engine/renderer/environment/types';
 
 /** npx tsx tests/environment-stage-a.ts */
@@ -25,7 +25,7 @@ const near = (a: readonly number[], b: readonly number[]) => a.every((value, ind
 const editor = new Editor({} as never);
 editor.project = {
   format: 'lumatic', version: 1, difficulty: 'test.dat', environment: 'TestEnvironment', clips: [], raw: [], expanded: [],
-  scene: [], objects: [], anims: [], materials: {},
+  scene: [], objects: [], anims: [], materials: {}, confirmedMods: ['Chroma', 'Noodle Extensions'],
 };
 editor.envSceneData = {
   objects: [
@@ -83,9 +83,9 @@ const { issues } = checkScene({
     { id: 'Clean', localPosition: [1, 2, 3] },
   ],
 });
-check('position/localPosition conflict is reported', issues.some((issue) => issue.targets.includes('Both') && issue.text.includes('положение в мире')));
-check('rotation/localRotation conflict is reported', issues.some((issue) => issue.targets.includes('Turn') && issue.text.includes('поворот в мире')));
+check('position/localPosition conflict is reported', issues.some((issue) => issue.targets.includes('Both') && (issue.text.includes('world and local positions') || issue.text.includes('положение в мире'))));
+check('rotation/localRotation conflict is reported', issues.some((issue) => issue.targets.includes('Turn') && (issue.text.includes('world and local rotations') || issue.text.includes('поворот в мире'))));
 check('single-space entries are accepted', !issues.some((issue) => issue.targets.includes('Clean')));
 
 console.log(`${String(checks - failures)}/${String(checks)} checks passed`);
-if (failures > 0) process.exit(1);
+process.exit(failures > 0 ? 1 : 0);

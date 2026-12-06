@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Derived from ChroViewer (GPL-2.0-only, © Umbranoxio), modified for Lumatic
 import type { InfoColorScheme, InfoDifficulty } from '../core/beatmap/info';
 import type { Difficulty } from '../core/beatmap/types';
 import type { MapRenderData } from '../core/placement/map-render-data';

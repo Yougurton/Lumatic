@@ -2,7 +2,7 @@
   "name": "lumatic",
   "productName": "Lumatic",
   "private": true,
-  "version": "0.1.0-Beta",
+  "version": "0.2.0-beta",
   "description": "Beat Saber lightshow editor: a timeline with layers, light ID groups and effects, previewed with ChroPaper's renderer",
   "author": "Yougurton",
   "license": "GPL-2.0-only",
@@ -33,7 +33,7 @@
     "troika-three-text": "^0.52.4",
     "use-intl": "^4.14.9",
     "wasm-media-encoders": "^0.7.0",
-    "zod": "4.3.6"
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@electron/asar": "3.4.1",
@@ -80,6 +80,14 @@
       {
         "from": "THIRD_PARTY_NOTICES.md",
         "to": "THIRD_PARTY_NOTICES.md"
+      },
+      {
+        "from": "docs/AGENTS.md",
+        "to": "AGENTS.md"
+      },
+      {
+        "from": "scripts/lumatic-mcp.mjs",
+        "to": "mcp/lumatic-mcp.mjs"
       }
     ]
   },

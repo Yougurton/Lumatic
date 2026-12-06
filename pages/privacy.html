@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#050608" />
+    <title>Privacy — Lumatic</title>
+    <meta
+      name="description"
+      content="How the Lumatic website and browser editor handle local preferences, remembered folders, offline app resources, and public GitHub release data."
+    />
+    <link rel="icon" type="image/png" href="./favicon.png" />
+    <link rel="apple-touch-icon" href="./icon.png" />
+    <link rel="stylesheet" href="../src/web/site.css" />
+  </head>
+  <body data-page="privacy">
+    <a class="st-skip" href="#main" data-i18n="skip">Skip to content</a>
+
+    <header class="st-header is-solid" data-header>
+      <div class="st-header-inner">
+        <a class="st-brand" href="./index.html" aria-label="Lumatic">
+          <img src="./lumatic-wordmark.svg" alt="Lumatic" width="112" height="48" />
+        </a>
+
+        <nav class="st-nav" aria-label="Main navigation" data-i18n-aria="aria.nav">
+          <a href="./index.html#features" data-i18n="nav.features">Features</a>
+          <a href="./index.html#workspace" data-i18n="nav.workspace">Workspace</a>
+          <a href="./index.html#download" data-i18n="nav.download">Download</a>
+          <a href="./index.html#news" data-i18n="nav.news">Releases</a>
+          <a href="./manual.html" data-i18n="nav.manual">Manual</a>
+          <a href="./supporters.html" data-i18n="nav.supporters">Supporters</a>
+        </nav>
+
+        <div class="st-header-actions">
+          <button class="st-lang" type="button" data-language-toggle>RU</button>
+          <a class="st-btn st-btn-ghost st-btn-sm st-header-cta" href="./editor.html" data-i18n="cta.open">Open the editor</a>
+          <button
+            class="st-menu-btn"
+            type="button"
+            data-menu-toggle
+            aria-expanded="false"
+            aria-controls="st-drawer"
+            aria-label="Menu"
+            data-i18n-aria="aria.menu"
+          >
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6h14M3 10h14M3 14h14" /></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="st-drawer" id="st-drawer" data-drawer hidden>
+        <nav class="st-drawer-nav" aria-label="Menu" data-i18n-aria="aria.menu">
+          <a href="./index.html#features" data-i18n="nav.features">Features</a>
+          <a href="./index.html#workspace" data-i18n="nav.workspace">Workspace</a>
+          <a href="./index.html#download" data-i18n="nav.download">Download</a>
+          <a href="./index.html#news" data-i18n="nav.news">Releases</a>
+          <a href="./manual.html" data-i18n="nav.manual">Manual</a>
+          <a href="./supporters.html" data-i18n="nav.supporters">Supporters</a>
+          <a class="st-btn st-btn-primary" href="./editor.html" data-i18n="cta.open">Open the editor</a>
+        </nav>
+      </div>
+    </header>
+
+    <main id="main" tabindex="-1">
+      <section class="st-doc-hero" aria-labelledby="doc-title">
+        <div class="st-shell">
+          <p class="st-eyebrow" data-i18n="doc.eyebrow.legal">Legal</p>
+          <h1 id="doc-title" data-i18n="page.heading.privacy">Privacy</h1>
+          <p class="st-doc-lead" data-i18n="privacy.lead">
+            How this website handles data — in plain language, scoped to the site itself.
+          </p>
+        </div>
+      </section>
+
+      <div class="st-shell st-doc-layout">
+        <aside class="st-doc-rail">
+          <nav class="st-doc-nav" aria-label="Pages" data-i18n-aria="aria.subnav">
+            <a href="./manual.html" data-i18n="doc.manual">Manual</a>
+            <a href="./privacy.html" aria-current="page" data-i18n="doc.privacy">Privacy</a>
+            <a href="./terms.html" data-i18n="doc.terms">Terms</a>
+            <a href="./licensing.html" data-i18n="doc.licensing">Licensing</a>
+          </nav>
+          <a class="st-doc-back" href="./index.html">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16 10H4M9 5l-5 5 5 5" /></svg>
+            <span data-i18n="doc.back">Back to home</span>
+          </a>
+        </aside>
+
+        <div class="st-doc-main">
+          <section class="st-doc-section">
+            <h2 data-i18n="privacy.accounts.title">No accounts, no analytics</h2>
+            <p data-i18n="privacy.accounts.body">This website has no sign-in, runs no analytics scripts, and sets no cookies. We do not build visitor profiles.</p>
+          </section>
+
+          <section class="st-doc-section">
+            <h2 data-i18n="privacy.storage.title">Browser storage</h2>
+            <p data-i18n="privacy.storage.body">The website may store your language and a short-lived release-notes cache in localStorage. The browser editor also stores its preferences there, remembers the last map folder in IndexedDB (your browser may ask permission again), and caches the editor and shared renderer files plus resources for environments you open. Map files and backups stay in the folder you choose. This data stays on your device and is not sent to Lumatic; your browser may clear it with site data.</p>
+          </section>
+
+          <section class="st-doc-section">
+            <h2 data-i18n="privacy.requests.title">Requests your browser makes</h2>
+            <p data-i18n="privacy.requests.body">The browser editor downloads its app files from this website. The offline shell includes a few shared renderer assets; environment data and textures are cached on demand when you load an environment. The landing page fetches public release data from api.github.com; opening GitHub links or downloading a release contacts GitHub directly under GitHub’s privacy policy. Lumatic does not receive your map files or browser-stored data.</p>
+          </section>
+
+          <section class="st-doc-section">
+            <h2 data-i18n="privacy.editor.title">The editor is separate</h2>
+            <p data-i18n="privacy.editor.body">The browser editor reads and writes map files directly in the folder you select; it does not upload them to Lumatic. Its remembered folder handle, preferences, and offline cache are local browser data. The desktop app uses its own storage and is not covered by this website policy.</p>
+          </section>
+
+          <section class="st-doc-section">
+            <h2 data-i18n="privacy.questions.title">Questions</h2>
+            <p data-i18n="privacy.questions.body">Ask on our Discord server or through GitHub issues — reproducible details help us answer faster.</p>
+            <div class="st-doc-links">
+              <a class="st-btn st-btn-discord st-btn-sm" href="https://discord.gg/unGxjhVc8w" target="_blank" rel="noopener noreferrer">Discord</a>
+              <a class="st-btn st-btn-ghost st-btn-sm" href="https://github.com/Yougurton/Lumatic/issues" target="_blank" rel="noopener noreferrer" data-i18n="privacy.githubIssues">GitHub issues</a>
+            </div>
+          </section>
+        </div>
+      </div>
+    </main>
+
+    <footer class="st-footer">
+      <div class="st-shell st-footer-inner">
+        <div class="st-footer-brand">
+          <img src="./lumatic-wordmark.svg" alt="Lumatic" width="104" height="45" loading="lazy" />
+          <p data-i18n="footer.note">An independent community project, not affiliated with or endorsed by Beat Games. Rendering is based on ChroViewer.</p>
+          <p class="st-footer-license" data-i18n="footer.license">Free software licensed under GPL-2.0-only.</p>
+        </div>
+        <nav class="st-footer-links" aria-label="Links" data-i18n-aria="aria.footer">
+          <a href="./editor.html" data-i18n="cta.open">Open the editor</a>
+          <a href="./manual.html" data-i18n="nav.manual">Manual</a>
+          <a href="https://github.com/Yougurton/Lumatic" target="_blank" rel="noopener noreferrer">GitHub</a>
+          <a href="https://discord.gg/unGxjhVc8w" target="_blank" rel="noopener noreferrer">Discord</a>
+          <a href="https://boosty.to/yougurton" target="_blank" rel="noopener noreferrer" data-i18n="footer.boosty">Support (Boosty)</a>
+          <a href="./licensing.html" data-i18n="footer.licensing">Licensing</a>
+          <a href="./privacy.html" aria-current="page" data-i18n="footer.privacy">Privacy</a>
+          <a href="./terms.html" data-i18n="footer.terms">Terms</a>
+        </nav>
+      </div>
+    </footer>
+
+    <script type="module" src="../src/web/info-page.ts"></script>
+  </body>
+</html>

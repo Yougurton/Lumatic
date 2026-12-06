@@ -1,7 +1,8 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import { Editor } from './editor';
-import { nextGrid } from './grids';
-import type { Preview } from './preview';
-import type { PreviewTick, RemoteEditorPatch, RemoteEditorSnapshot } from './preview-state';
+import { nextGrid } from './ui/grids';
+import type { Preview } from './preview/preview';
+import type { PreviewTick, RemoteEditorPatch, RemoteEditorSnapshot } from './preview/preview-state';
 
 const NOTE_CHANGES = new Set(['addObjects', 'removeObjects', 'updateObjects', 'restrobe']);
 const SCENE_CHANGES = new Set(['applyScene', 'setLinkParent']);

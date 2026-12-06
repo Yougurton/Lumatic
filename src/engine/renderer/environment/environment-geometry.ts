@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Derived from ChroViewer (GPL-2.0-only, © Umbranoxio), modified for Lumatic
 import { BufferAttribute, BufferGeometry, Group, Vector3 } from 'three';
 
 import type { EnvironmentMeshData, EnvironmentObjectData } from './types';
@@ -62,6 +64,12 @@ export function nodeFor(data: EnvironmentObjectData) {
   node.quaternion.fromArray(data.rotation);
   node.scale.fromArray(data.scale);
   node.visible = data.active;
+  // All runtime transform mutators (rings, rotations, translations, constraints, reflections,
+  // spectrograms, GLS FX, Chroma tracks, ParametricBoxLight) call updateMatrix() explicitly.
+  // Disabling auto-update avoids recomposing & multiplying 6,000–8,300 static environment nodes
+  // every frame inside scene.updateMatrixWorld().
+  node.matrixAutoUpdate = false;
+  node.updateMatrix();
   // (taken away for good — by the environment or the map's Chroma environment — unlike a light that's
   // only off: the editor leaves its lights out)
   if (!data.active) node.userData.inactive = true;

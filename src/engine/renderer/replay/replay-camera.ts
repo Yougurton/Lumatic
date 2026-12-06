@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Derived from ChroViewer (GPL-2.0-only, © Umbranoxio), modified for Lumatic
 import { Euler, Quaternion, Vector3, type Object3D, type PerspectiveCamera } from 'three';
 
 import { DEFAULT_REPLAY_CAMERA_SETTINGS, type ReplayCameraSettings } from '../../core/viewer-settings';
@@ -178,9 +180,8 @@ export class ReplayCameraController {
   }
 
   private get staticCameraDistance() {
-    // (ChroViewer put the camera right at the player — distance 0 — for a lightshow without notes.
-    // The wallpaper's lightshow modes never have a replay, and the screensaver's generated show has
-    // no notes at all, so that silently overrode the "Distance" setting there; it applies always.)
+    // (ChroViewer put the camera right at the player — distance 0 — for a lightshow without notes,
+    // silently overriding the "Distance" setting there; that override applies always.)
     return this.hasReplay
       ? this.settings.fixedCameraDistance
       : (this.previewCameraDistanceOverride ?? this.settings.previewCameraDistance);

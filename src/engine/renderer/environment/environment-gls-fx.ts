@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Derived from ChroViewer (GPL-2.0-only, © Umbranoxio), modified for Lumatic
 import { setSdfPointRadius } from '../materials/sdf-points';
 import { setSpectrumPropertyMultiplier } from './environment-spectrogram';
 import { MathUtils, Vector3, type Group, type ShaderMaterial } from 'three';
@@ -34,7 +36,7 @@ export function buildEnvironmentGlsFxGroups(
           const uniform = material.uniforms[property];
           if (uniform === undefined) {
             material.uniforms[property] = { value: next };
-            material.needsUpdate = true;
+            if ('isMaterial' in material) material.needsUpdate = true;
           } else {
             uniform.value = next;
           }
@@ -85,16 +87,22 @@ export function buildEnvironmentGlsFxGroups(
         {
           apply: (value) => {
             targets.forEach(({ target, initialScale }) => {
-              target.scale
-                .copy(initialScale)
-                .multiplyScalar(MathUtils.clamp(value, fx.ValueBounds[0], fx.ValueBounds[1]));
-              target.updateMatrix();
+              const factor = MathUtils.clamp(value, fx.ValueBounds[0], fx.ValueBounds[1]);
+              const sx = initialScale.x * factor;
+              const sy = initialScale.y * factor;
+              const sz = initialScale.z * factor;
+              if (target.scale.x !== sx || target.scale.y !== sy || target.scale.z !== sz) {
+                target.scale.set(sx, sy, sz);
+                target.updateMatrix();
+              }
             });
           },
           reset: () => {
             targets.forEach(({ target, initialScale }) => {
-              target.scale.copy(initialScale);
-              target.updateMatrix();
+              if (!target.scale.equals(initialScale)) {
+                target.scale.copy(initialScale);
+                target.updateMatrix();
+              }
             });
           },
         },
@@ -111,12 +119,20 @@ export function buildEnvironmentGlsFxGroups(
       return [
         {
           apply: (value) => {
-            target.position.copy(initial).addScaledVector(direction, value * fx.MoveScale);
-            target.updateMatrix();
+            const delta = value * fx.MoveScale;
+            const px = initial.x + direction.x * delta;
+            const py = initial.y + direction.y * delta;
+            const pz = initial.z + direction.z * delta;
+            if (target.position.x !== px || target.position.y !== py || target.position.z !== pz) {
+              target.position.set(px, py, pz);
+              target.updateMatrix();
+            }
           },
           reset: () => {
-            target.position.copy(initial);
-            target.updateMatrix();
+            if (!target.position.equals(initial)) {
+              target.position.copy(initial);
+              target.updateMatrix();
+            }
           },
         },
       ];

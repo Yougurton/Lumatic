@@ -1,8 +1,9 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import { app, BrowserWindow, shell, type WebContents } from 'electron';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { log } from './log';
-import type { PreviewSnapshot, PreviewTick, RemoteEditorPatch } from '../src/editor/preview-state';
+import type { PreviewSnapshot, PreviewTick, RemoteEditorPatch } from '../src/editor/preview/preview-state';
 
 interface PreviewPreferences {
   width: number;
@@ -23,7 +24,11 @@ export class PreviewWindowManager {
   private saveTimer: NodeJS.Timeout | null = null;
   private readonly observedOwners = new WeakSet<BrowserWindow>();
 
-  constructor(private readonly distRoot: string) {}
+  constructor(
+    private readonly distRoot: string,
+    /** Automation drives the window while it may be occluded: keep its render loop un-throttled. */
+    private readonly keepUnthrottled = false,
+  ) {}
 
   private preferencesFile() {
     return path.join(app.getPath('userData'), 'preview-window.json');
@@ -57,6 +62,19 @@ export class PreviewWindowManager {
     else this.saveTimer = setTimeout(write, 200);
   }
 
+  /** The detached 3D window, if it is open and alive. */
+  previewWindow(): BrowserWindow | null {
+    return this.window !== null && !this.window.isDestroyed() ? this.window : null;
+  }
+
+  /** PNG bytes of the detached 3D window's current frame, or null when it is not open. */
+  async capture(): Promise<Buffer | null> {
+    const window = this.previewWindow();
+    if (window === null) return null;
+    const image = await window.webContents.capturePage();
+    return image.toPNG();
+  }
+
   async detach(owner: BrowserWindow, state: PreviewSnapshot): Promise<boolean> {
     this.state = state;
     if (this.window !== null && !this.window.isDestroyed()) {
@@ -79,6 +97,7 @@ export class PreviewWindowManager {
       autoHideMenuBar: true,
       alwaysOnTop: this.preferences.alwaysOnTop,
       webPreferences: {
+        backgroundThrottling: !this.keepUnthrottled,
         preload: path.join(__dirname, 'preload.cjs'),
         contextIsolation: true,
         nodeIntegration: false,
@@ -107,7 +126,14 @@ export class PreviewWindowManager {
       }
     });
     window.webContents.setWindowOpenHandler(({ url }) => {
-      void shell.openExternal(url);
+      try {
+        const parsed = new URL(url);
+        if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+          void shell.openExternal(parsed.toString());
+        }
+      } catch {
+        // ignore malformed external URLs
+      }
       return { action: 'deny' };
     });
     window.webContents.on('console-message', (details) => {

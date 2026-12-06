@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Derived from ChroViewer (GPL-2.0-only, © Umbranoxio), modified for Lumatic
 import { Result } from 'better-result';
 import { findLiveReflectionMeshes, hasLiveReflections, renderLiveReflections } from './environment/live-reflections';
 import {
@@ -123,7 +125,7 @@ export class MapView implements RenderView {
   private readonly playerCameraRoot = new Group();
   private readonly playerCameraHead = new Group();
   private readonly noodlePlayerTransform = new NoodlePlayerTransform();
-  // Mouse-parallax for the wallpaper's static/forced-lightshow camera: playerCameraRoot is never
+  // Mouse-parallax for the static/forced-lightshow camera: playerCameraRoot is never
   // touched by the normal per-frame update in forced-lightshow mode (see update()), so it's free
   // to use here as a small extra offset/tilt applied on top of the otherwise-fixed camera.
   private readonly parallaxEuler = new Euler(0, 0, 0, 'YXZ');
@@ -170,8 +172,9 @@ export class MapView implements RenderView {
   private menuLightshowSeed: number | null = null;
   private orthoCameraEnabled = DEFAULT_REPLAY_CAMERA_SETTINGS.orthoCameraEnabled;
   private screenDisplacementEffects = true;
+  private mirrorDetailedWalls = true;
   // Whether to show the platform the player normally stands on (see setShowPlayerPlatform). Defaults
-  // to shown — main.ts pushes the wallpaper's actual default (hidden) through setShowPlayerPlatform
+  // to shown — main.ts pushes the effective default through setShowPlayerPlatform
   // right after construction, same as it does for screenDisplacementEffects above.
   private showPlayerPlatform = true;
 
@@ -180,6 +183,12 @@ export class MapView implements RenderView {
   /** The song's processed spectrum at a moment of it (seconds), for the environment's spectrograms
    *  (null: no song). */
   private spectrumSource: ((seconds: number) => Float32Array | null) | null = null;
+  private workbenchShading = false;
+
+  setWorkbenchShading(on: boolean) {
+    this.workbenchShading = on;
+    this.pipeline.fogUniforms._WorkbenchShading.value = on ? 1 : 0;
+  }
 
   setSpectrumSource(source: ((seconds: number) => Float32Array | null) | null) {
     this.spectrumSource = source;
@@ -227,6 +236,12 @@ export class MapView implements RenderView {
     private readonly onEnvironmentLoadSettled: () => void = () => undefined,
     private readonly orthoOverlayElement: () => HTMLElement | null = () => null,
   ) {
+    // Scene root never transforms; keeping matrixAutoUpdate false stops Three.js from setting
+    // force=true on updateMatrixWorld() and cascading multiplyMatrices into thousands of static
+    // environment nodes every frame (and on every mirror/post render pass).
+    this.scene.matrixAutoUpdate = false;
+    this.scene.updateMatrix();
+    this.scene.updateMatrixWorld(true);
     this.pipeline = new BloomfogPipeline();
     this.postBloom = new PostBloomPipeline();
     this.mirror = new PlanarMirror(quality, 6, 400);
@@ -278,8 +293,8 @@ export class MapView implements RenderView {
     this.mirror.updateMaterials(this.scene);
     findLiveReflectionMeshes(this.scene);
     // The replay headset model is only ever shown with a replay loaded, so it's fetched on the
-    // first setReplay() with one instead of up front (the wallpaper never loads replays, and the
-    // model isn't shipped with it — loading it eagerly only produced a failed request).
+    // first setReplay() with one instead of up front (loading it eagerly only produced a
+    // failed request).
   }
 
   setEnvironment(id: string, chromaEnvironment?: ChromaEnvironmentData): Promise<Result<void, EnvironmentLoadFailure>> {
@@ -315,6 +330,10 @@ export class MapView implements RenderView {
               colors: { value: this.environmentLights.directionalLights.colors },
               positions: { value: this.environmentLights.directionalLights.positions },
               radii: { value: this.environmentLights.directionalLights.radii },
+            },
+            mapPointLights: {
+              positions: { value: this.environmentLights.mapPointLights.positions.value },
+              colors: { value: this.environmentLights.mapPointLights.colors.value },
             },
             songTime: this.environmentLights.songTime,
           },
@@ -376,6 +395,44 @@ export class MapView implements RenderView {
   /** The environment's data as loaded (with what the map's Chroma environment made of it). */
   environmentData(): EnvironmentData | null {
     return this.environment?.data ?? null;
+  }
+
+  /** Live Three.js Object3D for `data.objects[index]` (reflects real-time ring spins/zooms, lasers, GLS & Chroma tracks). */
+  environmentNode(index: number) {
+    return this.environment?.nodes?.[index] ?? null;
+  }
+
+  /** Automation/debug snapshot: per-track visibility of the map's Chroma geometry at the current
+   *  state (the render loop keeps the world matrices fresh). Objects parked far out (the -69420
+   *  convention) or hidden count as parked; rows are sorted by visible count and capped. */
+  chromaSceneStats(limit = 2500): { tracks: number; visibleTracks: number; hiddenTracks: number; rows: { track: string; targets: number; visible: number; parked: number; sample: [number, number, number] | null }[] } {
+    const environment = this.environment;
+    if (environment === null) return { tracks: 0, visibleTracks: 0, hiddenTracks: 0, rows: [] };
+    const world = new Vector3();
+    const rows: { track: string; targets: number; visible: number; parked: number; sample: [number, number, number] | null }[] = [];
+    let hiddenTracks = 0;
+    for (const [track, targets] of environment.chromaTracks ?? []) {
+      let visible = 0;
+      let parked = 0;
+      let sample: [number, number, number] | null = null;
+      for (const target of targets) {
+        target.getWorldPosition(world);
+        if (!target.visible || Math.abs(world.x) > 60000 || Math.abs(world.y) > 60000 || Math.abs(world.z) > 60000) parked += 1;
+        else {
+          visible += 1;
+          if (sample === null) {
+            sample = [Math.round(world.x * 10) / 10, Math.round(world.y * 10) / 10, Math.round(world.z * 10) / 10];
+          }
+        }
+      }
+      if (visible === 0) {
+        hiddenTracks += 1;
+        continue;
+      }
+      rows.push({ track, targets: targets.length, visible, parked, sample });
+    }
+    rows.sort((left, right) => right.visible - left.visible);
+    return { tracks: rows.length + hiddenTracks, visibleTracks: rows.length, hiddenTracks, rows: rows.slice(0, limit) };
   }
 
   /**
@@ -579,8 +636,8 @@ export class MapView implements RenderView {
     const startedAt = performance.now();
     this.menuLightshowSeed = seed;
     this.beatSource = () => (performance.now() - startedAt) / 500;
-    // (No MAIN_MENU_CAMERA_DISTANCE override here: in the wallpaper the "Distance" setting applies
-    // to the idle screen too — and the override outlived it, pinning the camera for the screensaver.)
+    // (No MAIN_MENU_CAMERA_DISTANCE override here: the "Distance" setting applies
+    // to the idle screen too — and the override would pin the camera for the screensaver.)
     this.environmentLights.setMenuLightshow(seed);
   }
 
@@ -592,10 +649,9 @@ export class MapView implements RenderView {
     this.mapObjects.invalidate();
   }
 
-  /** Forced-lightshow modes (what the wallpaper always runs in) normally hide the whole map-object
-   *  root and skip building objects entirely — which is why walls never appeared in the wallpaper
-   *  no matter what setShowWalls said. Walls are now the one exception: when they're enabled, the
-   *  root stays visible and the object renderer builds walls only (no notes/bombs/chains/arcs). */
+  /** Forced-lightshow modes normally hide the whole map-object
+   *  root and skip building objects entirely. Walls are the one exception: when they're enabled,
+   *  the root stays visible and the object renderer builds walls only (no notes/bombs/chains/arcs). */
   private applyMapObjectVisibility() {
     const forced = isForcedLightshowMode(this.lightshowMode);
     this.mapRoot.visible = !forced || this.showWallsInLightshow;
@@ -662,6 +718,12 @@ export class MapView implements RenderView {
     this.mapObjects.setScreenDisplacementEffects(enabled);
   }
 
+  setMirrorDetailedWalls(enabled: boolean) {
+    this.mirrorDetailedWalls = enabled;
+    this.mapObjects.setMirrorDetailedWalls(enabled);
+    this.mirror.updateMaterials(this.scene);
+  }
+
   /** Shows/hides the "PlayersPlace" platform of whatever environment is currently loaded — with no
    *  actual player standing on it, it can just read as clutter floating in frame. Takes effect on
    *  the environment that's loaded right now (if any) and every one loaded afterwards; the setting
@@ -683,10 +745,10 @@ export class MapView implements RenderView {
 
   /** Shows/hides walls (obstacles) for whatever map is currently loaded and every one loaded
    *  afterwards, same persistence model as setScreenDisplacementEffects — main.ts is what decides
-   *  the actual effective value (a WE checkbox that only has any effect on maps requiring Noodle
+   *  the actual effective value (a setting that only has any effect on maps requiring Noodle
    *  Extensions — see applyShowWalls there). */
-  /** The light colors currently in effect (environment scheme plus any override) — lets the
-   *  wallpaper's screensaver reproduce a light's exact current color when it hands over smoothly. */
+  /** The light colors currently in effect (environment scheme plus any override) — lets a
+   *  smooth hand-over reproduce a light's exact current color. */
   get currentColors(): ColorScheme {
     return this.colors;
   }
@@ -726,7 +788,7 @@ export class MapView implements RenderView {
     findLiveReflectionMeshes(this.scene);
   }
 
-  /** Cheaper setMap for a live, lighting-only show (the wallpaper's screensaver mode rebuilds its
+  /** Cheaper setMap for a live, lighting-only show (a caller that rebuilds its
    *  generated event list many times a second): when neither the current nor the new data has any
    *  gameplay objects or environment changes, only the lighting timelines are rebuilt — the map
    *  object meshes/materials (which setMap tears down and recreates) and the mirror's full scene
@@ -759,7 +821,7 @@ export class MapView implements RenderView {
   }
 
   /** Whether a map's color scheme gives the lights colors of its own on the current environment
-   *  (not just the environment's defaults restated) — the wallpaper leaves those maps' colors be. */
+   *  (not just the environment's defaults restated) — callers can leave those maps' colors be. */
   hasOwnLightColors(scheme?: InfoColorScheme): boolean {
     if (scheme === undefined || this.environment === null) return false;
     const own = this.resolveMapColors(scheme);
@@ -982,16 +1044,29 @@ export class MapView implements RenderView {
     }
     this.scene.updateMatrixWorld();
     if (this.environment?.applyConstraints() === true) this.scene.updateMatrixWorld();
-    this.environment?.syncInstancedMeshes();
     if (this.environment !== null) this.environmentLights.updateWorldLights(now);
+    this.environment?.syncInstancedMeshes(this.camera);
     // (chrome shapes: their surroundings taken anew, as the mirror floors' are)
     if (hasLiveReflections()) renderLiveReflections(renderer, this.scene);
     if (hasVisibleMirrorConsumer(this.environmentMirrorConsumers, this.camera)) {
-      this.mirror.render(renderer, this.scene, this.camera, (mirrorRenderer, mirrorCamera) => {
-        this.pipeline.render(mirrorRenderer, mirrorCamera, this.environmentLights.lightSegments);
-      });
+      this.mirror.render(
+        renderer,
+        this.scene,
+        this.camera,
+        (mirrorRenderer, mirrorCamera) => {
+          this.pipeline.render(mirrorRenderer, mirrorCamera, this.environmentLights.lightSegments, 'mirror');
+        },
+        {
+          active:
+            this.mirrorDetailedWalls &&
+            this.screenDisplacementEffects &&
+            this.mapRoot.visible &&
+            this.mapObjects.wallsVisible,
+          screenTexture: this.postBloom.screenDisplacementTexture,
+        },
+      );
     }
-    this.pipeline.render(renderer, this.camera, this.environmentLights.lightSegments);
+    this.pipeline.render(renderer, this.camera, this.environmentLights.lightSegments, 'main');
     this.postBloom.render(renderer, this.scene, this.camera, this.mapRoot.visible && this.mapObjects.wallsVisible);
     // (the editor's own things — its note track — over the finished picture, with their own depth)
     if (this.overlayScene.children.some((child) => child.visible && child.children.length > 0)) {
@@ -999,12 +1074,14 @@ export class MapView implements RenderView {
       this.overlayScene.updateMatrixWorld();
       // (the screen has no depth of its own: drawn into a target that has, then laid over it)
       const size = renderer.getDrawingBufferSize(new Vector2());
+      const ow = Math.max(1, size.x);
+      const oh = Math.max(1, size.y);
       if (this.overlayTarget === null) {
-        this.overlayTarget = new WebGLRenderTarget(size.x, size.y, { samples: 4 });
+        this.overlayTarget = new WebGLRenderTarget(ow, oh, { samples: 4 });
         this.overlayQuad = new Mesh(new PlaneGeometry(2, 2), new MeshBasicMaterial({ map: this.overlayTarget.texture, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor }));
         this.overlayQuadScene.add(this.overlayQuad);
       }
-      if (this.overlayTarget.width !== size.x || this.overlayTarget.height !== size.y) this.overlayTarget.setSize(size.x, size.y);
+      if (this.overlayTarget.width !== ow || this.overlayTarget.height !== oh) this.overlayTarget.setSize(ow, oh);
       const previousTarget = renderer.getRenderTarget();
       const autoClear = renderer.autoClear;
       const clipping = renderer.localClippingEnabled;
@@ -1090,5 +1167,15 @@ export class MapView implements RenderView {
     this.mirror.dispose();
     this.pipeline.dispose();
     this.postBloom.dispose();
+    if (this.overlayTarget !== null) {
+      this.overlayTarget.dispose();
+      this.overlayTarget = null;
+    }
+    if (this.overlayQuad !== null) {
+      this.overlayQuad.geometry.dispose();
+      if (!Array.isArray(this.overlayQuad.material)) this.overlayQuad.material.dispose();
+      this.overlayQuadScene.remove(this.overlayQuad);
+      this.overlayQuad = null;
+    }
   }
 }

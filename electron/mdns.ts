@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 import { createSocket } from 'node:dgram';
 import { networkInterfaces } from 'node:os';
 
