@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 import { app, net } from 'electron';
-import { execFile, spawn } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { createWriteStream, promises as fs } from 'node:fs';
 import path from 'node:path';
 
@@ -161,8 +161,9 @@ export async function installUpdate(zip: string): Promise<void> {
     `$logFile = ${quote(logFile)}`,
     'try {',
     `  try { Wait-Process -Id ${String(process.pid)} -Timeout 60 -ErrorAction SilentlyContinue } catch {}`,
-    `  if (Test-Path ${quote(unpacked)}) { Remove-Item ${quote(unpacked)} -Recurse -Force }`,
-    `  Expand-Archive -LiteralPath ${quote(zip)} -DestinationPath ${quote(unpacked)} -Force`,
+    `  if (Test-Path -LiteralPath ${quote(unpacked)}) { Remove-Item -LiteralPath ${quote(unpacked)} -Recurse -Force }`,
+    '  Add-Type -AssemblyName System.IO.Compression.FileSystem',
+    `  [System.IO.Compression.ZipFile]::ExtractToDirectory(${quote(zip)}, ${quote(unpacked)})`,
     '  # (a zip with the app in a folder of its own: that folder)',
     `  $from = ${quote(unpacked)}`,
     '  $inner = @(Get-ChildItem -LiteralPath $from)',
@@ -182,16 +183,18 @@ export async function installUpdate(zip: string): Promise<void> {
   ].join('\r\n');
   const file = path.join(updateFolder(), 'update.ps1');
   await fs.writeFile(file, `\uFEFF${script}`, 'utf8');
-  if (needsElevation) {
-    const elevateCmd = `Start-Process -FilePath 'powershell.exe' -Verb RunAs -WindowStyle Hidden -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-WindowStyle','Hidden','-File',${quoteArg(file)}`;
-    await new Promise<void>((resolve, reject) => {
-      execFile('powershell.exe', ['-NoProfile', '-Command', elevateCmd], { windowsHide: true }, (error) => {
-        if (error !== null) reject(new Error('Administrator permission is required to update Lumatic in this folder.'));
-        else resolve();
-      });
+  // Spawn via PowerShell Start-Process (ShellExecuteEx) rather than Node's detached spawn:
+  // Windows PowerShell 5.1 exits silently before running -File when spawned directly with DETACHED_PROCESS.
+  const verb = needsElevation ? '-Verb RunAs ' : '';
+  const launchCmd = `Start-Process -FilePath 'powershell.exe' ${verb}-WindowStyle Hidden -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-WindowStyle','Hidden','-File',${quoteArg(file)}`;
+  await new Promise<void>((resolve, reject) => {
+    execFile('powershell.exe', ['-NoProfile', '-Command', launchCmd], { windowsHide: true }, (error) => {
+      if (error !== null) {
+        reject(new Error(needsElevation ? 'Administrator permission is required to update Lumatic in this folder.' : `Could not launch updater: ${error.message}`));
+      } else {
+        resolve();
+      }
     });
-  } else {
-    spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', file], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
-  }
+  });
   setTimeout(() => app.quit(), 200);
 }
