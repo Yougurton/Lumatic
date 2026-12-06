@@ -134,5 +134,6 @@ for (const [name, file] of [
   sections.push(`\n### ${name}\n\n${fs.readFileSync(path.join(root, file), 'utf8').trim().replace(/[ \t]+$/gmu, '')}\n`);
 }
 
-fs.writeFileSync(path.join(root, 'THIRD_PARTY_NOTICES.md'), `${header}${sections.join('')}`, 'utf8');
+const output = `${header}${sections.join('')}`.replace(/\r\n?/gu, '\n');
+fs.writeFileSync(path.join(root, 'THIRD_PARTY_NOTICES.md'), output, 'utf8');
 console.log(`THIRD_PARTY_NOTICES.md: ${packages.size} packages, Electron ${electronVersion}`);
