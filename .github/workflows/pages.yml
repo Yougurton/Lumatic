@@ -1,9 +1,9 @@
-name: Deploy web preview to GitHub Pages
+name: Deploy website to GitHub Pages
 
 on:
   push:
     branches:
-      - web
+      - main
   workflow_dispatch:
 
 permissions:
@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   build:
-    if: github.ref == 'refs/heads/web'
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - name: Check out source
@@ -44,7 +44,7 @@ jobs:
           path: dist
 
   deploy:
-    if: github.ref == 'refs/heads/web'
+    if: github.ref == 'refs/heads/main'
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
