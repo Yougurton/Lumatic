@@ -47,7 +47,7 @@ export const EN: Record<string, string> = {
   'score.label': 'Timeline',
   'score.beat': 'beat',
   'score.open': 'Full timeline',
-  'why.title': 'Why Lumatic?',
+  'why.title': 'What is Lumatic?',
   'why.lead': 'Lumatic is built around a simple idea: complex Beat Saber lighting should be easier to create, understand, and edit.',
   'why.body': 'Instead of relying on a 3D timeline where the mapper constantly moves around the environment, Lumatic uses a flat, layered timeline inspired by video and motion-graphics editors. The 3D viewport remains available for visual feedback and scene editing, while the timeline is the main workspace for arranging and shaping a lightshow.',
   'why.credit': 'Lumatic is built on the <a href="https://github.com/Umbranoxio/chroviewer" target="_blank" rel="noopener noreferrer">ChroViewer</a> rendering and beatmap foundation by Umbranox, with editor workflows developed specifically for Beat Saber mapping and lighting.',

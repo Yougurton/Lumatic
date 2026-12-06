@@ -8,7 +8,7 @@ Lumatic brings a timeline-first lighting workflow, Beat Saber beatmap editing an
 
 *The lighting workspace with the timeline, Light ID groups, and live 3D preview. Click any screenshot to view it at full size.*
 
-## Why Lumatic?
+## What is Lumatic?
 
 Lumatic is built around a simple idea: complex Beat Saber lighting should be easier to create, understand, and edit.
 
