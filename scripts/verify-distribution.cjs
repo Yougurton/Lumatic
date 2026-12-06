@@ -25,6 +25,7 @@ function checkAsar(archive, label) {
   check(!entries.some((entry) => entry.includes('node_modules')), `${label} must not contain node_modules`);
   check(!entries.some((entry) => entry.includes('@swc/helpers')), `${label} contains Apache-2.0 @swc/helpers`);
   check(!entries.some((entry) => /(?:^|\/)mp3\.wasm$/u.test(entry)), `${label} contains unused MP3/LAME WASM`);
+  check(!entries.some((entry) => /\/dist\/(?:shows|screenshots|fonts)\//u.test(entry)), `${label} contains website-only media`);
   check(entries.some((entry) => /\/dist\/editor\.html$/u.test(entry)), `${label} is missing dist/editor.html`);
   check(entries.some((entry) => /\/dist-electron\/main\.cjs$/u.test(entry)), `${label} is missing dist-electron/main.cjs`);
 }

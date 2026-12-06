@@ -42,6 +42,19 @@ async function getElectronChecksum(version, filename) {
   return hash.toLowerCase();
 }
 
+const WEB_ONLY_DIST_ENTRIES = new Set([
+  'shows',
+  'screenshots',
+  'fonts',
+  'index.html',
+  'manual.html',
+  'privacy.html',
+  'terms.html',
+  'licensing.html',
+  'supporters.html',
+  'service-worker.js',
+]);
+
 async function main() {
   const packageJson = await readJson(path.join(ROOT, 'package.json'));
   const packageLock = await readJson(path.join(ROOT, 'package-lock.json'));
@@ -61,7 +74,15 @@ async function main() {
   await fs.rm(PAYLOAD, { recursive: true, force: true });
   await fs.mkdir(STAGING, { recursive: true });
   await fs.mkdir(path.dirname(APP_ASAR), { recursive: true });
-  await fs.cp(path.join(ROOT, 'dist'), path.join(STAGING, 'dist'), { recursive: true });
+  const distDir = path.join(ROOT, 'dist');
+  await fs.cp(distDir, path.join(STAGING, 'dist'), {
+    recursive: true,
+    filter: (source) => {
+      const relative = path.relative(distDir, source).replace(/\\/gu, '/');
+      if (!relative) return true;
+      return !WEB_ONLY_DIST_ENTRIES.has(relative.split('/')[0]);
+    },
+  });
   await fs.cp(path.join(ROOT, 'dist-electron'), path.join(STAGING, 'dist-electron'), { recursive: true });
 
   const runtimeManifest = {
@@ -77,8 +98,16 @@ async function main() {
   await createPackage(STAGING, APP_ASAR);
 
   const entries = listPackage(APP_ASAR).map((entry) => entry.replace(/\\/gu, '/'));
-  if (entries.some((entry) => entry.includes('node_modules') || entry.includes('@swc/helpers') || /(?:^|\/)mp3\.wasm$/u.test(entry))) {
-    throw new Error('The online app.asar contains forbidden runtime packages');
+  if (
+    entries.some(
+      (entry) =>
+        entry.includes('node_modules') ||
+        entry.includes('@swc/helpers') ||
+        /(?:^|\/)mp3\.wasm$/u.test(entry) ||
+        /\/dist\/(?:shows|screenshots|fonts)\//u.test(entry),
+    )
+  ) {
+    throw new Error('The online app.asar contains forbidden runtime or website-only packages');
   }
 
   await fs.copyFile(path.join(ROOT, 'scripts', 'game-environments.py'), path.join(PAYLOAD, 'resources', 'game-environments.py'));

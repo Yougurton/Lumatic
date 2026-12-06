@@ -51,6 +51,16 @@
     "productName": "Lumatic",
     "files": [
       "dist/**",
+      "!dist/shows/**",
+      "!dist/screenshots/**",
+      "!dist/fonts/**",
+      "!dist/index.html",
+      "!dist/manual.html",
+      "!dist/privacy.html",
+      "!dist/terms.html",
+      "!dist/licensing.html",
+      "!dist/supporters.html",
+      "!dist/service-worker.js",
       "dist-electron/**",
       "package.json",
       "!**/node_modules/**"
