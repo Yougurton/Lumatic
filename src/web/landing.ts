@@ -1068,7 +1068,8 @@ if (newsSection !== null && typeof IntersectionObserver === 'function') {
 }
 
 /* ==========================================================================
-   Full-page section scroll for Hero <-> next section (desktop + mobile)
+   Full-page section scroll for Hero <-> next section (desktop wheel only;
+   mobile keeps native touch scrolling without fighting finger momentum)
    ========================================================================== */
 function initHeroPageScroll() {
   const hero = document.querySelector<HTMLElement>('.st-hero');
@@ -1114,36 +1115,6 @@ function initHeroPageScroll() {
       if (tryStep(event.deltaY > 0)) event.preventDefault();
     },
     { passive: false },
-  );
-
-  let touchStartY = 0;
-  let touchStartX = 0;
-  let touchEligible = false;
-  window.addEventListener(
-    'touchstart',
-    (event) => {
-      if (event.touches.length !== 1) {
-        touchEligible = false;
-        return;
-      }
-      const target = event.target as HTMLElement | null;
-      touchEligible = target?.closest(interactiveSelector) === null;
-      touchStartY = event.touches[0]!.clientY;
-      touchStartX = event.touches[0]!.clientX;
-    },
-    { passive: true },
-  );
-  window.addEventListener(
-    'touchend',
-    (event) => {
-      if (!touchEligible || event.changedTouches.length !== 1) return;
-      const dy = touchStartY - event.changedTouches[0]!.clientY;
-      const dx = Math.abs(touchStartX - event.changedTouches[0]!.clientX);
-      if (Math.abs(dy) >= 52 && Math.abs(dy) > dx * 1.4) {
-        tryStep(dy > 0);
-      }
-    },
-    { passive: true },
   );
 }
 
