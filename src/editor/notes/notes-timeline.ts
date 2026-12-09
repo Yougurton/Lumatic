@@ -1,22 +1,26 @@
 // SPDX-License-Identifier: GPL-2.0-only
 import { BPM_EVENT_TYPE } from '../editor';
+import { tr } from '../i18n';
+import type { NoteReplayOutcome } from './replay-match';
 import type { Editor } from '../editor';
 import type { MapIssue } from './checks';
 import { DIR_ANGLE, directionOf, findAttachedArcs, MIRROR_DIR, objectSpan, placeOf, setPlace, strobeWalls, syncAttachedArcs, wallFootprint, WALL_NAMES, WALL_SHAPES, wallKindOf, type AttachedArcBinding, type MapArc, type MapBomb, type MapChain, type MapNote, type MapObjects, type MapWall, type ObjectKind } from './notes';
 import { newId } from '../model';
 import { drawGameNote } from './note-draw';
+import { jumpOf } from './jump';
 import { objectRightClick } from '../ui/object-menu';
+import { settings } from '../ui/settings';
 
 /**
  * The notes side's timeline (as in ChroViewer): the grid's four columns as four lanes, time going right.
- * A note is a mark in its colour with its arrow (or dot), and three pips on its side вЂ” the lit one its
+ * A note is a mark in its colour with its arrow (or dot), and three pips on its side — the lit one its
  * row (bottom, middle, top); a bomb a dark ball; a wall a band across its columns for its length; an arc
  * a curve from its head to its tail, a chain a line with its links. The timeline around it (the ruler,
  * the spectrogram, bookmarks, the song cursor, zoom) is the lights' one.
  *
  * A click on an empty lane puts in what the tool is (a wall: drawn along); a drag there picks
- * everything in its box. Objects: click вЂ” pick (Shift/Ctrl: add), drag вЂ” move in time and across
- * lanes (Alt: a copy), right click вЂ” delete, middle click вЂ” the other colour, Alt+wheel вЂ” turn.
+ * everything in its box. Objects: click — pick (Shift/Ctrl: add), drag — move in time and across
+ * lanes (Alt: a copy), right click — delete, middle click — the other colour, Alt+wheel — turn.
  */
 
 export interface LaneHost {
@@ -44,7 +48,14 @@ type Drag =
   | { kind: 'chainEnd'; id: string; end: 'head' | 'tail'; origin: MapChain; moved: boolean };
 
 const ROW_NAMES = ['bottom', 'middle', 'top'];
-const DIR_NAMES: Record<number, string> = { 0: 'в†‘', 1: 'в†“', 2: 'в†ђ', 3: 'в†’', 4: 'в†–', 5: 'в†—', 6: 'в†™', 7: 'в†', 8: 'вЂў' };
+const DIR_NAMES: Record<number, string> = { 0: '↑', 1: '↓', 2: '←', 3: '→', 4: '↖', 5: '↗', 6: '↙', 7: '↘', 8: '•' };
+const VB_WINDOW_BY_DIFFICULTY: Record<string, { min: number; max: number }> = {
+  Easy: { min: 0.025, max: 1.2 },
+  Normal: { min: 0.05, max: 1 },
+  Hard: { min: 0.08, max: 0.75 },
+  Expert: { min: 0.1, max: 0.625 },
+  ExpertPlus: { min: 0.1, max: 0.5 },
+};
 
 export class NotesLanes {
   private drag: Drag | null = null;
@@ -81,7 +92,7 @@ export class NotesLanes {
     const out: { found: Found; x: number; y: number; w: number; h: number; free: { row: number; side: -1 | 0 | 1 } | null }[] = [];
     const put = (kind: ObjectKind, item: MapNote | MapBomb) => {
       if (item.b < from || item.b > to) return;
-      // (placed freely вЂ” Noodle's coordinates: between the lanes where its column is, at the edge
+      // (placed freely — Noodle's coordinates: between the lanes where its column is, at the edge
       // beyond the grid; its row a little figure beside it)
       const place = placeOf(item);
       const lane = place.free ? Math.max(-0.4, Math.min(3.4, place.x)) : Math.max(0, Math.min(3, Math.round(item.x)));
@@ -130,7 +141,7 @@ export class NotesLanes {
         const tx = this.host.beatToX(item.tb);
         const reach = kind === 'chains' ? this.markSize() / 2 + 2 : 7;
         if (Math.hypot(x - hx, y - this.laneCenter(item.x)) <= reach || Math.hypot(x - tx, y - this.laneCenter(item.tx)) <= 7) return { kind, item };
-        // (a chain: along its line too вЂ” dragged by it, it moves whole)
+        // (a chain: along its line too — dragged by it, it moves whole)
         if (kind === 'chains' && segmentDistance(x, y, hx, this.laneCenter(item.x), tx, this.laneCenter(item.tx)) <= 4) return { kind, item };
       }
     }
@@ -167,6 +178,8 @@ export class NotesLanes {
     // (the middle: between the left hand's columns and the right hand's)
     ctx.fillStyle = 'rgba(255,255,255,0.08)';
     ctx.fillRect(0, this.laneTop(2) - 1, host.width, 1);
+    // vision block zones: shaded & hatched half-grid danger windows after middle-row center blockers
+    this.drawVisionBlockZones(ctx);
     // the tempo changes (set on the lights' timeline): a line down the lanes, the BPM at its top
     ctx.font = '600 10px system-ui, sans-serif';
     for (const event of editor.project?.raw ?? []) {
@@ -179,6 +192,98 @@ export class NotesLanes {
       ctx.fillText(`${String(Math.round(event.floatValue * 100) / 100)} BPM`, x + 4, this.laneTop(0) + 11);
     }
     void noteColor;
+  }
+
+  /**
+   * Highlights vision-block danger windows on the 2D timeline:
+   * a middle-row center note/bomb/chain at (x=1, y=1) blocks lanes 0–1 (left half),
+   * and (x=2, y=1) blocks lanes 2–3 (right half) for the difficulty's MapCheck VB window
+   * capped by half-jump duration.
+   */
+  private drawVisionBlockZones(ctx: CanvasRenderingContext2D) {
+    if (!settings().visionLine) return;
+    const editor = this.editor;
+    const bpm = editor.songBpm;
+    if (!Number.isFinite(bpm) || bpm <= 0) return;
+    const host = this.host;
+    const info = editor.row?.infoDifficulty;
+    const njs = info !== undefined && info.noteJumpSpeed > 0 ? info.noteJumpSpeed : 16;
+    const halfJump = jumpOf(bpm, njs, info?.noteStartBeatOffset ?? 0).half;
+    const range = VB_WINDOW_BY_DIFFICULTY[info?.difficulty ?? 'Expert'] ?? VB_WINDOW_BY_DIFFICULTY.Expert!;
+    const hjdSeconds = (halfJump * 60) / bpm;
+    const maxSec = Math.min(hjdSeconds, range.max);
+    if (maxSec <= range.min) return;
+    const minBeats = (range.min * bpm) / 60;
+    const maxBeats = (maxSec * bpm) / 60;
+    const from = host.xToBeat(host.left - 40);
+    const to = host.xToBeat(host.width + 40);
+    const scanFrom = from - maxBeats - 0.5;
+    const leftRaw: [number, number][] = [];
+    const rightRaw: [number, number][] = [];
+    const collect = (items: readonly { b: number; x: number; y: number }[]) => {
+      for (const item of items) {
+        if (item.y !== 1 || (item.x !== 1 && item.x !== 2)) continue;
+        if (item.b < scanFrom || item.b > to) continue;
+        const span: [number, number] = [item.b + minBeats, item.b + maxBeats];
+        if (item.x === 1) leftRaw.push(span);
+        else rightRaw.push(span);
+      }
+    };
+    collect(editor.objects.notes);
+    collect(editor.objects.bombs);
+    collect(editor.objects.chains);
+    if (leftRaw.length === 0 && rightRaw.length === 0) return;
+
+    const merge = (spans: [number, number][]): [number, number][] => {
+      if (spans.length <= 1) return spans;
+      spans.sort((a, b) => a[0] - b[0]);
+      const merged: [number, number][] = [spans[0]!];
+      for (let i = 1; i < spans.length; i++) {
+        const cur = spans[i]!;
+        const last = merged[merged.length - 1]!;
+        if (cur[0] <= last[1] + 1e-4) last[1] = Math.max(last[1], cur[1]);
+        else merged.push(cur);
+      }
+      return merged;
+    };
+
+    const h = this.laneHeight();
+    const bandH = h * 2;
+    const drawSide = (spans: [number, number][], top: number) => {
+      for (const [startBeat, endBeat] of merge(spans)) {
+        const x0 = Math.max(host.left, host.beatToX(startBeat));
+        const x1 = Math.min(host.width, host.beatToX(endBeat));
+        const w = x1 - x0;
+        if (w < 1.5) continue;
+        ctx.fillStyle = 'rgba(255, 176, 84, 0.085)';
+        ctx.fillRect(x0, top, w, bandH);
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(x0, top, w, bandH);
+        ctx.clip();
+        ctx.strokeStyle = 'rgba(255, 184, 96, 0.14)';
+        ctx.lineWidth = 1;
+        const step = 10;
+        const firstX = Math.floor((x0 - bandH) / step) * step;
+        ctx.beginPath();
+        for (let x = firstX; x < x1 + step; x += step) {
+          ctx.moveTo(x, top + bandH);
+          ctx.lineTo(x + bandH, top);
+        }
+        ctx.stroke();
+        ctx.restore();
+        ctx.fillStyle = 'rgba(255, 184, 96, 0.34)';
+        ctx.fillRect(Math.round(x0), top, 1, bandH);
+        ctx.fillRect(Math.round(x1) - 1, top, 1, bandH);
+        if (w >= 26 && bandH >= 24) {
+          ctx.fillStyle = 'rgba(255, 200, 128, 0.55)';
+          ctx.font = '600 9px system-ui, sans-serif';
+          ctx.fillText('VB', x0 + 4, top + 11);
+        }
+      }
+    };
+    drawSide(leftRaw, this.laneTop(0));
+    drawSide(rightRaw, this.laneTop(2));
   }
 
   /** The objects over the lanes (and the grid drawn between). */
@@ -269,17 +374,25 @@ export class NotesLanes {
         const t = (k / links) * Math.max(0, Math.min(1, chain.s));
         ctx.fillRect(x0 + (x1 - x0) * t - 2, y0 + (y1 - y0) * t - 4, 4, 8);
       }
-      // (its head: a note of its own, half a block вЂ” drawn as a note with a notch)
+      // (its head: a note of its own, half a block — drawn as a note with a notch)
       const size = this.markSize() * 0.9;
       this.drawNote(ctx, { id: chain.id, b: chain.b, x: chain.x, y: chain.y, c: chain.c, d: chain.d, a: 0 }, x0, y0, size, this.rgb(noteColor(chain.c)), picked);
       ctx.fillStyle = 'rgba(0,0,0,0.45)';
       ctx.fillRect(x0 - size / 2, y0 + size * 0.12, size, 2);
     }
     // notes and bombs (pixel-column deduplicated per lane when zoomed far out)
+    const replayAnalysis = editor.replay?.analysis ?? null;
     const dedupCols = host.pxPerBeat < 10 ? new Map<number, number>() : null;
     for (const { found, x, y, w, h: tall, free } of this.marks()) {
       const picked = editor.noteSelection.has(found.item.id);
-      if (dedupCols !== null && !picked && free === null) {
+      const outcome: NoteReplayOutcome | undefined =
+        replayAnalysis === null
+          ? undefined
+          : found.kind === 'bombs'
+            ? replayAnalysis.byBombId.get(found.item.id)
+            : replayAnalysis.byNoteId.get(found.item.id);
+      const keepReplay = outcome !== undefined && (outcome.isMiss || outcome.isBadCut || outcome.isBombHit || outcome.isOffAngle);
+      if (dedupCols !== null && !picked && !keepReplay && free === null) {
         const laneKey = Math.round(y);
         const col = Math.floor(x);
         if (dedupCols.get(laneKey) === col) continue;
@@ -291,6 +404,9 @@ export class NotesLanes {
       }
       ctx.fillStyle = found.kind === 'bombs' ? '#9a9eaa' : this.rgb(noteColor((found.item as MapNote).c));
       ctx.fillRect(x - w / 2, y - tall / 2, w, tall);
+      if (outcome !== undefined) {
+        this.drawReplayOutcomeMark(ctx, outcome, x, y, w, tall, host.pxPerBeat);
+      }
       if (free !== null) {
         // (placed freely: a ring of dots round it, its row beside it, an arrow off the grid's edge)
         ctx.strokeStyle = 'rgba(143,216,255,0.95)';
@@ -360,6 +476,29 @@ export class NotesLanes {
       ctx.lineTo(x, host.lanesTop + 10);
       ctx.fill();
     }
+    // replay wall hits and pause markers along the top of the lanes
+    if (replayAnalysis !== null) {
+      for (const entry of replayAnalysis.wallBeats) {
+        if (entry.beat < from - 0.5 || entry.beat > to + 0.5) continue;
+        const x = host.beatToX(entry.beat);
+        ctx.fillStyle = 'rgba(255, 68, 102, 0.22)';
+        ctx.fillRect(x - 1, host.lanesTop, 2, host.lanesBottom - host.lanesTop);
+        ctx.fillStyle = '#ff4466';
+        ctx.fillRect(x - 4, host.lanesTop, 8, 4);
+      }
+      for (const entry of replayAnalysis.pauseBeats) {
+        if (entry.beat < from - 0.5 || entry.beat > to + 0.5) continue;
+        const x = host.beatToX(entry.beat);
+        ctx.strokeStyle = 'rgba(130, 190, 255, 0.5)';
+        ctx.lineWidth = 1;
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        ctx.moveTo(x + 0.5, host.lanesTop);
+        ctx.lineTo(x + 0.5, host.lanesBottom);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+    }
     // what's being drawn or boxed
     const drag = this.drag;
     if (drag?.kind === 'wall') {
@@ -384,6 +523,58 @@ export class NotesLanes {
       ctx.strokeRect(Math.min(x0, x1) + 0.5, Math.min(y0, y1) + 0.5, Math.abs(x1 - x0), Math.abs(y1 - y0));
     }
     this.drawTip(ctx);
+  }
+
+  private drawReplayOutcomeMark(
+    ctx: CanvasRenderingContext2D,
+    outcome: NoteReplayOutcome,
+    x: number,
+    y: number,
+    w: number,
+    tall: number,
+    pxPerBeat: number,
+  ) {
+    if (outcome.isMiss || outcome.isBadCut || outcome.isBombHit) {
+      // User-specified palette: miss = white cross, bad cut (and bomb hit) = red cross
+      const r = Math.max(5.5, Math.min(8.5, Math.max(w, tall) * 0.45));
+      const drawX = (color: string, lineWidth: number) => {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = lineWidth;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(x - r, y - r);
+        ctx.lineTo(x + r, y + r);
+        ctx.moveTo(x + r, y - r);
+        ctx.lineTo(x - r, y + r);
+        ctx.stroke();
+      };
+      drawX('rgba(8, 10, 14, 0.92)', 4.2);
+      drawX(outcome.isMiss ? '#ffffff' : '#ff2d43', 2.2);
+      ctx.lineCap = 'butt';
+      return;
+    }
+    if (outcome.isOffAngle || outcome.isUnderswing) {
+      const dotX = x + w / 2 + 3.5;
+      const dotY = y - tall / 2 + 2;
+      ctx.fillStyle = outcome.isOffAngle ? '#ff9d2e' : '#ffd257';
+      ctx.beginPath();
+      ctx.arc(dotX, dotY, 2.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    if (pxPerBeat >= 56 && outcome.maxScore >= 100) {
+      ctx.font = '600 9px system-ui, sans-serif';
+      ctx.fillStyle =
+        outcome.score >= 110
+          ? '#7df2b8'
+          : outcome.score >= 100
+            ? '#d9dce4'
+            : outcome.score >= 90
+              ? '#ffd166'
+              : '#ff965a';
+      ctx.textAlign = 'center';
+      ctx.fillText(String(outcome.score), x, y + tall / 2 + 10);
+      ctx.textAlign = 'left';
+    }
   }
 
   private drawNote(ctx: CanvasRenderingContext2D, note: MapNote, x: number, y: number, size: number, color: string, picked: boolean) {
@@ -478,7 +669,7 @@ export class NotesLanes {
     if (gridBeat !== undefined) this.miniWall(ctx, x + 8, y + 8, cell, gridBeat);
   }
 
-  /** The 4Г—3 wall as it is on a beat: its notes, bombs and walls (what's at the mouse among them). */
+  /** The 4×3 wall as it is on a beat: its notes, bombs and walls (what's at the mouse among them). */
   private miniWall(ctx: CanvasRenderingContext2D, left: number, top: number, cell: number, beat: number) {
     const editor = this.editor;
     const colors = editor.preview.colors;
@@ -513,7 +704,7 @@ export class NotesLanes {
   }
 
   private issueLines(issues: MapIssue[]) {
-    return issues.map((issue) => ({ text: `${issue.level === 'error' ? 'в›”' : 'вљ '} ${issue.text}`, colour: issue.level === 'error' ? '#ff9a9a' : '#ffd77a' }));
+    return issues.map((issue) => ({ text: `${issue.level === 'error' ? '⛔' : '⚠'} ${issue.text}`, colour: issue.level === 'error' ? '#ff9a9a' : '#ffd77a' }));
   }
 
   private drawTip(ctx: CanvasRenderingContext2D) {
@@ -530,7 +721,7 @@ export class NotesLanes {
     const editor = this.editor;
     const item = found.item;
     const seconds = editor.beatToSeconds(item.b);
-    const time = `${String(Math.floor(seconds / 60))}:${(seconds % 60).toFixed(2).padStart(5, '0')} В· beat ${item.b.toFixed(3)}`;
+    const time = `${String(Math.floor(seconds / 60))}:${(seconds % 60).toFixed(2).padStart(5, '0')} · beat ${item.b.toFixed(3)}`;
     let title: string;
     let where = `column ${String(item.x + 1)}, row ${ROW_NAMES[Math.round((item as MapNote).y)] ?? String((item as MapNote).y)}`;
     if (found.kind === 'notes') {
@@ -540,14 +731,47 @@ export class NotesLanes {
     else if (found.kind === 'walls') {
       const wall = item as MapWall;
       title = WALL_NAMES[wallKindOf(wall)];
-      where = `columns ${String(wall.x + 1)}вЂ“${String(wall.x + wall.w)}, ${wall.d.toFixed(2)} beats long`;
+      where = `columns ${String(wall.x + 1)}–${String(wall.x + wall.w)}, ${wall.d.toFixed(2)} beats long`;
     } else {
       const span = objectSpan(found.kind, item);
       title = found.kind === 'arcs' ? 'Arc' : `Chain (${String((item as MapChain).sc)} links)`;
-      where = `${where} в†’ beat ${span[1].toFixed(3)}`;
+      where = `${where} → beat ${span[1].toFixed(3)}`;
     }
     const issues = editor.activeIssues().filter((issue) => issue.level !== 'info' && issue.ids.includes(item.id));
-    this.tipBox(ctx, hover, [{ text: title, colour: '#fff', bold: true }, { text: time, colour: '#9aa0ad' }, { text: where, colour: '#9aa0ad' }, ...this.issueLines(issues.slice(0, 6))], found.kind === 'walls' ? Math.max(item.b, Math.min(item.b + (item as MapWall).d, this.host.xToBeat(hover.x))) : item.b);
+    const replayLines = this.replayTipLines(found.kind, item.id);
+    this.tipBox(ctx, hover, [{ text: title, colour: '#fff', bold: true }, { text: time, colour: '#9aa0ad' }, { text: where, colour: '#9aa0ad' }, ...replayLines, ...this.issueLines(issues.slice(0, 6))], found.kind === 'walls' ? Math.max(item.b, Math.min(item.b + (item as MapWall).d, this.host.xToBeat(hover.x))) : item.b);
+  }
+
+  private replayTipLines(kind: ObjectKind, id: string): { text: string; colour: string; bold?: boolean }[] {
+    const analysis = this.editor.replay?.analysis;
+    if (analysis === undefined) return [];
+    const outcome = kind === 'bombs' ? analysis.byBombId.get(id) : kind === 'notes' ? analysis.byNoteId.get(id) : undefined;
+    if (outcome === undefined) return [];
+    if (outcome.isMiss) {
+      return [{ text: tr('✕ Replay: MISS'), colour: '#ffffff', bold: true }];
+    }
+    if (outcome.isBombHit) {
+      return [{ text: tr('✕ Replay: BOMB HIT'), colour: '#ff6b7a', bold: true }];
+    }
+    const signAngle = `${outcome.angleDeviationDeg >= 0 ? '+' : ''}${Math.round(outcome.angleDeviationDeg)}°`;
+    const ms = Math.round(outcome.timeOffsetMs);
+    const timing = ms === 0 ? '0 ms' : ms < 0 ? tr('{0} ms early', ms) : tr('+{0} ms late', ms);
+    if (outcome.isBadCut) {
+      const reason = outcome.directionOk ? tr('wrong saber') : tr('wrong direction');
+      return [
+        { text: tr('✕ Replay: BAD CUT ({0})', reason), colour: '#ff5268', bold: true },
+        { text: tr('Angle: {0} · Timing: {1}', signAngle, timing), colour: '#ffb3bc' },
+      ];
+    }
+    const scoreLine =
+      outcome.maxScore >= 100
+        ? tr('▶ Replay: {0}/{1} (pre {2} + post {3} + acc {4})', outcome.score, outcome.maxScore, outcome.pre, outcome.post, outcome.acc)
+        : tr('▶ Replay: {0}/{1}', outcome.score, outcome.maxScore);
+    const colour = outcome.isOffAngle || outcome.isUnderswing ? '#ffd166' : '#7df2b8';
+    return [
+      { text: scoreLine, colour, bold: true },
+      { text: tr('Angle: {0} · Timing: {1}', signAngle, timing), colour: '#c5cbd8' },
+    ];
   }
 
   // ----- the mouse -------------------------------------------------------------------------------------
@@ -605,7 +829,7 @@ export class NotesLanes {
         this.drag = { kind: 'wall', from, to: from, lane, lane2: lane };
         return;
       }
-      // (a click puts in a note вЂ” a drag boxes)
+      // (a click puts in a note — a drag boxes)
       this.drag = { kind: 'place', x0: x, y0: y, beat: editor.snapBeat(Math.max(0, beat)), lane, additive: false };
       return;
     }
@@ -717,7 +941,7 @@ export class NotesLanes {
         const item = found.item;
         item.b = round(o.b + shift);
         item.x = o.x + laneShift;
-        // (placed freely вЂ” Noodle's coordinates: moved by as many lanes)
+        // (placed freely — Noodle's coordinates: moved by as many lanes)
         if (o.data !== undefined) {
           const data = structuredClone(o.data);
           item.customData = data;
@@ -834,7 +1058,7 @@ export class NotesLanes {
   }
 }
 
-/** The selected objects mirrored left в†” right: columns, directions, colours (as in ChroMapper). */
+/** The selected objects mirrored left ↔ right: columns, directions, colours (as in ChroMapper). */
 export function mirrorObjects(editor: Editor) {
   const ids = [...editor.noteSelection];
   if (ids.length === 0) return;

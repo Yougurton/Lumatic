@@ -75,6 +75,8 @@ export interface Settings {
   noteHits: boolean;
   /** Where note hit sounds play while previewing: off, Notes tab only, or all modes (Notes, Lights, Scene). */
   noteHitsMode: 'off' | 'notes' | 'all';
+  /** Note hit sound style: 'snap' (0.2.0 percussive snap) or 'classic' (0.1.0 sine blip). */
+  noteHitSound: 'snap' | 'classic';
   /** …how loud (0–1). */
   noteHitVolume: number;
   /** The map checker's rules switched off (their ids). */
@@ -141,6 +143,7 @@ export const DEFAULT_SETTINGS: Settings = {
   eventClicks: false,
   noteHits: true,
   noteHitsMode: 'all',
+  noteHitSound: 'snap',
   noteHitVolume: 0.6,
   disabledChecks: [...MAPCHECK_DEFAULT_DISABLED_CHECKS],
   checkProfile: 'mapcheck',
@@ -176,6 +179,7 @@ try {
   }
   if (stored.noteHitsMode === undefined && stored.noteHits === false) current.noteHitsMode = 'off';
   current.noteHits = current.noteHitsMode !== 'off';
+  if (current.noteHitSound !== 'snap' && current.noteHitSound !== 'classic') current.noteHitSound = DEFAULT_SETTINGS.noteHitSound;
 } catch {
   current = { ...DEFAULT_SETTINGS };
 }

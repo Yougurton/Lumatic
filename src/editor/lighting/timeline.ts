@@ -20,11 +20,13 @@ import { GRIDS, nextGrid } from '../ui/grids';
 import { layerDrum } from '../ui/layer-drum';
 import { AnimLanes, MOTION_NAMES, type AnimHost, type SceneTimelineLine } from '../scene/anim-lanes';
 import { MOTION_KINDS } from '../scene/env-anim';
-import { BoxGroupLanes } from './box-group-lanes';
+import { AXIS_NAMES, BoxGroupLanes, KIND_NAMES } from './box-group-lanes';
 import { colorBlockClips } from './box-group-clips';
-import { splitGroupName, stackBlocks, type BoxGroupBlock, type BoxGroupRow, type GroupNameParts } from './box-groups';
+import { splitGroupName, stackBlocks, type BoxGroupBlock, type BoxGroupKind, type BoxGroupRow, type GroupNameParts } from './box-groups';
 import { renderBoxBlockPanel } from './box-group-inspector';
 import { PreviewBoxGroups } from './box-group-view';
+import { ACTIVE_TAB_ID, BASIC_TAB_ID, GlsTabsBar } from './gls-tabs-bar';
+import { addLaneToGlsTab, allLanesForGroup, prettyGlsGroupName, removeLaneFromGlsTab, sameGlsLane } from './gls-tabs';
 import { NotesLanes, type LaneHost } from '../notes/notes-timeline';
 import { bandOfHz, DEFAULT_LOOK, paintSpectrogram, type Spectrogram, type SpectrogramLook } from '../audio/spectrogram';
 import { drawTimelineEffectChild, timelineClipColor } from './timeline-effect-clips';
@@ -117,7 +119,11 @@ type Drag =
    *  block's end) — or, a Chroma event's, its speed. */
   | { kind: 'barEnd'; blockId: string | null; rawId: string | null; origin: number; to: number }
   /** A ring or zoom pose's mark on its events' row moved along (the pose with it). */
-  | { kind: 'pose'; blockId: string; poseId: string; origin: number; to: number; grab: number; moved: boolean };
+  | { kind: 'pose'; blockId: string; poseId: string; origin: number; to: number; grab: number; moved: boolean }
+  /** Dragging one or more native GLS blocks horizontally along the timeline. */
+  | { kind: 'glsMove'; ids: string[]; grabBeat: number; delta: number; x0: number; moved: boolean }
+  /** Dragging on empty space of a GLS row to paint a simple clip (color) or motion/FX card (rot/trans/fx). */
+  | { kind: 'glsCreate'; row: Extract<Row, { kind: 'box' }>; from: number; to: number; x0: number; moved: boolean };
 
 /** The edge between the rows and the spectrogram is grabbed within this many pixels of it. */
 const SPECTRO_GRIP = 4;
@@ -195,6 +201,7 @@ export class Timeline {
 
   private boxSource: PreviewBoxGroups | null = null;
   private boxLanes: { light: BoxGroupLanes; scene: BoxGroupLanes } | null = null;
+  readonly glsTabsBar: GlsTabsBar | null = null;
 
   private get boxMode() {
     return this.boxView && this.animMode;
@@ -252,30 +259,48 @@ export class Timeline {
 
   private get boxData(): PreviewBoxGroups {
     if (this.boxSource === null) {
-      this.boxSource = new PreviewBoxGroups(this.editor.preview, (beat) => this.editor.seek(beat));
+      this.boxSource = new PreviewBoxGroups(
+        this.editor.preview,
+        (beat) => this.editor.seek(beat),
+        () => ({ base: this.editor.glsBase, delta: this.editor.glsDelta(), chromaGls: this.editor.glsChromaEnabled() }),
+      );
       this.boxSource.onPick = (id) => this.inspectBox(id);
     }
     return this.boxSource;
   }
 
+  private static compactKindBadge(kind: BoxGroupKind, axis?: number): string {
+    if (kind === 'color') return '';
+    const ax = axis !== undefined ? ` ${AXIS_NAMES[axis] ?? String(axis)}` : '';
+    if (kind === 'rotation') return ` · ↻${ax}`;
+    if (kind === 'translation') return ` · ↕${ax}`;
+    return ' · FX';
+  }
   /** The game's name of a group, with its words spaced ("TopConesLocalLeft" → "Top Cones Local Left"). */
   private static prettyGroupName(name: string) {
     return name.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/_/g, ' ');
   }
 
   /** A GLS group's row (and, opened up, one per element): its label from the game's name, its blocks in strips. */
-  private boxGroupRow(row: BoxGroupRow, blocks: BoxGroupBlock[], label: string, depth: number): Row[] {
-    const id = `box:${String(row.group)}`;
-    const expanded = this.boxOpen.has(row.group) && row.count > 0;
-    const shared = { group: row.group, count: row.count, missing: row.missing, blocks };
+  private boxGroupRow(
+    row: BoxGroupRow,
+    blocks: BoxGroupBlock[],
+    label: string,
+    depth: number,
+    boxKind: BoxGroupKind = 'color',
+    boxAxis?: number,
+  ): Row[] {
+    const id = `box:${String(row.group)}:${boxKind}:${boxAxis === undefined ? '' : String(boxAxis)}`;
+    const canExpand = boxKind === 'color' && row.count > 0;
+    const expanded = canExpand && this.boxOpen.has(row.group);
+    const shared = { group: row.group, count: row.count, missing: row.missing, blocks, boxKind, ...(boxAxis !== undefined ? { boxAxis } : {}) };
     const out: Row[] = [{ kind: 'box', key: id, label, expanded, element: null, depth, ...shared }];
     this.boxStacks.set(id, stackBlocks(blocks));
     if (expanded) for (let element = 0; element < row.count; element++) out.push({ kind: 'box', key: `${id}:${String(element)}`, label: `Element ${String(element + 1)}`, expanded: false, element, depth: depth + 1, ...shared });
     return out;
   }
 
-  /** A map block picked on a GLS row (or let go): its properties in the panel on the right, in
-   *  place of the brush. The reading stage shows them read-over — the map's blocks aren't edited yet. */
+  /** A map block picked on a GLS row (or let go): editable properties + "How it's written" JSON in the inspector. */
   private inspectBox(id: string | null) {
     const editor = this.editor;
     if (id === null || editor.glsInspect?.box === true) {
@@ -289,14 +314,78 @@ export class Timeline {
     if (block === undefined) return;
     const row = this.boxData.rows().find((item) => item.group === block.group);
     const label = row === undefined ? `Group ${String(block.group)}` : Timeline.prettyGroupName(row.name !== '' ? row.name : `Group ${String(block.group)}`);
-    editor.glsInspect = { box: true, render: (root) => renderBoxBlockPanel(root, block, label, row?.count ?? 0) };
+    editor.glsInspect = { box: true, render: (root) => renderBoxBlockPanel(root, block, label, row?.count ?? 0, editor) };
     editor.emit('selection');
   }
 
-  /** Every row the timeline shows: the editor's, with the GLS groups that have colour blocks in the map before the closing run of event rows. The groups whose names share a beginning ("TopCones…" → "Top Cones") stand under a category row, as the lights' groups do. */
+  /** Opens the native GLS block editor for any GLS block (promoting simple clips / motion cards if needed). */
+  private openNativeGlsBlock(id: string) {
+    const editor = this.editor;
+    if (id.startsWith('sclip:')) {
+      const promoted = editor.promoteGlsSimpleClip(id.slice('sclip:'.length));
+      if (promoted !== null) editor.nativeGlsEditorHook?.(promoted.id);
+      return;
+    }
+    if (id.startsWith('mcard:')) {
+      const promoted = editor.promoteGlsMotionCard(id.slice('mcard:'.length));
+      if (promoted !== null) editor.nativeGlsEditorHook?.(promoted.id);
+      return;
+    }
+    editor.nativeGlsEditorHook?.(id);
+  }
+
+  /** Every row the timeline shows: on GLS environments uses the active editable GLS tab (including empty lanes and mixed kinds); on classic environments preserves the classic rows. */
   private allRows(): Row[] {
     const editor = this.editor;
     if (this.notesMode || this.animMode || editor.project === null) return editor.rows;
+
+    if (editor.isGlsEnvironment()) {
+      const activeTabId = editor.activeGlsTabId('light');
+      if (activeTabId === BASIC_TAB_ID) {
+        return editor.rows.filter((row) => row.kind === 'raw');
+      }
+      const tabs = editor.glsTabs('light');
+      const activeTab = tabs.find((t) => t.id === activeTabId);
+      const tabSig = activeTab === undefined ? activeTabId : `${activeTab.id}:${activeTab.lanes.map((l) => `${String(l.group)}.${l.kind}.${String(l.axis ?? '')}`).join(',')}`;
+      const key = `gls|${String(editor.preview.boxGroupsVersion)}|${tabSig}|${[...this.boxOpen].join(',')}|${[...this.boxCats].join(',')}`;
+      if (this.boxCache?.key !== key) {
+        this.boxStacks.clear();
+        const boxRowsByGroup = new Map(this.boxData.rows().map((r) => [r.group, r]));
+        const groupsById = new Map(editor.glsGroups().map((g) => [g.id, g]));
+        const rows: Row[] = [];
+
+        if (activeTabId === ACTIVE_TAB_ID || activeTab === undefined) {
+          for (const row of this.boxData.rows()) {
+            for (const lane of row.lanes) {
+              if (lane.blocks.length === 0) continue;
+              const baseName = row.name !== '' ? Timeline.prettyGroupName(row.name) : `Group ${String(row.group)}`;
+              const kindSuffix = Timeline.compactKindBadge(lane.kind, lane.axis);
+              rows.push(...this.boxGroupRow(row, lane.blocks, `${baseName}${kindSuffix}${row.missing ? ' (missing)' : ''}`, 0, lane.kind, lane.axis));
+            }
+          }
+        } else {
+          for (const laneRef of activeTab.lanes) {
+            const boxRow = boxRowsByGroup.get(laneRef.group);
+            const desc = groupsById.get(laneRef.group);
+            const resolvedRow: BoxGroupRow = boxRow ?? {
+              group: laneRef.group,
+              name: desc?.name ?? `Group ${String(laneRef.group)}`,
+              count: desc?.count ?? 0,
+              missing: desc === undefined,
+              lanes: [],
+            };
+            const matching = resolvedRow.lanes.find((l) => l.kind === laneRef.kind && (l.axis ?? -1) === (laneRef.axis ?? -1));
+            const blocks = matching?.blocks ?? [];
+            const baseName = prettyGlsGroupName(resolvedRow.name, resolvedRow.group);
+            const kindSuffix = Timeline.compactKindBadge(laneRef.kind, laneRef.axis);
+            rows.push(...this.boxGroupRow(resolvedRow, blocks, `${baseName}${kindSuffix}${resolvedRow.missing ? ' (missing)' : ''}`, 0, laneRef.kind, laneRef.axis));
+          }
+        }
+        this.boxCache = { key, rows };
+      }
+      return this.boxCache.rows;
+    }
+
     const key = `${String(editor.preview.boxGroupsVersion)}|${[...this.boxOpen].join(',')}|${[...this.boxCats].join(',')}`;
     if (this.boxCache?.key !== key) {
       this.boxStacks.clear();
@@ -312,7 +401,6 @@ export class Timeline {
         if (blocks.length === 0) continue;
         flat.push({ row, blocks, parts: row.name === '' ? null : splitGroupName(row.name) });
       }
-      // (a category only where several groups share its beginning — "Top Cones" of Left/Right, Local/Global)
       const categories = new Map<string, flatRow[]>();
       for (const item of flat) {
         if (item.parts === null) continue;
@@ -333,7 +421,6 @@ export class Timeline {
         }
         const open = this.boxCats.has(item.parts.base);
         rows.push({ kind: 'box', key: `boxcat:${item.parts.base}`, group: -1, label: item.parts.base, count: siblings.length, missing: false, blocks: [], expanded: open, element: null, depth: 0, category: true });
-        // (every group of the category stands under it, open or folded — not a category of its own)
         for (const sibling of siblings) placed.add(sibling);
         if (open) for (const sibling of siblings) rows.push(...this.boxGroupRow(sibling.row, sibling.blocks, `${sibling.parts!.sub}${sibling.row.missing ? ' (not in the environment)' : ''}`, 1));
       }
@@ -341,7 +428,6 @@ export class Timeline {
     }
     const merged = this.boxMerged;
     if (merged === null || merged.base !== editor.rows || merged.length !== editor.rows.length || merged.box !== this.boxCache.rows) {
-      // (the rows the editor ends with — Color boost, the rings' and lasers' events, BPM change — stay the last)
       let tail = editor.rows.length;
       while (tail > 0 && (editor.rows[tail - 1]!.kind === 'raw' || editor.rows[tail - 1]!.kind === 'poses')) tail--;
       this.boxMerged = { base: editor.rows, length: editor.rows.length, box: this.boxCache.rows, rows: [...editor.rows.slice(0, tail), ...this.boxCache.rows, ...editor.rows.slice(tail)] };
@@ -430,7 +516,7 @@ export class Timeline {
     const { sorted, ends, prefixMaxEnd } = this.boxRowIndex(row);
     const n = sorted.length;
     if (n === 0) return;
-    const stacks = this.boxStacks.get(`box:${String(row.group)}`);
+    const stacks = this.boxStacks.get(row.key);
     const from = this.xToBeat(GUTTER);
     const to = this.xToBeat(this.width);
     // Binary search for first index i where prefixMaxEnd[i] >= from
@@ -442,19 +528,24 @@ export class Timeline {
       else hi = mid;
     }
     const pickedId = this.boxData.picked();
+    const glsSel = this.editor.glsSelected;
+    const glsMoveDelta = this.drag?.kind === 'glsMove' && this.drag.moved ? this.drag.delta : 0;
+    const glsMovingIds = this.drag?.kind === 'glsMove' && this.drag.moved ? new Set(this.drag.ids) : null;
     const pxPerBeat = this.pxPerBeat;
     const tinyCols = new Map<number, number>();
     for (let i = lo; i < n; i++) {
       const block = sorted[i]!;
-      if (block.beat > to) break;
-      const end = ends[i]!;
+      const shift = glsMovingIds?.has(block.id) ? glsMoveDelta : 0;
+      const startBeat = Math.max(0, block.beat + shift);
+      if (startBeat > to && shift === 0) break;
+      const end = Math.max(startBeat, ends[i]! + shift);
       if (end < from) continue;
       const lane = row.element === null ? (stacks?.get(block.id) ?? { index: 0, of: 1 }) : { index: 0, of: 1 };
-      const x = this.beatToX(block.beat);
-      const w = Math.max(2, (end - block.beat) * pxPerBeat);
+      const x = this.beatToX(startBeat);
+      const w = Math.max(4, (end - startBeat) * pxPerBeat);
       const y = top + (height * lane.index) / lane.of + 2;
       const h = height / lane.of - 4;
-      const picked = pickedId === block.id;
+      const picked = pickedId === block.id || glsSel.has(block.id);
       if (w < 4 && !picked) {
         const col = Math.floor(x);
         if (tinyCols.get(lane.index) === col) continue;
@@ -464,8 +555,43 @@ export class Timeline {
     }
   }
 
-  private drawBoxBlock(row: Extract<Row, { kind: 'box' }>, block: BoxGroupBlock, x: number, y: number, w: number, h: number, picked = this.boxData.picked() === block.id) {
+  private drawBoxBlock(row: Extract<Row, { kind: 'box' }>, block: BoxGroupBlock, x: number, y: number, w: number, h: number, picked = this.boxData.picked() === block.id || this.editor.glsSelected.has(block.id)) {
     const ctx = this.context;
+    if (block.kind !== 'color') {
+      const palette: Record<BoxGroupKind, [string, string]> = {
+        color: ['#e58cff', '#341f3c'],
+        rotation: ['#ffb45a', '#352616'],
+        translation: ['#6aa6ff', '#16253b'],
+        fx: ['#7fdc9a', '#153020'],
+      };
+      const [stroke, fill] = palette[block.kind];
+      ctx.fillStyle = fill;
+      ctx.fillRect(x, y, Math.max(4, w), h);
+      ctx.fillStyle = stroke;
+      ctx.fillRect(x, y, Math.min(3, Math.max(2, w)), h);
+      ctx.strokeStyle = picked ? '#ffffff' : stroke;
+      ctx.lineWidth = picked ? 2 : 1;
+      ctx.strokeRect(x + 0.5, y + 0.5, Math.max(4, w) - 1, h - 1);
+      if (w > 26 && h >= 12) {
+        const ev = block.boxes[0]?.events[block.boxes[0].events.length - 1] as { rotation?: number; translation?: number; value?: number } | undefined;
+        const val =
+          block.kind === 'rotation'
+            ? `${String(Math.round((ev?.rotation ?? 0) * 10) / 10)}°`
+            : block.kind === 'translation'
+              ? String(Math.round((ev?.translation ?? 0) * 100) / 100)
+              : String(Math.round((ev?.value ?? 0) * 100) / 100);
+        const label = block.boxes.length > 1 ? `${val} ×${String(block.boxes.length)}` : val;
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(x + 3, y, Math.max(0, w - 6), h);
+        ctx.clip();
+        ctx.font = '600 10px ui-monospace, Consolas, monospace';
+        ctx.fillStyle = '#eef2fb';
+        ctx.fillText(label, x + 5, y + h - Math.max(3, (h - 10) * 0.5));
+        ctx.restore();
+      }
+      return;
+    }
     const clips = this.boxClips(block, row.count, row.element);
     const first = clips[0];
     if (w < 16) {
@@ -546,10 +672,10 @@ export class Timeline {
     }
   }
 
-  /** A click on a GLS group's row: the block under it picked (the song goes to its start), or none. */
-  private pickBox(row: Extract<Row, { kind: 'box' }>, x: number) {
+  /** Finds the GLS block under `x` on a GLS row (null if empty space). */
+  private boxBlockAt(row: Extract<Row, { kind: 'box' }>, x: number): BoxGroupBlock | null {
     const beat = this.xToBeat(x);
-    const slack = 3 / this.pxPerBeat;
+    const slack = 4 / this.pxPerBeat;
     const { sorted, ends, prefixMaxEnd } = this.boxRowIndex(row);
     const n = sorted.length;
     let lo = 0;
@@ -565,7 +691,27 @@ export class Timeline {
       if (block.beat > beat + slack) break;
       if (ends[i]! >= beat - slack) hit = block;
     }
-    this.boxData.pick(hit?.id ?? null, hit?.beat ?? null);
+    return hit;
+  }
+
+  /** A click on a GLS group's row: returns the block under it (selecting + inspecting it), or null. */
+  private pickBox(row: Extract<Row, { kind: 'box' }>, x: number, additive = false): BoxGroupBlock | null {
+    const hit = this.boxBlockAt(row, x);
+    if (hit === null) {
+      if (!additive) {
+        this.editor.glsSelected.clear();
+        this.boxData.pick(null, null);
+      }
+      return null;
+    }
+    if (additive) {
+      if (this.editor.glsSelected.has(hit.id)) this.editor.glsSelected.delete(hit.id);
+      else this.editor.glsSelected.add(hit.id);
+    } else if (!this.editor.glsSelected.has(hit.id)) {
+      this.editor.glsSelected = new Set([hit.id]);
+    }
+    this.boxData.pick(hit.id, hit.beat);
+    return hit;
   }
 
   constructor(private readonly editor: Editor, root: HTMLElement) {
@@ -622,6 +768,10 @@ export class Timeline {
       snapView: (beat: number) => timeline.snapView(beat),
       gridStep: () => Math.max(1 / 64, timeline.editor.viewSnap ?? (timeline.editor.snap || 0.25)),
     };
+    const tabsBarEl = root.querySelector<HTMLElement>('#gls-tabs-bar');
+    if (tabsBarEl !== null) {
+      this.glsTabsBar = new GlsTabsBar(editor, tabsBarEl, () => this.boxData.blocks());
+    }
     this.lanes = new NotesLanes(laneHost);
     this.anim = new AnimLanes(animHost);
     this.headers = root.querySelector<HTMLElement>('#track-headers')!;
@@ -1251,6 +1401,20 @@ export class Timeline {
         ctx.fillRect(this.barHint.x, this.barHint.y - 13, w, 18);
         ctx.fillStyle = '#ffe9a8';
         ctx.fillText(this.barHint.text, this.barHint.x + 5, this.barHint.y);
+      }
+      if (this.drag?.kind === 'glsCreate' && this.drag.moved) {
+        const item = this.layout().find((entry) => entry.row.key === (this.drag as { row: Row }).row.key);
+        if (item !== undefined) {
+          const a = Math.min(this.drag.from, this.drag.to);
+          const b = Math.max(this.drag.from, this.drag.to);
+          const x = this.beatToX(a);
+          const w = Math.max(6, (b - a) * this.pxPerBeat);
+          ctx.fillStyle = this.drag.row.boxKind === 'rotation' ? 'rgba(255,180,90,0.32)' : this.drag.row.boxKind === 'translation' ? 'rgba(106,166,255,0.32)' : this.drag.row.boxKind === 'fx' ? 'rgba(127,220,154,0.32)' : 'rgba(229,140,255,0.32)';
+          ctx.fillRect(x, item.top + 2, w, item.height - 4);
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(x + 0.5, item.top + 2.5, w - 1, item.height - 5);
+        }
       }
       if (this.drag?.kind === 'box') {
         const { x0, y0, x1, y1 } = this.drag;
@@ -3505,10 +3669,49 @@ export class Timeline {
           text(row.label, 'th-name'),
           text(row.count > 0 ? String(row.count) : '', 'th-count'),
         );
-        item.title = row.missing ? 'This light group is missing from the environment: its map blocks light nothing' : 'Game light group (GLS). Click — flash all its lights in 3D; ▸ expands the group by element';
+        item.title = row.missing
+          ? 'This light group is missing from the environment: its map blocks light nothing'
+          : 'Game light group (GLS). Click — flash in 3D · Right-click — tab lanes & actions';
         item.addEventListener('click', () => {
           if (row.missing) return;
           editor.flashLights(Array.from({ length: row.count }, (_, id) => ({ kind: 'light', type: row.group, id })));
+        });
+        item.addEventListener('contextmenu', (event) => {
+          event.preventDefault();
+          const mode: 'light' | 'scene' = this.animMode ? 'scene' : 'light';
+          const activeId = editor.activeGlsTabId(mode);
+          const activeTab = editor.glsTabs(mode).find((t) => t.id === activeId);
+          const desc = editor.glsGroups().find((g) => g.id === row.group);
+          const laneRef = { group: row.group, kind: row.boxKind ?? 'color', ...(row.boxAxis !== undefined ? { axis: row.boxAxis } : {}) };
+          const items: (MenuItem | null)[] = [
+            {
+              label: tr('New GLS block at playhead'),
+              action: () => {
+                const created = editor.createGlsBlock(laneRef.kind, laneRef.group, editor.playhead(), laneRef.axis ?? 0);
+                if (created !== null) editor.nativeGlsEditorHook?.(created.id);
+              },
+            },
+          ];
+          if (activeTab !== undefined && activeTab.system === undefined) {
+            if (desc !== undefined) {
+              const more = allLanesForGroup(desc).filter((l) => !activeTab.lanes.some((existing) => sameGlsLane(existing, l)));
+              if (more.length > 0) {
+                items.push(null, { label: tr('Add lane to this tab'), heading: true });
+                for (const l of more) {
+                  const ax = l.axis !== undefined ? ` ${AXIS_NAMES[l.axis] ?? String(l.axis)}` : '';
+                  items.push({
+                    label: `+ ${tr(KIND_NAMES[l.kind])}${ax}`,
+                    action: () => editor.updateGlsTabs(mode, (cur) => addLaneToGlsTab(cur, activeTab.id, l)),
+                  });
+                }
+              }
+            }
+            items.push(null, {
+              label: tr('Remove lane from this tab'),
+              action: () => editor.updateGlsTabs(mode, (cur) => removeLaneFromGlsTab(cur, activeTab.id, laneRef)),
+            });
+          }
+          showMenu(event.clientX, event.clientY, items);
         });
       } else {
         item.textContent = row.label;
@@ -3658,6 +3861,38 @@ export class Timeline {
           return;
         }
         if (this.notesMode) return;
+        const boxRowCtx = this.rowAt(y)?.row;
+        if (boxRowCtx?.kind === 'box' && boxRowCtx.category !== true) {
+          const hitBlock = this.boxBlockAt(boxRowCtx, x);
+          const beatAt = Math.max(0, this.snapView(this.xToBeat(x)));
+          if (hitBlock !== null) {
+            if (!this.editor.glsSelected.has(hitBlock.id)) this.pickBox(boxRowCtx, x, false);
+            const ids = [...this.editor.glsSelected];
+            showMenu(event.clientX, event.clientY, [
+              { label: tr('Edit Boxes (GLS Editor)'), action: () => this.openNativeGlsBlock(hitBlock.id) },
+              { label: tr('Duplicate'), hint: 'Ctrl+D', action: () => this.editor.duplicateGlsBlocks(ids, Math.max(this.editor.snap, 1)) },
+              { label: tr('Copy'), hint: 'Ctrl+C', action: () => void this.editor.copyGlsBlocks(ids) },
+              null,
+              { label: tr('Delete'), hint: 'Del', action: () => this.editor.deleteGlsBlocks(ids) },
+            ]);
+          } else {
+            const laneKind = boxRowCtx.boxKind ?? 'color';
+            const laneAxis = boxRowCtx.boxAxis ?? 0;
+            showMenu(event.clientX, event.clientY, [
+              {
+                label: tr('New GLS block here'),
+                action: () => {
+                  const created = this.editor.createGlsBlock(laneKind, boxRowCtx.group, beatAt, laneAxis);
+                  if (created !== null) this.editor.nativeGlsEditorHook?.(created.id);
+                },
+              },
+              ...(this.editor.glsClipboard !== null
+                ? [{ label: tr('Paste GLS blocks here'), hint: 'Ctrl+V', action: () => void this.editor.pasteGlsBlocks(beatAt, boxRowCtx.group) }]
+                : []),
+            ]);
+          }
+          return;
+        }
         const hit = this.hit(x, y);
         if (hit !== null && this.editor.selection.has(hitId(hit))) this.selectionMenu(event.clientX, event.clientY, 'clip' in hit ? hit.clip : null);
         else if (hit === null) this.pasteMenu(event.clientX, event.clientY, x, y);
@@ -3824,10 +4059,18 @@ export class Timeline {
         this.needsDraw = true;
         return;
       }
-      // (a GLS group's row: its block picked, the song taken to it)
+      // GLS row interaction: click/drag block to select & move; drag empty space to paint simple clip or motion/FX card
       const boxRow = this.rowAt(y)?.row;
       if (boxRow?.kind === 'box' && event.button === 0) {
-        this.pickBox(boxRow, x);
+        if (boxRow.category === true) return;
+        const hitBlock = this.pickBox(boxRow, x, event.ctrlKey || event.metaKey || event.shiftKey);
+        if (hitBlock !== null) {
+          const ids = this.editor.glsSelected.has(hitBlock.id) ? [...this.editor.glsSelected] : [hitBlock.id];
+          this.drag = { kind: 'glsMove', ids, grabBeat: this.xToBeat(x), delta: 0, x0: x, moved: false };
+        } else {
+          const start = Math.max(0, this.snapView(this.xToBeat(x)));
+          this.drag = { kind: 'glsCreate', row: boxRow, from: start, to: start, x0: x, moved: false };
+        }
         this.needsDraw = true;
         return;
       }
@@ -3913,6 +4156,18 @@ export class Timeline {
       const flag = y < RULER_H ? this.bookmarkAt(x, y) : null;
       if (flag !== null) {
         void ask('Bookmark name', flag.name).then((name) => name !== null && this.editor.updateBookmark(flag.id, (item) => (item.name = name)));
+        return;
+      }
+      const dblBoxRow = this.rowAt(y)?.row;
+      if (dblBoxRow?.kind === 'box' && dblBoxRow.category !== true) {
+        const hitBlock = this.boxBlockAt(dblBoxRow, x);
+        if (hitBlock !== null) {
+          this.openNativeGlsBlock(hitBlock.id);
+        } else {
+          const beatAt = Math.max(0, this.snapView(this.xToBeat(x)));
+          const created = this.editor.createGlsBlock(dblBoxRow.boxKind ?? 'color', dblBoxRow.group, beatAt, dblBoxRow.boxAxis ?? 0);
+          if (created !== null) this.editor.nativeGlsEditorHook?.(created.id);
+        }
         return;
       }
       const hit = this.hit(x, y);
@@ -4025,6 +4280,15 @@ export class Timeline {
         // (as a tape: dragged left, the song goes on)
         if (Math.abs(x - drag.x0) > 3) drag.moved = true;
         if (drag.moved) this.editor.seek(Math.max(0, drag.beat0 - (x - drag.x0) / this.pxPerBeat));
+      } else if (drag.kind === 'glsMove') {
+        if (Math.abs(x - drag.x0) > 4) drag.moved = true;
+        if (drag.moved) {
+          const rawDelta = beat - drag.grabBeat;
+          drag.delta = event.altKey ? rawDelta : snap(rawDelta);
+        }
+      } else if (drag.kind === 'glsCreate') {
+        drag.to = Math.max(0, snap(beat));
+        if (Math.abs(x - drag.x0) > 4) drag.moved = true;
       } else if (drag.kind === 'create') {
         drag.to = snap(beat);
         if (Math.abs(x - drag.x0) > 4) drag.moved = true;
@@ -4304,6 +4568,50 @@ export class Timeline {
         } else {
           const clip = this.editor.newClipForRow(row, a, end);
           if (clip !== null) this.editor.addClip(clip);
+        }
+      } else if (drag.kind === 'glsMove') {
+        if (drag.moved && Math.abs(drag.delta) > 1e-6) {
+          this.editor.moveGlsBlocks(drag.ids, drag.delta);
+        }
+      } else if (drag.kind === 'glsCreate') {
+        if (drag.moved) {
+          const a = Math.min(drag.from, drag.to);
+          const b = Math.max(drag.from, drag.to);
+          const len = Math.max(this.editor.snap || 0.25, b - a);
+          const laneKind = drag.row.boxKind ?? 'color';
+          if (laneKind === 'color') {
+            const brush = this.editor.brush;
+            const created = this.editor.addGlsSimpleClip({
+              group: drag.row.group,
+              element: drag.row.element,
+              start: a,
+              end: a + len,
+              color: { ...brush.color },
+              endColor: null,
+              startMode: brush.startMode === 'fade' ? 'flash' : brush.startMode,
+              fadeIn: brush.fadeIn,
+              endMode: brush.endMode,
+              strobe: 0,
+            });
+            if (created !== null) this.boxData.pick(`sclip:${created.id}`, created.start);
+          } else {
+            const created = this.editor.addGlsMotionCard({
+              group: drag.row.group,
+              kind: laneKind,
+              axis: drag.row.boxAxis ?? 0,
+              beat: a,
+              duration: len,
+              preset: 'set',
+              value: laneKind === 'rotation' ? 45 : laneKind === 'translation' ? 0.5 : 1,
+              spread: 0,
+              loops: 0,
+              direction: 0,
+              easing: 3,
+              flip: false,
+              reverse: false,
+            });
+            if (created !== null) this.boxData.pick(`mcard:${created.id}`, created.beat);
+          }
         }
       } else if (drag.kind === 'box') {
         const beats = [this.xToBeat(Math.min(drag.x0, drag.x1)), this.xToBeat(Math.max(drag.x0, drag.x1))];

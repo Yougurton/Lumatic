@@ -12,7 +12,8 @@ import { log, logFolder } from './log';
 import { copyMapToWip, gameInstallations, mapLibraryKind, readMapCover, scanMapLibrary } from './map-library';
 import { findAdbServices } from './mdns';
 import { PreviewWindowManager } from './preview-window';
-import { connect, devices, disconnect, discover, downloadAdb, enableWifi, findAdb, pair, upload, type UploadOptions } from './quest';
+import { connect, devices, disconnect, discover, downloadAdb, enableWifi, findAdb, listQuestReplays, pair, pullQuestReplay, upload, type UploadOptions } from './quest';
+import { listLocalReplays, pickReplayFile, readLocalReplay } from './replay-files';
 
 /**
  * Lumatic's window (the editor was called ChroEditor before). The page (dist/) is served from app://local so it can fetch its environment
@@ -389,6 +390,16 @@ void app.whenReady().then(() => {
     if (!allowed(options.folder)) throw new Error('not an opened folder');
     return upload(options, (text) => event.sender.send('quest-progress', text));
   });
+  ipcMain.handle('replay-quest-list', (_event, serial: string) => listQuestReplays(serial));
+  ipcMain.handle('replay-quest-pull', async (_event, serial: string, remotePath: string) => {
+    const bytes = await pullQuestReplay(serial, remotePath);
+    return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+  });
+  ipcMain.handle('replay-local-list', (_event, gameFolder: string) => listLocalReplays(gameFolder));
+  ipcMain.handle('replay-local-read', (_event, filePath: string, gameFolder: string) => readLocalReplay(filePath, gameFolder));
+  ipcMain.handle('replay-pick-file', (event) =>
+    pickReplayFile(BrowserWindow.fromWebContents(event.sender), say('Выбрать файл реплея (.bsor / .dat)', 'Choose replay file (.bsor / .dat)')),
+  );
   ipcMain.on('set-language', (_event, language: string) => {
     english = language === 'en';
   });

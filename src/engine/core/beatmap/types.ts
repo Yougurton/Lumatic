@@ -111,6 +111,7 @@ export interface FloatFxEvent {
   value: number;
   easing: number;
   usePrevious: number;
+  customData?: BeatmapCustomData;
 }
 
 export interface EventBox<T> {
@@ -122,6 +123,7 @@ export interface EventBox<T> {
   affectFirst: number;
   easing: number;
   events: T[];
+  customData?: BeatmapCustomData;
 }
 
 export type LightColorEventBox = EventBox<LightColorEvent>;

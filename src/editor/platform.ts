@@ -203,6 +203,13 @@ interface NativeApi {
     cover(file: string, gameFolder: string): Promise<string | null>;
     copy(folder: string, gameFolder: string): Promise<{ path: string; files: string[] }>;
   };
+  replays?: {
+    questList(serial: string): Promise<QuestReplayEntry[]>;
+    questPull(serial: string, remotePath: string): Promise<ArrayBuffer>;
+    localList(gameFolder: string): Promise<LocalReplayEntry[]>;
+    localRead(filePath: string, gameFolder: string): Promise<ArrayBuffer>;
+    pickFile(): Promise<{ name: string; data: ArrayBuffer } | null>;
+  };
   /** The folders opened before (newest first). */
   recentFolders(): Promise<string[]>;
   openRecent(path: string): Promise<{ path: string; files: string[] } | null>;
@@ -243,6 +250,23 @@ export interface ImportedEnvironment {
   groups: number;
   notUnderstood: [string, number][];
   gameVersion: string;
+}
+
+export interface QuestReplayEntry {
+  path: string;
+  name: string;
+  source: 'BeatLeader' | 'Replay' | 'ScoreSaber';
+  modified: number;
+  size: number;
+}
+
+export interface LocalReplayEntry {
+  path: string;
+  name: string;
+  source: 'BeatLeader' | 'ScoreSaber';
+  gameVersion: string;
+  modified: number;
+  size: number;
 }
 
 /** The game's environments in the desktop app (undefined in a browser). */

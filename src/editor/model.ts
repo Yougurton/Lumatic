@@ -2,6 +2,8 @@
 import type { AiProvenance } from './map/ai-provenance';
 import type { EnvironmentFragment, EnvironmentMods } from './scene/environment-mods';
 import type { Effect } from './lighting/effects';
+import type { GlsDeltaState } from './lighting/gls-document';
+import type { GlsTabsProjectState } from './lighting/gls-tabs';
 import type { RingBlock } from './lighting/rings';
 import type { SceneEffectPreset } from './scene/scene-presets';
 
@@ -148,6 +150,12 @@ export interface Project {
   confirmedBpmChange?: boolean;
   /** Provenance tracking for MCP/AI-assisted edits vs manual edits (persisted & mirrored to Info.dat). */
   aiProvenance?: AiProvenance;
+  /** Native Beat Saber GLS edits, simple clips, motion cards, custom timeline tabs, and ChromaGLS toggle. */
+  gls?: {
+    delta?: GlsDeltaState;
+    tabs?: GlsTabsProjectState;
+    chromaGls?: boolean;
+  };
 }
 
 /** A named place in the song (Beat Saber editors' bookmarks: v2 `_bookmarks`, v3 `bookmarks`). */

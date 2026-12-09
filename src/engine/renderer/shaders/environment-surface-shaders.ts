@@ -476,6 +476,7 @@ varying vec4 vVertexColor;
 ${BASE_COLOR_CHUNK}
 ${ACES_CHUNK}
 ${FOG_CHUNK}
+${DXT5_NORMAL_CHUNK}
 ${REFLECTION_PROBE_CHUNK}
 float chroDiffuseTerm(vec3 normal, vec3 lightDirection) {
   return max(dot(normal, lightDirection), 0.0)
@@ -542,20 +543,31 @@ void main() {
   albedo *= vVertexColor.rgb;
   #endif
   #endif
+  float groundFade = 1.0;
+  if (_GroundFadeEnabled != 0.0 && _WorkbenchShading < 0.5) {
+    groundFade = 1.0 - clamp(-vWorldPos.y * _GroundFadeScale + _GroundFadeOffset, 0.0, 1.0);
+    albedo *= groundFade;
+  }
   vec3 normal = normalize(vWorldNormal);
   #ifdef NORMAL_TEXTURE
-  vec3 mappedNormal = texture2D(
+  vec4 packedNormal = texture2D(
     _NormalTexture,
     vUv * _NormalTextureScale + _NormalTextureOffset
-  ).xyz * 2.0 - 1.0;
-  mappedNormal.xy *= _NormalScale;
+  );
+  vec2 mappedXy = chroDxt5NormalXY(packedNormal);
+  float mappedZ = sqrt(max(1.0 - min(dot(mappedXy, mappedXy), 1.0), 0.0));
+  vec3 mappedNormal = vec3(mappedXy * _NormalScale, mappedZ);
   vec3 positionDx = dFdx(vWorldPos);
   vec3 positionDy = dFdy(vWorldPos);
   vec2 uvDx = dFdx(vUv);
   vec2 uvDy = dFdy(vUv);
-  vec3 tangent = normalize(positionDx * uvDy.y - positionDy * uvDx.y);
-  vec3 bitangent = normalize(-positionDx * uvDy.x + positionDy * uvDx.x);
-  normal = normalize(mat3(tangent, bitangent, normal) * mappedNormal);
+  vec3 rawTangent = positionDx * uvDy.y - positionDy * uvDx.y;
+  vec3 rawBitangent = -positionDx * uvDy.x + positionDy * uvDx.x;
+  if (dot(rawTangent, rawTangent) > 1e-12 && dot(rawBitangent, rawBitangent) > 1e-12) {
+    vec3 tangent = normalize(rawTangent);
+    vec3 bitangent = normalize(rawBitangent);
+    normal = normalize(mat3(tangent, bitangent, normal) * mappedNormal);
+  }
   #endif
   vec3 viewDirection = normalize(cameraPosition - vWorldPos);
   float metallic = _Metallic;
@@ -628,7 +640,7 @@ void main() {
   if (_SpecularEnabled != 0.0) {
     calculated += specularLight * _SpecularIntensity;
   }
-  calculated += max(_NominalDiffuseLevel * albedo, vec3(_AmbientMinimalValue)) * _AmbientMultiplier;
+  calculated += max(_NominalDiffuseLevel * albedo, vec3(_AmbientMinimalValue) * groundFade) * _AmbientMultiplier;
   #ifdef REFLECTION_PROBE
   vec3 reflectedView = reflect(-viewDirection, normal);
   float roughness = 1.0 - smoothness;
@@ -639,7 +651,7 @@ void main() {
     reflection *= mix(vec3(1.0), albedo, metallic);
     #endif
   float reflectionWeight = smoothness * mix(0.4, 2.0, metallic);
-  calculated += reflection * reflectionWeight * _ReflectionIntensity;
+  calculated += reflection * reflectionWeight * _ReflectionIntensity * groundFade;
   #endif
   if (_WorkbenchShading > 0.5) {
     // Static uniform studio fill light: keeps all surface textures (diffuse, normal, dirt/occlusion,
@@ -841,9 +853,6 @@ void main() {
   #ifdef VERTEX_EMISSION_MAIN_EFFECT
   color.a += vVertexColor.a * vVertexColor.a * _EmissionColorAlpha * _VertexEmissionBloomIntensity;
   #endif
-  if (_GroundFadeEnabled != 0.0 && _WorkbenchShading < 0.5) {
-    color *= clamp((vWorldPos.y + _GroundFadeOffset) * _GroundFadeScale, 0.0, 1.0);
-  }
   #ifndef TONE_MAP_BEFORE_EMISSION
   color.rgb = chroToneMap(color.rgb);
   #endif

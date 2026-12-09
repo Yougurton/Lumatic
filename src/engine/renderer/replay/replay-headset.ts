@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Derived from ChroViewer (GPL-2.0-only, © Umbranoxio), modified for Lumatic
-import { Result } from 'better-result';
-import { Group, Mesh, ShaderMaterial, type BufferGeometry, type Material, type Vector3 } from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { z } from 'zod';
+import { BoxGeometry, Group, Mesh, ShaderMaterial, type BufferGeometry, type Vector3 } from 'three';
 
 import type { Rgb } from '../../core/colors';
 import type { FogUniforms } from '../bloomfog/pipeline';
@@ -30,8 +27,6 @@ const DEFAULT_HEADSET_SURFACE: HeadsetSurface = {
   smoothness: 0.55,
   specularIntensity: 0.2,
 };
-
-const meshSchema = z.custom<Mesh>((value) => value instanceof Mesh);
 
 const HEADSET_SURFACES = new Map<string, HeadsetSurface>(
   Object.entries({
@@ -187,50 +182,28 @@ export class ReplayHeadset {
   ) {}
 
   async load() {
-    const result = await Result.tryPromise(() =>
-      new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/vr-headset.glb`),
-    );
-    if (result.isErr()) {
-      if (!this.disposed) console.error('replay headset failed to load', result.error);
-      return;
-    }
+    if (this.disposed || this.root.children.length > 0) return;
+    // Build a clean procedural VR headset silhouette so replays render head pose without
+    // requiring an external .glb asset (zero network requests or missing-file console errors).
+    const bodyGeo = new BoxGeometry(0.19, 0.105, 0.11);
+    const visorGeo = new BoxGeometry(0.175, 0.082, 0.014);
+    const strapGeo = new BoxGeometry(0.205, 0.032, 0.17);
+    const bodyMat = createReplaySurfaceMaterial(this.fog, this.directionalLights, DEFAULT_HEADSET_SURFACE);
+    const visorMat = createReplaySurfaceMaterial(this.fog, this.directionalLights, HEADSET_SURFACES.get('Lens') ?? DEFAULT_HEADSET_SURFACE);
+    const strapMat = createReplaySurfaceMaterial(this.fog, this.directionalLights, HEADSET_SURFACES.get('Strap') ?? DEFAULT_HEADSET_SURFACE);
 
-    const gltf = result.value;
-    const geometries = new Set<BufferGeometry>();
-    const sourceMaterials = new Set<Material>();
-    const materials = new Map<string, ShaderMaterial>();
-    const fog = this.fog;
-    const directionalLights = this.directionalLights;
-    function materialFor(source: Material) {
-      sourceMaterials.add(source);
-      const existing = materials.get(source.name);
-      if (existing !== undefined) return existing;
-      const surface = HEADSET_SURFACES.get(source.name) ?? DEFAULT_HEADSET_SURFACE;
-      const material = createReplaySurfaceMaterial(fog, directionalLights, surface);
-      material.name = source.name;
-      materials.set(source.name, material);
-      return material;
-    }
-    gltf.scene.traverse((object) => {
-      const mesh = meshSchema.safeParse(object);
-      if (!mesh.success) return;
-      geometries.add(mesh.data.geometry);
-      mesh.data.material = Array.isArray(mesh.data.material)
-        ? mesh.data.material.map(materialFor)
-        : materialFor(mesh.data.material);
-    });
-    for (const material of sourceMaterials) material.dispose();
-    gltf.scene.name = 'ReplayHeadset';
-    gltf.scene.rotation.y = Math.PI / 2;
-    gltf.scene.scale.setScalar(0.22);
-    if (this.disposed) {
-      for (const geometry of geometries) geometry.dispose();
-      for (const material of materials.values()) material.dispose();
-      return;
-    }
-    this.root.add(gltf.scene);
-    this.geometries.push(...geometries);
-    this.materials.push(...materials.values());
+    const group = new Group();
+    group.name = 'ReplayHeadset';
+    const body = new Mesh(bodyGeo, bodyMat);
+    const visor = new Mesh(visorGeo, visorMat);
+    visor.position.set(0, 0, -0.056);
+    const strap = new Mesh(strapGeo, strapMat);
+    strap.position.set(0, 0.005, 0.065);
+    group.add(body, visor, strap);
+
+    this.root.add(group);
+    this.geometries.push(bodyGeo, visorGeo, strapGeo);
+    this.materials.push(bodyMat, visorMat, strapMat);
     this.refreshMirrorMaterials();
   }
 

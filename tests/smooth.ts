@@ -29,7 +29,8 @@ let head = 8;
 const seen: number[] = [];
 const editor = { snap: 0.25, endBeat: 400, isPlaying: () => false, playhead: () => head, seek: (beat: number) => { head = beat; seen.push(beat); }, stepSnap: () => undefined } as never;
 new SmoothScroll(editor, canvas, () => true);
-const wheel = (deltaY: number) => listener!({ deltaY, deltaMode: 0, ctrlKey: false, metaKey: false, defaultPrevented: false, preventDefault: () => undefined } as unknown as WheelEvent);
+const wheel = (deltaY: number, shiftKey = false) =>
+  listener!({ deltaY, deltaMode: 0, ctrlKey: false, metaKey: false, shiftKey, defaultPrevented: false, preventDefault: () => undefined } as unknown as WheelEvent);
 /** Runs the frames (60 a second) for `seconds`. */
 const run = (seconds: number) => {
   for (let k = 0; k < seconds * 60; k++) {
@@ -39,11 +40,14 @@ const run = (seconds: number) => {
   }
 };
 
+const STEP = 1 / 32;
+const FINE = 1 / 64;
+
 wheel(-100);
 run(1.5);
-check('one notch: exactly one grid step', Math.abs(head - 8.25) < 1e-9, head);
+check('one notch: fixed 1/32 step independent of 1/4 grid', Math.abs(head - (8 + STEP)) < 1e-9, head);
 const steps = seen.slice(1).map((beat, k) => beat - seen[k]!);
-check('smooth: many small moves', seen.length > 6 && Math.max(...steps) < 0.1, { frames: seen.length, most: Math.max(...steps) });
+check('smooth: many small moves', seen.length > 6 && Math.max(...steps) < 0.02, { frames: seen.length, most: Math.max(...steps) });
 check('no going back while gliding on', steps.every((step) => step >= -1e-9), steps.filter((step) => step < 0));
 
 const from = head;
@@ -52,19 +56,25 @@ for (let k = 0; k < 6; k++) {
   run(0.06);
 }
 run(3);
-check('quick notches: further than a step each', head - from > 6 * 0.25 + 1e-9, head - from);
-check('settled on the grid', Math.abs(head / 0.25 - Math.round(head / 0.25)) < 1e-9, head);
+check('quick notches: further than a step each', head - from > 6 * STEP + 1e-9, head - from);
+check('settled on the 1/32 step', Math.abs(head / STEP - Math.round(head / STEP)) < 1e-9, head);
 
-// a notch with the grid at 1/8: an eighth
-(editor as { snap: number }).snap = 0.125;
+// changing the timeline grid does not affect SmoothScroll's fixed 1/32 step
+(editor as { snap: number }).snap = 0.5;
 const at = head;
 wheel(-100);
-run(1);
-check('grid 1/8: one notch an eighth', Math.abs(head - at - 0.125) < 1e-9, head - at);
+run(1.5);
+check('grid 1/2: still fixed 1/32 step', Math.abs(head - at - STEP) < 1e-9, head - at);
+
+// Shift+wheel steps by 1/64 beat for ultra-fine frame inspection
+const beforeFine = head;
+wheel(-100, true);
+run(1.5);
+check('Shift+wheel: fixed 1/64 step', Math.abs(head - beforeFine - FINE) < 1e-9, head - beforeFine);
 (editor as { snap: number }).snap = 0.25;
 
-head = 0.5;
-wheel(300);
+head = 0.05;
+wheel(500);
 run(3);
 check('never before the song', head === 0, head);
 

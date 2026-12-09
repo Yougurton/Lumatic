@@ -2,82 +2,82 @@
  "WeaveEnvironment": [
   {
    "id": 0,
-   "name": "0",
+   "name": "0 · Outer Left",
    "count": 8
   },
   {
    "id": 1,
-   "name": "1",
+   "name": "1 · Outer Right",
    "count": 8
   },
   {
    "id": 2,
-   "name": "2",
+   "name": "2 · Top Right",
    "count": 8
   },
   {
    "id": 3,
-   "name": "3",
+   "name": "3 · Top Left",
    "count": 8
   },
   {
    "id": 4,
-   "name": "4",
+   "name": "4 · Bottom Left",
    "count": 8
   },
   {
    "id": 5,
-   "name": "5",
+   "name": "5 · Bottom Right",
    "count": 8
   },
   {
    "id": 6,
-   "name": "6",
+   "name": "6 · Top Outer Right",
    "count": 8
   },
   {
    "id": 7,
-   "name": "7",
+   "name": "7 · Top Outer Left",
    "count": 8
   },
   {
    "id": 8,
-   "name": "8",
+   "name": "8 · Far Side Left",
    "count": 8
   },
   {
    "id": 9,
-   "name": "9",
+   "name": "9 · Far Side Right",
    "count": 8
   },
   {
    "id": 10,
-   "name": "10",
+   "name": "10 · Top Inner Right",
    "count": 8
   },
   {
    "id": 11,
-   "name": "11",
+   "name": "11 · Top Inner Left",
    "count": 8
   },
   {
    "id": 12,
-   "name": "12",
+   "name": "12 · Back Long Top",
    "count": 12
   },
   {
    "id": 13,
-   "name": "13",
+   "name": "13 · Back Long Bottom",
    "count": 12
   },
   {
    "id": 14,
-   "name": "14",
+   "name": "14 · Back Long Left",
    "count": 8
   },
   {
    "id": 15,
-   "name": "15",
+   "name": "15 · Back Long Right",
    "count": 8
   }
  ],

@@ -147,6 +147,7 @@ class Converter:
         self.meshes = {}
         self.collections = []
         self.late_refs = []
+        self.int_switches = []
         self.mesh_keys = {}
         self.materials = {}
         self.material_keys = {}
@@ -879,6 +880,21 @@ class Converter:
             self.unknown['MaterialPropertyValuesSetter: vector and colour values (not taken)'] += 1
         self.add(go_id, 'MaterialPropertyBlockFloatSetter', {'Controller': controller, 'Values': values, 'enabled': bool(t['m_Enabled'])}, obj.path_id)
 
+    def c_GameObjectIntSwitchEventEffect(self, go_id, obj):
+        t = obj.read_typetree()
+        containers = []
+        for entry in t.get('_gameObjectsValueLists', []):
+            targets = [r for r in (self.path_ref(p) for p in entry.get('gameObjects', [])) if r]
+            containers.append({'Value': int(entry['value']), 'GameObjects': targets})
+        data = {
+            'Effect': None,
+            'GameObjectsValueContainers': containers,
+            'DefaultValue': int(t.get('_defaultValue', 0)),
+            'enabled': bool(t['m_Enabled']),
+        }
+        self.add(go_id, 'GameObjectIntSwitch', data, obj.path_id)
+        self.int_switches.append((data, int(t['_beatmapEventType'])))
+
     def c_TextureIntSwitchEventEffect(self, go_id, obj):
         t = obj.read_typetree()
         controller = self.comp_ref.get(t['_materialPropertyBlockController']['m_PathID'])
@@ -1200,11 +1216,23 @@ class Converter:
                 'LightOnStart': int(effect['_lightOnStart']), 'InvertColorScheme': 0, 'LightIdRemapEntries': [],
                 'lightEntries': self.basic_lights.get(effect['_event'], []), 'enabled': True,
             })
-        self.objects[basic]['components'] = {
+        generic_effects = []
+        generic_by_type = {}
+        for switch_data, event_type in self.int_switches:
+            if event_type not in generic_by_type:
+                generic_ref = {'obj': basic, 'component': 'GenericCallbackEventEffect', 'componentIndex': len(generic_effects)}
+                generic_by_type[event_type] = generic_ref
+                generic_effects.append({'Atsc': None, 'ID': event_type, 'enabled': True})
+                entries.append({'Type': event_type, 'Manager': generic_ref})
+            switch_data['Effect'] = generic_by_type[event_type]
+        basic_components = {
             'BasicEventEffectManager': [{'effectEntries': entries, 'enabled': True}],
             'ColorBoostEffect': [{'Atsc': None, 'ID': 5, 'ColorScheme': None, 'Boost': 0, 'enabled': True}],
             'BasicLightEffect': effects,
         }
+        if generic_effects:
+            basic_components['GenericCallbackEventEffect'] = generic_effects
+        self.objects[basic]['components'] = basic_components
 
         refs = {'BasicEventEffectManager': {'obj': basic, 'component': 'BasicEventEffectManager', 'componentIndex': 0}}
         color_groups, rotation_groups, translation_groups = [], [], []

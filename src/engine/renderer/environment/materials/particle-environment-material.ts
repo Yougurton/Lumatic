@@ -183,6 +183,13 @@ export function createParticleEnvironmentMaterial(
       mask2RedIsAlpha: keywords.has('MASK2_RED_IS_ALPHA'),
       mask2Blend,
       mask2Strength: data.floats._Mask2Strength ?? 1,
+      viewAlignDisappear: keywords.has('VIEW_ALIGN_DISAPPEAR')
+        ? {
+            factor: data.floats._ViewAlignFactor ?? 1,
+            offset: data.floats._ViewAlignOffset ?? 0,
+            squareAngle: (data.floats._SquareAngleForViewAlignDisappear ?? 0) !== 0,
+          }
+        : undefined,
     },
   );
   material.transparent = true;

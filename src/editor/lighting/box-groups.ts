@@ -87,7 +87,7 @@ export function splitGroupName(name: string): GroupNameParts | null {
   return { base: tokens.slice(0, cut).join(' '), sub: tokens.slice(cut).join(' ') };
 }
 
-function lengthOf(kind: BoxGroupKind, group: EventBoxGroup<AnyBox>, count: number): number {
+export function blockLengthOf(kind: BoxGroupKind, group: EventBoxGroup<AnyBox>, count: number): number {
   let last = 0;
   // (what each element gets, by the engine's own spreading — the same the 3D view plays)
   if (count > 0) {
@@ -111,7 +111,7 @@ function blocksOf(kind: BoxGroupKind, groups: readonly EventBoxGroup<AnyBox>[], 
       kind,
       group: group.id,
       beat: group.jsonTime,
-      length: lengthOf(kind, group, counts.get(group.id) ?? 0),
+      length: blockLengthOf(kind, group, counts.get(group.id) ?? 0),
       axes,
       boxes: group.boxes,
       eventGroup: group,

@@ -86,4 +86,11 @@ contextBridge.exposeInMainWorld('chroeditorNative', {
       return ipcRenderer.invoke('quest-upload', options).finally(() => ipcRenderer.removeListener('quest-progress', listener));
     },
   },
+  replays: {
+    questList: (serial: string) => ipcRenderer.invoke('replay-quest-list', serial),
+    questPull: (serial: string, remotePath: string) => ipcRenderer.invoke('replay-quest-pull', serial, remotePath),
+    localList: (gameFolder: string) => ipcRenderer.invoke('replay-local-list', gameFolder),
+    localRead: (filePath: string, gameFolder: string) => ipcRenderer.invoke('replay-local-read', filePath, gameFolder),
+    pickFile: () => ipcRenderer.invoke('replay-pick-file'),
+  },
 });

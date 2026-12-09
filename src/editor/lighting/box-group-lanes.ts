@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 import { laneTab, type BoxGroupBlock, type BoxGroupKind, type BoxGroupLane, type BoxGroupRow } from './box-groups';
+import { ACTIVE_TAB_ID, prettyGlsGroupName } from './gls-tabs';
 import { tr } from '../i18n';
 import type { LaneHost } from '../notes/notes-timeline';
 
@@ -58,11 +59,54 @@ export class BoxGroupLanes {
     private readonly tab: 'light' | 'scene',
   ) {}
 
+  private drag:
+    | { kind: 'move'; id: string; grabBeat: number; delta: number; x0: number; moved: boolean }
+    | { kind: 'create'; line: Line; from: number; to: number; x0: number; moved: boolean }
+    | null = null;
+
   private lines(): Line[] {
-    const key = `${String(this.source.version())}|${this.tab}|${String(this.host.lanesTop)}|${String(this.scrollY)}`;
+    const editor = this.host.editor;
+    const isGls = editor.isGlsEnvironment();
+    const activeTabId = isGls ? editor.activeGlsTabId(this.tab) : ACTIVE_TAB_ID;
+    const tabs = isGls ? editor.glsTabs(this.tab) : [];
+    const activeTab = tabs.find((t) => t.id === activeTabId);
+    const tabSig = activeTab === undefined ? activeTabId : `${activeTab.id}:${activeTab.lanes.map((l) => `${String(l.group)}.${l.kind}.${String(l.axis ?? '')}`).join(',')}`;
+    const key = `${String(this.source.version())}|${this.tab}|${tabSig}|${String(this.host.lanesTop)}|${String(this.scrollY)}`;
     if (this.laidOut?.key === key) return this.laidOut.lines;
     const lines: Line[] = [];
     let top = this.host.lanesTop - this.scrollY + 2;
+
+    if (isGls && activeTab !== undefined && activeTab.system === undefined) {
+      const rowsByGroup = new Map(this.source.rows().map((r) => [r.group, r]));
+      const groupsById = new Map(editor.glsGroups().map((g) => [g.id, g]));
+      let lastGroup: number | null = null;
+      for (const ref of activeTab.lanes) {
+        const desc = groupsById.get(ref.group);
+        const row: BoxGroupRow = rowsByGroup.get(ref.group) ?? {
+          group: ref.group,
+          name: desc?.name ?? `Group ${String(ref.group)}`,
+          count: desc?.count ?? 0,
+          missing: desc === undefined,
+          lanes: [],
+        };
+        if (lastGroup !== ref.group) {
+          if (lastGroup !== null) top += GAP;
+          lines.push({ kind: 'title', row, top, height: TITLE_H });
+          top += TITLE_H;
+          lastGroup = ref.group;
+        }
+        const lane: BoxGroupLane = row.lanes.find((l) => l.kind === ref.kind && (l.axis ?? -1) === (ref.axis ?? -1)) ?? {
+          kind: ref.kind,
+          ...(ref.axis !== undefined ? { axis: ref.axis } : {}),
+          blocks: [],
+        };
+        lines.push({ kind: 'lane', row, lane, top, height: LANE_H });
+        top += LANE_H;
+      }
+      this.laidOut = { key, lines };
+      return lines;
+    }
+
     for (const row of this.source.rows()) {
       const lanes = row.lanes.filter((lane) => laneTab(lane.kind) === this.tab && lane.blocks.length > 0);
       if (lanes.length === 0) continue;
@@ -200,7 +244,7 @@ export class BoxGroupLanes {
       const middle = line.top + line.height / 2;
       const text =
         line.kind === 'title'
-          ? `${line.row.name !== '' ? line.row.name : tr('Group {0}', line.row.group)}${line.row.missing ? ` (${tr('not in the environment')})` : ''}${line.row.count > 0 ? ` · ${String(line.row.count)}` : ''}`
+          ? `${line.row.name !== '' ? prettyGlsGroupName(line.row.name, line.row.group) : tr('Group {0}', line.row.group)}${line.row.missing ? ` (${tr('not in the environment')})` : ''}${line.row.count > 0 ? ` · ${String(line.row.count)}` : ''}`
           : `${tr(KIND_NAMES[line.lane!.kind])}${line.lane!.axis === undefined ? '' : ` ${AXIS_NAMES[line.lane!.axis] ?? String(line.lane!.axis)}`}`;
       ctx.font = line.kind === 'title' ? '600 12px system-ui, sans-serif' : '11px system-ui, sans-serif';
       const width = ctx.measureText(text).width + 14;
@@ -225,22 +269,119 @@ export class BoxGroupLanes {
     return null;
   }
 
+  private laneAt(y: number): Line | null {
+    for (const line of this.lines()) {
+      if (line.kind === 'lane' && y >= line.top && y < line.top + line.height) return line;
+    }
+    return null;
+  }
+
+  private lastClick: { id: string; time: number } | null = null;
+
   cursor(x: number, y: number) {
-    return this.blockAt(x, y) !== null ? 'pointer' : 'default';
+    return this.blockAt(x, y) !== null ? 'pointer' : this.laneAt(y) !== null ? 'crosshair' : 'default';
   }
 
   mouseDown(event: MouseEvent, x: number, y: number) {
     if (event.button !== 0) return;
+    const editor = this.host.editor;
     const block = this.blockAt(x, y);
-    this.source.pick(block?.id ?? null, block?.beat ?? null);
+    if (block !== null) {
+      const now = performance.now();
+      if (this.lastClick !== null && this.lastClick.id === block.id && now - this.lastClick.time < 340) {
+        this.lastClick = null;
+        if (block.id.startsWith('mcard:')) {
+          const promoted = editor.promoteGlsMotionCard(block.id.slice('mcard:'.length));
+          if (promoted !== null) editor.nativeGlsEditorHook?.(promoted.id);
+        } else if (block.id.startsWith('sclip:')) {
+          const promoted = editor.promoteGlsSimpleClip(block.id.slice('sclip:'.length));
+          if (promoted !== null) editor.nativeGlsEditorHook?.(promoted.id);
+        } else {
+          editor.nativeGlsEditorHook?.(block.id);
+        }
+        return;
+      }
+      this.lastClick = { id: block.id, time: now };
+      editor.glsSelected = new Set([block.id]);
+      this.source.pick(block.id, block.beat);
+      this.drag = { kind: 'move', id: block.id, grabBeat: this.host.xToBeat(x), delta: 0, x0: x, moved: false };
+      this.host.redraw();
+      return;
+    }
+    this.lastClick = null;
+    editor.glsSelected.clear();
+    this.source.pick(null, null);
+    const line = this.laneAt(y);
+    if (line !== null) {
+      const snap = Math.max(1 / 64, editor.snap || 0.25);
+      const start = Math.max(0, Math.round(this.host.xToBeat(x) / snap) * snap);
+      this.drag = { kind: 'create', line, from: start, to: start, x0: x, moved: false };
+    }
     this.host.redraw();
   }
 
-  mouseMove(_x: number, _y: number): boolean {
-    return false;
+  mouseMove(x: number, _y: number): boolean {
+    if (this.drag === null) return false;
+    const editor = this.host.editor;
+    const snap = Math.max(1 / 64, editor.snap || 0.25);
+    const beat = this.host.xToBeat(x);
+    if (Math.abs(x - this.drag.x0) > 4) this.drag.moved = true;
+    if (this.drag.kind === 'move' && this.drag.moved) {
+      this.drag.delta = Math.round((beat - this.drag.grabBeat) / snap) * snap;
+    } else if (this.drag.kind === 'create') {
+      this.drag.to = Math.max(0, Math.round(beat / snap) * snap);
+    }
+    this.host.redraw();
+    return true;
   }
 
-  mouseUp(_event: MouseEvent) {}
+  mouseUp(_event: MouseEvent) {
+    const drag = this.drag;
+    this.drag = null;
+    if (drag === null || !drag.moved) return;
+    const editor = this.host.editor;
+    if (drag.kind === 'move' && Math.abs(drag.delta) > 1e-6) {
+      editor.moveGlsBlocks([drag.id], drag.delta);
+    } else if (drag.kind === 'create' && drag.line.lane !== undefined) {
+      const a = Math.min(drag.from, drag.to);
+      const b = Math.max(drag.from, drag.to);
+      const len = Math.max(editor.snap || 0.25, b - a);
+      const lane = drag.line.lane;
+      if (lane.kind === 'color') {
+        const created = editor.addGlsSimpleClip({
+          group: drag.line.row.group,
+          element: null,
+          start: a,
+          end: a + len,
+          color: { ...editor.brush.color },
+          endColor: null,
+          startMode: editor.brush.startMode === 'fade' ? 'flash' : editor.brush.startMode,
+          fadeIn: editor.brush.fadeIn,
+          endMode: editor.brush.endMode,
+          strobe: 0,
+        });
+        if (created !== null) this.source.pick(`sclip:${created.id}`, created.start);
+      } else {
+        const created = editor.addGlsMotionCard({
+          group: drag.line.row.group,
+          kind: lane.kind,
+          axis: lane.axis ?? 0,
+          beat: a,
+          duration: len,
+          preset: 'set',
+          value: lane.kind === 'rotation' ? 45 : lane.kind === 'translation' ? 0.5 : 1,
+          spread: 0,
+          loops: 0,
+          direction: 0,
+          easing: 3,
+          flip: false,
+          reverse: false,
+        });
+        if (created !== null) this.source.pick(`mcard:${created.id}`, created.beat);
+      }
+    }
+    this.host.redraw();
+  }
 
   contextMenu(_x: number, _y: number, _clientX: number, _clientY: number) {}
 

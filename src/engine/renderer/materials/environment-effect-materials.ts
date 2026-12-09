@@ -85,6 +85,11 @@ export interface CustomParticlesSettings {
   mask2RedIsAlpha: boolean;
   mask2Blend: 'multiply' | 'add' | 'maskedAdd';
   mask2Strength: number;
+  viewAlignDisappear?: {
+    factor: number;
+    offset: number;
+    squareAngle: boolean;
+  };
 }
 
 export function createOpaqueLightMaterial(
@@ -251,6 +256,7 @@ export function createCustomParticlesMaterial(
   if (settings.mask2SecondaryUvs === true) Object.assign(defines, { SECONDARY_UVS: 1, SECONDARY_UVS_MASK2: 1 });
   if (settings.fogType === 'lerp') Object.assign(defines, { FOG_LERP: 1 });
   if (settings.fogType === 'alpha') Object.assign(defines, { FOG_ALPHA: 1 });
+  if (settings.viewAlignDisappear !== undefined) Object.assign(defines, { VIEW_ALIGN_DISAPPEAR: 1 });
   const elapsed = { value: 0 };
   const material = new ShaderMaterial({
     defines,
@@ -310,6 +316,13 @@ export function createCustomParticlesMaterial(
       _BloomWhite: { value: settings.bloomWhite },
       _MaskStrength: { value: settings.maskStrength },
       _Mask2Strength: { value: settings.mask2Strength },
+      ...(settings.viewAlignDisappear === undefined
+        ? {}
+        : {
+            _ViewAlignFactor: { value: settings.viewAlignDisappear.factor },
+            _ViewAlignOffset: { value: settings.viewAlignDisappear.offset },
+            _SquareAngleForViewAlignDisappear: { value: settings.viewAlignDisappear.squareAngle ? 1 : 0 },
+          }),
     },
   });
   if (settings.customTime === 'continuous') {

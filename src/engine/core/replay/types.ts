@@ -33,6 +33,8 @@ export interface ReplayControllerOffsets {
 export interface ReplayMetadata {
   version: string;
   levelId: string;
+  songName?: string;
+  mapper?: string;
   difficulty: number;
   characteristic: string;
   environment: string;

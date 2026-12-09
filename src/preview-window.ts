@@ -17,7 +17,8 @@ const canvas = byId<HTMLCanvasElement>('preview');
 const status = byId('status');
 // (the detached window's own page: translate its labels and texts when the language isn't English)
 installTranslation();
-const preview = new Preview(canvas);
+const orthoOverlay = byId('ortho-overlay');
+const preview = new Preview(canvas, { orthoOverlayElement: () => (orthoOverlay.hidden ? null : orthoOverlay) });
 const fly = new FlyCamera(preview, canvas, (text) => {
   status.textContent = text;
   window.setTimeout(() => {
@@ -67,6 +68,7 @@ let applying: Promise<void> = Promise.resolve();
 api?.onSnapshot((state: PreviewSnapshot) => {
   applying = applying
     .then(async () => {
+      orthoOverlay.hidden = !(state.replay?.hasReplay === true && state.replay.cameraSettings.orthoCameraEnabled === true);
       await preview.applySnapshot(state);
       if (state.editor !== undefined) {
         current = state.editor.state;

@@ -75,6 +75,7 @@ import { DEFAULT_QUALITY } from './quality';
 import type { RenderView } from './renderer-lifecycle';
 import { ReplayOrthographicOverlay } from './replay/orthographic-overlay';
 import type { ReplayCameraMode } from './replay/replay-camera';
+import { ReplayCutGuide, type ReplayCutGuideItem } from './replay/replay-cut-guide';
 import { ReplayView } from './replay/replay-view';
 
 /** No notes, bombs, walls, arcs or chains, and nothing that reshapes the environment — just
@@ -150,7 +151,9 @@ export class MapView implements RenderView {
   private readonly mirror: PlanarMirror;
   private readonly skybox: Mesh;
   private readonly replayView: ReplayView;
+  private readonly replayCutGuide = new ReplayCutGuide();
   private headsetRequested = false;
+  private replayHudVisible = true;
   private readonly replayOrthographicOverlay = new ReplayOrthographicOverlay();
   private readonly mapObjects: MapObjectRenderer;
   private readonly environmentLights = new EnvironmentLightRuntime();
@@ -290,6 +293,7 @@ export class MapView implements RenderView {
     });
     this.scene.add(this.replayView.hudRoot);
     this.scene.add(this.replayView.root);
+    this.overlayScene.add(this.replayCutGuide.root);
     this.mirror.updateMaterials(this.scene);
     findLiveReflectionMeshes(this.scene);
     // The replay headset model is only ever shown with a replay loaded, so it's fetched on the
@@ -400,6 +404,31 @@ export class MapView implements RenderView {
   /** Live Three.js Object3D for `data.objects[index]` (reflects real-time ring spins/zooms, lasers, GLS & Chroma tracks). */
   environmentNode(index: number) {
     return this.environment?.nodes?.[index] ?? null;
+  }
+
+  /** Live Three.js target nodes for every GLS group element (used by 3D picking & element numbering). */
+  glsGroupTargets(): { groupId: number; elementId: number; node: Object3D }[] {
+    const env = this.environment;
+    if (env === null) return [];
+    const out: { groupId: number; elementId: number; node: Object3D }[] = [];
+    const seen = new Set<string>();
+    const add = (groupId: number, elementId: number, node: Object3D | undefined) => {
+      if (node === undefined) return;
+      const key = `${String(groupId)}:${String(elementId)}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      out.push({ groupId, elementId, node });
+    };
+    for (const group of env.glsColorGroups) {
+      for (const target of group.targets) add(group.groupId, target.id, target.node);
+    }
+    for (const group of env.glsRotationGroups) {
+      for (const entry of group.entries) add(group.groupId, entry.id, entry.targets[0]);
+    }
+    for (const group of env.glsTranslationGroups) {
+      for (const entry of group.entries) add(group.groupId, entry.id, entry.targets[0]);
+    }
+    return out;
   }
 
   /** Automation/debug snapshot: per-track visibility of the map's Chroma geometry at the current
@@ -671,8 +700,23 @@ export class MapView implements RenderView {
       void this.replayView.loadHeadset();
     }
     this.replayView.setReplay(replay, hitScoreVisualizer);
+    this.replayView.hudRoot.visible = replay !== null && this.replayHudVisible;
+    if (replay === null) this.replayCutGuide.setItems([]);
     this.baseProviders.reset();
     this.mapObjects.invalidate();
+  }
+
+  setReplayHudVisible(visible: boolean) {
+    this.replayHudVisible = visible;
+    this.replayView.hudRoot.visible = this.replayView.hasReplay && visible;
+  }
+
+  setReplayCutGuides(items: ReplayCutGuideItem[]) {
+    this.replayCutGuide.setItems(items);
+  }
+
+  setReplayCutGuidesEnabled(enabled: boolean) {
+    this.replayCutGuide.setEnabled(enabled);
   }
 
   setHitScoreVisualizer(hitScoreVisualizer: HitScoreVisualizerConfig | null) {
@@ -911,6 +955,7 @@ export class MapView implements RenderView {
     this.resetPlayerCameraRig();
     if (data === null) return;
     if (isForcedLightshowMode(this.lightshowMode)) {
+      this.replayCutGuide.hideAll();
       if (this.showWallsInLightshow) {
         // Noodle maps can move the player (AssignPlayerToTrack + AnimateTrack) — e.g. lifting them
         // 15-20 m up for whole sections. Map objects are placed relative to that moved player, so
@@ -951,6 +996,8 @@ export class MapView implements RenderView {
         : undefined,
       data.leftHanded,
     );
+    this.replayView.hudRoot.visible = this.replayView.hasReplay && this.replayHudVisible;
+    this.replayCutGuide.update(replayTime, this.replayView.hasReplay);
     this.mapObjects.update(now, this.replayView, this.baseProviders);
   }
 
@@ -1159,6 +1206,7 @@ export class MapView implements RenderView {
     }
     this.mapObjects.dispose();
     this.replayView.dispose();
+    this.replayCutGuide.dispose();
     this.replayOrthographicOverlay.dispose();
     for (const object of [this.skybox, this.mirror.mesh]) {
       if (!Array.isArray(object.material)) object.material.dispose();

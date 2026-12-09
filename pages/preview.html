@@ -24,6 +24,7 @@
       #grid-badge .gb-label { color: rgba(220, 225, 235, 0.55); font-size: 10px; text-transform: uppercase; }
       #grid-badge .gb-value { color: #fff; font-size: 24px; font-weight: 700; }
       #fps { position: absolute; right: 10px; bottom: 8px; color: rgba(220, 225, 235, 0.72); font-size: 11px; pointer-events: none; }
+      #ortho-overlay { position: absolute; right: 10px; bottom: 32px; width: 240px; height: 150px; border: 1px solid rgba(130, 150, 190, 0.45); border-radius: 6px; background: rgba(8, 10, 14, 0.42); pointer-events: none; z-index: 2; }
       .track-box { position: absolute; border: 1px solid rgba(140, 180, 255, 0.9); background: rgba(120, 170, 255, 0.14); pointer-events: none; z-index: 1; }
     </style>
   </head>
@@ -43,6 +44,7 @@
       <div id="grid-badge"><span class="gb-label">grid</span><span class="gb-value"></span></div>
       <span id="status"></span>
       <span id="fps" hidden></span>
+      <div id="ortho-overlay" hidden></div>
     </div>
     <script type="module" src="../src/preview-window.ts"></script>
   </body>

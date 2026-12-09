@@ -139,6 +139,7 @@ interface BloomfogSlot {
   colorsBits: Uint32Array<ArrayBuffer>;
   uvsBits: Uint32Array<ArrayBuffer>;
   cachedGradientCamera: Float64Array;
+  cachedGradientTint: [number, number, number, number];
   cachedRenderer: WebGLRenderer | null;
   cachedQuadCount: number;
   cachedAdditiveQuadCount: number;
@@ -158,6 +159,7 @@ function createBloomfogSlot(): BloomfogSlot {
     colorsBits: new Uint32Array(0),
     uvsBits: new Uint32Array(0),
     cachedGradientCamera: new Float64Array(32),
+    cachedGradientTint: [Number.NaN, Number.NaN, Number.NaN, Number.NaN],
     cachedRenderer: null,
     cachedQuadCount: -1,
     cachedAdditiveQuadCount: -1,
@@ -218,6 +220,9 @@ export class BloomfogPipeline {
   private readonly finalUpsampleMaterial: ShaderMaterial;
   private readonly gradientMaterial: ShaderMaterial;
   private gradientTexture: DataTexture | null = null;
+  private gradientLiveTint: Color | null = null;
+  private gradientStaticTint = new Vector4(1, 1, 1, 1);
+  private gradientNode: Object3D | null = null;
   private readonly gradientTextureUniform: NullableTextureUniform = { value: null };
   private readonly gradientUniforms = {
     _GradientTex: this.gradientTextureUniform,
@@ -409,6 +414,15 @@ export class BloomfogPipeline {
       for (let index = 0; index < 32; index++) {
         if (this.nextGradientCamera[index] !== slot.cachedGradientCamera[index]) return false;
       }
+      const tint = this.gradientUniforms._Color.value;
+      if (
+        Math.fround(tint.x) !== slot.cachedGradientTint[0] ||
+        Math.fround(tint.y) !== slot.cachedGradientTint[1] ||
+        Math.fround(tint.z) !== slot.cachedGradientTint[2] ||
+        Math.fround(tint.w) !== slot.cachedGradientTint[3]
+      ) {
+        return false;
+      }
     }
     return (
       uint32PrefixEqual(slot.positionsBits, this.nextPositionsBits, quadCount * 12) &&
@@ -449,6 +463,11 @@ export class BloomfogPipeline {
     slot.cachedAdditiveQuadCount = additiveQuadCount;
     slot.cachedAutoExposureLimit = Math.fround(this.finalUpsampleUniforms._AutoExposureLimit.value);
     slot.cachedGradientCamera.set(this.nextGradientCamera);
+    const tint = this.gradientUniforms._Color.value;
+    slot.cachedGradientTint[0] = Math.fround(tint.x);
+    slot.cachedGradientTint[1] = Math.fround(tint.y);
+    slot.cachedGradientTint[2] = Math.fround(tint.z);
+    slot.cachedGradientTint[3] = Math.fround(tint.w);
     slot.cacheValid = true;
   }
 
@@ -477,6 +496,8 @@ export class BloomfogPipeline {
   setBackgroundGradient(gradient: EnvironmentBackgroundGradient | null) {
     this.gradientTexture?.dispose();
     this.gradientTexture = null;
+    this.gradientLiveTint = null;
+    this.gradientNode = null;
     this.gradientUniforms._GradientTex.value = null;
     if (gradient !== null) {
       const texture = new DataTexture(new Uint8Array(gradient.ramp), gradient.ramp.length / 4, 1, RGBAFormat);
@@ -489,9 +510,19 @@ export class BloomfogPipeline {
       this.gradientTexture = texture;
       this.gradientUniforms._GradientTex.value = texture;
       const tint = new Color(gradient.tint[0], gradient.tint[1], gradient.tint[2]).convertSRGBToLinear();
-      this.gradientUniforms._Color.value.set(tint.r, tint.g, tint.b, gradient.tint[3]);
+      this.gradientStaticTint.set(tint.r, tint.g, tint.b, gradient.tint[3]);
+      this.gradientLiveTint = gradient.liveTint ?? null;
+      this.gradientNode = gradient.node ?? null;
+      this.gradientUniforms._Color.value.copy(this.gradientStaticTint);
     }
     this.invalidate();
+  }
+
+  private gradientVisible() {
+    for (let current: Object3D | null = this.gradientNode; current !== null; current = current.parent) {
+      if (!current.visible) return false;
+    }
+    return true;
   }
 
   setFogParams(params: FogParams) {
@@ -530,11 +561,28 @@ export class BloomfogPipeline {
     elements[5] *= ratioY;
     elements[9] *= ratioY;
     this.fogUniforms._CustomFogTextureToScreenRatio.value.set(ratioX, ratioY);
+    let drawGradient = false;
     if (this.gradientTexture !== null) {
       this.gradientUniforms._InverseProjectionMatrix.value.copy(projection).invert();
       this.gradientUniforms._CameraToWorldMatrix.value.copy(camera.matrixWorld);
       this.nextGradientCamera.set(camera.matrixWorld.elements);
       this.nextGradientCamera.set(elements, 16);
+      if (this.gradientVisible()) {
+        if (this.gradientLiveTint !== null) {
+          this.gradientUniforms._Color.value.set(
+            this.gradientLiveTint.r,
+            this.gradientLiveTint.g,
+            this.gradientLiveTint.b,
+            this.gradientStaticTint.w,
+          );
+        } else {
+          this.gradientUniforms._Color.value.copy(this.gradientStaticTint);
+        }
+        const c = this.gradientUniforms._Color.value;
+        drawGradient = c.x > 0 || c.y > 0 || c.z > 0;
+      } else {
+        this.gradientUniforms._Color.value.set(0, 0, 0, 0);
+      }
     }
     const { quadCount, additiveQuadCount } = this.writeQuads(lights, camera.matrixWorldInverse.elements, elements);
 
@@ -543,7 +591,7 @@ export class BloomfogPipeline {
     if (background === null && this.outputMatches(slot, quadCount, additiveQuadCount)) return;
     if (quadCount === 0 && background === null) {
       this.clearPrepass(renderer, slot.prepass);
-      if (this.gradientTexture !== null) this.renderGradientPass(renderer, slot.prepass);
+      if (drawGradient) this.renderGradientPass(renderer, slot.prepass);
       this.commitOutput(slot, renderer, quadCount, additiveQuadCount);
       return;
     }
@@ -601,7 +649,7 @@ export class BloomfogPipeline {
       source = target;
     }
 
-    if (this.gradientTexture !== null) this.renderGradientPass(renderer, slot.prepass);
+    if (drawGradient) this.renderGradientPass(renderer, slot.prepass);
 
     renderer.setRenderTarget(previousTarget);
     renderer.setClearColor(this.clearColorTmp, previousClearAlpha);

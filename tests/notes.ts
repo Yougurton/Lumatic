@@ -1,4 +1,4 @@
-import { noteRolls, readFakeWalls, readObjects, wallFootprint, writeObjects, type MapObjects } from '../src/editor/notes/notes';
+import { arcsFromNotes, noteRolls, readFakeWalls, readObjects, wallFootprint, writeObjects, type MapObjects } from '../src/editor/notes/notes';
 import { writeDifficulty } from '../src/editor/map/map-io';
 
 /**
@@ -99,5 +99,40 @@ check('stack stays', stack.get('a') === 0 && stack.get('b') === 0);
 const noodle = wallFootprint({ id: 'n', b: 0, x: 0, y: 0, d: 1, w: 1, h: 5, customData: { coordinates: [-1, 1], size: [-2, 0.5, 3], localRotation: [0, 0, 45], color: [1, 0, 0] } });
 check('noodle wall', noodle.x === -1 && noodle.w === 2 && noodle.y === 1 && noodle.h === 0.5 && noodle.length === 3 && noodle.local?.[2] === 45 && noodle.color?.[0] === 1, noodle);
 check('fake walls', readFakeWalls(JSON.stringify({ version: '3.3.0', customData: { fakeObstacles: [{ b: 2, x: 1, y: 0, d: 1, w: 1, h: 5 }] } })).length === 1);
+
+// multi-note arc creation: chains consecutive notes per colour, falls back for mixed pair, skips duplicates
+const multiRed = arcsFromNotes([
+  { id: 'r1', b: 4, x: 0, y: 0, c: 0, d: 1, a: 0 },
+  { id: 'r3', b: 8, x: 1, y: 1, c: 0, d: 1, a: 0 },
+  { id: 'r2', b: 6, x: 0, y: 2, c: 0, d: 0, a: 0 },
+]);
+check('multi-note same-colour arcs', multiRed.length === 2 && multiRed[0]?.b === 4 && multiRed[0].tb === 6 && multiRed[1]?.b === 6 && multiRed[1].tb === 8, multiRed);
+
+const dualColor = arcsFromNotes([
+  { id: 'r1', b: 1, x: 0, y: 0, c: 0, d: 1, a: 0 },
+  { id: 'b1', b: 1, x: 3, y: 0, c: 1, d: 1, a: 0 },
+  { id: 'r2', b: 2, x: 0, y: 2, c: 0, d: 0, a: 0 },
+  { id: 'b2', b: 2, x: 3, y: 2, c: 1, d: 0, a: 0 },
+  { id: 'r3', b: 3, x: 1, y: 1, c: 0, d: 1, a: 0 },
+  { id: 'b3', b: 3, x: 2, y: 1, c: 1, d: 1, a: 0 },
+]);
+check('multi-note dual-colour arcs', dualColor.length === 4 && dualColor.filter((a) => a.c === 0).length === 2 && dualColor.filter((a) => a.c === 1).length === 2, dualColor);
+
+const mixedPair = arcsFromNotes([
+  { id: 'r1', b: 1, x: 0, y: 0, c: 0, d: 1, a: 0 },
+  { id: 'b2', b: 2, x: 3, y: 2, c: 1, d: 0, a: 0 },
+]);
+check('mixed-colour pair fallback', mixedPair.length === 1 && mixedPair[0]?.c === 0 && mixedPair[0].b === 1 && mixedPair[0].tb === 2, mixedPair);
+
+const dedup = arcsFromNotes(
+  [
+    { id: 'r1', b: 4, x: 0, y: 0, c: 0, d: 1, a: 0 },
+    { id: 'r2', b: 6, x: 0, y: 2, c: 0, d: 0, a: 0 },
+    { id: 'r3', b: 8, x: 1, y: 1, c: 0, d: 1, a: 0 },
+  ],
+  [{ id: 'existing', c: 0, b: 4, x: 0, y: 0, d: 1, mu: 1, tb: 6, tx: 0, ty: 2, tc: 0, tmu: 1, m: 0 }],
+);
+check('multi-note skips existing duplicate arc', dedup.length === 1 && dedup[0]?.b === 6 && dedup[0].tb === 8, dedup);
+
 console.log('checks', checks, 'failures', failures);
 if (failures > 0) process.exit(1);

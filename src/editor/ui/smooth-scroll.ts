@@ -3,12 +3,13 @@ import type { Editor } from '../editor';
 import { isGridWheel, settings } from './settings';
 
 /**
- * The wheel over the 3D view in the game's view of the notes side: the song taken on or back smoothly
- * — each notch a grid step further (quick notches one after another: two, three, four steps a notch),
- * the song speeding up and slowing down on the way to it, landing on the grid. Up: on through the song
- * (as the 3D track).
+ * The wheel over the 3D view in the game's view of the notes side: scrubs smoothly with a fixed,
+ * grid-independent step (1/32 beat per notch; Shift+wheel: 1/64 beat) so mappers can inspect
+ * saber swings almost frame-by-frame regardless of the timeline's editing grid.
  */
 export class SmoothScroll {
+  private static readonly BASE_STEP = 1 / 32;
+  private static readonly FINE_STEP = 1 / 64;
   /** Where the song is shown (beats) and how fast it goes there (beats a second). */
   private position = 0;
   private velocity = 0;
@@ -64,7 +65,7 @@ export class SmoothScroll {
     const notches = Math.trunc(this.partial + Math.sign(this.partial) * 1e-6);
     if (notches === 0) return;
     this.partial -= notches;
-    const step = editor.snap > 0 ? editor.snap : 0.25;
+    const step = event.shiftKey ? SmoothScroll.FINE_STEP : SmoothScroll.BASE_STEP;
     const now = performance.now();
     if (!this.running) {
       this.position = editor.playhead();
@@ -75,10 +76,10 @@ export class SmoothScroll {
       this.goal = (notches > 0 ? Math.ceil(this.position / step - 1e-6) : Math.floor(this.position / step + 1e-6)) * step;
       this.notches = [];
     }
-    // (notches in quick succession go further: up to four steps a notch)
-    this.notches = this.notches.filter((at) => now - at < 300);
+    // Single notches step cleanly by 1/32 (or 1/64 with Shift); rapid flicking accelerates smoothly up to 4x.
+    this.notches = this.notches.filter((at) => now - at < 240);
     this.notches.push(now);
-    const reach = Math.min(4, 1 + Math.floor((this.notches.length - 1) / 2));
+    const reach = event.shiftKey ? 1 : Math.min(4, 1 + Math.floor((this.notches.length - 1) / 2));
     const end = editor.endBeat > 0 ? editor.endBeat : Infinity;
     this.goal = Math.max(0, Math.min(Math.floor(end / step) * step, Math.round((this.goal + notches * reach * step) / step) * step));
     if (!this.running) {

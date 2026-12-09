@@ -149,8 +149,8 @@ export function parseBeatLeaderReplay(data: Uint8Array): Replay {
         void reader.string();
         void reader.string();
         const hash = reader.string();
-        void reader.string();
-        void reader.string();
+        const songName = reader.string();
+        const mapper = reader.string();
         const difficultyStr = reader.string();
         void reader.int32();
         const mode = reader.string();
@@ -166,6 +166,8 @@ export function parseBeatLeaderReplay(data: Uint8Array): Replay {
         metadata = {
           version: `BeatLeader ${version}`,
           levelId: `custom_level_${hash.toUpperCase()}`,
+          songName: songName !== '' ? songName : undefined,
+          mapper: mapper !== '' ? mapper : undefined,
           difficulty: legacyDifficultyRanks.get(difficultyStr.toLowerCase()) ?? 1,
           characteristic: mode,
           environment,

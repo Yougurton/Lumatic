@@ -4,6 +4,8 @@ import { refreshGameEnvironments } from './editor/scene/game-environments';
 import { Inspector } from './editor/lighting/inspector';
 import { encodeOgg, findBpm } from './editor/audio/audio-tools';
 import { GlsEditor } from './editor/lighting/gls-editor';
+import { NativeGlsEditor } from './editor/lighting/native-gls-editor';
+import { GlsViewportPicker } from './editor/preview/gls-picker';
 import { RingEditor } from './editor/lighting/ring-editor';
 import { Library } from './editor/lighting/library';
 import { mapSettingsDialog } from './editor/map/map-settings';
@@ -12,6 +14,7 @@ import { environmentDialog } from './editor/scene/environment-dialog';
 import { newMapDialog } from './editor/map/new-map';
 import { mapLibraryDialog } from './editor/map/map-library';
 import { canSendToQuest, questDialog } from './editor/map/quest-dialog';
+import { replayDialog } from './editor/map/replay-dialog';
 import { copyMapToWip, isDesktop, openMapFolder, openRecentFolder, recentFolders, rememberMapFolder, saveFileAs, type MapFolder } from './editor/platform';
 import { Preview } from './editor/preview/preview';
 import { MAX_RATE, MIN_RATE, Timeline } from './editor/lighting/timeline';
@@ -52,7 +55,10 @@ window.chroeditorNative?.setLanguage?.(language());
 
 const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
-const preview = new Preview(byId<HTMLCanvasElement>('preview'));
+const orthoOverlay = byId('ortho-overlay');
+const preview = new Preview(byId<HTMLCanvasElement>('preview'), {
+  orthoOverlayElement: () => (orthoOverlay.hidden ? null : orthoOverlay),
+});
 const editor = new Editor(preview);
 // (the environments made from the user's game: known before a map is opened)
 void refreshGameEnvironments();
@@ -61,9 +67,20 @@ new Inspector(editor, byId('inspector'));
 const library = new Library(editor, byId('library'));
 const presets = library.presets;
 new GlsEditor(editor);
+new NativeGlsEditor(editor);
+const glsPicker = new GlsViewportPicker(
+  editor,
+  preview,
+  byId<HTMLCanvasElement>('preview'),
+  byId('gls-element-overlay'),
+  byId('gls-pick-pill'),
+);
+if (timeline.glsTabsBar !== null) {
+  timeline.glsTabsBar.onNumbersToggle = (enabled) => glsPicker.setNumbersEnabled(enabled);
+}
 new RingEditor(editor);
 new NotePanel(editor, byId('note-panel'));
-new NoteInspector(editor, byId('note-inspector'));
+const noteInspector = new NoteInspector(editor, byId('note-inspector'));
 
 // ----- the two sides: the lights and the notes ---------------------------------------------------------
 
@@ -72,7 +89,7 @@ new NoteInspector(editor, byId('note-inspector'));
 function syncInspectorPlacement(environment: boolean, detached: boolean) {
   const inspectors = [byId('inspector'), byId('note-inspector'), byId('env-inspector')];
   if (environment || detached) byId('side').append(...inspectors);
-  else byId('timeline').append(...inspectors);
+  else byId('timeline-body').append(...inspectors);
 }
 function setTab(tab: 'lights' | 'notes', environment = false) {
   document.body.classList.toggle('notes-tab', tab === 'notes');
@@ -192,7 +209,43 @@ function syncViewTools() {
   mode.hidden = editor.tab !== 'notes';
   mode.textContent = editor.noteView === 'track' ? '🎮 As in game' : '🛤 Track';
   mode.title = editor.noteView === 'track' ? 'Show the notes as in the game: flying at the player' : 'Back to the editor\'s track: notes stand along it and are placed on the wall at the cursor';
+  const rep = editor.replay;
+  const track = editor.tab === 'notes' && editor.noteView === 'track';
+  const showReplayTools = rep !== null && !track;
+  const camBtn = byId('view-replay-cam');
+  const orthoBtn = byId('view-replay-ortho');
+  const cutBtn = byId('view-replay-cut');
+  camBtn.hidden = !showReplayTools;
+  orthoBtn.hidden = !showReplayTools;
+  cutBtn.hidden = !showReplayTools;
+  orthoOverlay.hidden = !(showReplayTools && rep !== null && rep.showOrtho);
+  if (rep !== null) {
+    camBtn.textContent = rep.cameraMode === 'first-person' ? tr('🎥 1st') : rep.cameraMode === 'follow' ? tr('🎥 3rd') : tr('🎥 Free');
+    camBtn.classList.toggle('active', rep.cameraMode !== 'free');
+    orthoBtn.textContent = rep.showOrtho ? tr('◫ {0}', rep.orthoView) : tr('◫ Side');
+    orthoBtn.classList.toggle('active', rep.showOrtho);
+    cutBtn.classList.toggle('active', rep.showCutGuides);
+  }
 }
+byId('view-replay-cam').addEventListener('click', () => {
+  const rep = editor.replay;
+  if (rep === null) return;
+  const next = rep.cameraMode === 'free' ? 'follow' : rep.cameraMode === 'follow' ? 'first-person' : 'free';
+  editor.setReplayCameraMode(next);
+});
+byId('view-replay-ortho').addEventListener('click', () => {
+  const rep = editor.replay;
+  if (rep === null) return;
+  if (!rep.showOrtho) editor.setReplayOrtho(true, 'right');
+  else if (rep.orthoView === 'right') editor.setReplayOrtho(true, 'left');
+  else if (rep.orthoView === 'left') editor.setReplayOrtho(true, 'back');
+  else editor.setReplayOrtho(false);
+});
+byId('view-replay-cut').addEventListener('click', () => {
+  const rep = editor.replay;
+  if (rep === null) return;
+  editor.setReplayCutGuides(!rep.showCutGuides);
+});
 byId('view-lights').addEventListener('click', () => {
   if (editor.envMode || editor.envDialogOpen) editor.setScenePreviewRender(editor.workbenchMode);
   else setSettings({ previewLights: !settings().previewLights });
@@ -356,12 +409,17 @@ new SmoothScroll(editor, byId<HTMLCanvasElement>('preview'), () => editor.tab ==
 function applyNoteView(keep = false) {
   const track = editor.tab === 'notes' && editor.noteView === 'track';
   noteTrack.setActive(track);
-  // (the notes side: its track's field of view in the game's view too; the lights side its own)
-  preview.view.setHorizontalFov(editor.tab === 'notes' ? 80 : null);
-  fly.setHome(track ? TRACK_POSE : null, keep);
+  const replayControlsCamera = editor.replay !== null && !track && editor.replay.cameraMode !== 'free';
+  // (the notes side: its track's field of view in the game's view too; when replay drives 1st/3rd camera, let ReplayCameraController own FOV)
+  preview.view.setHorizontalFov(editor.tab === 'notes' && !replayControlsCamera ? 80 : null);
+  fly.setHome(track ? TRACK_POSE : null, replayControlsCamera ? false : keep);
   editor.rebuildPreview(true);
   syncViewTools();
 }
+editor.onReplayViewChange = () => {
+  applyNoteView(editor.replay === null || editor.replay.cameraMode === 'free');
+  refreshToolbar();
+};
 byId('view-mode').addEventListener('click', () => {
   editor.noteView = editor.noteView === 'track' ? 'game' : 'track';
   applyNoteView(true);
@@ -404,6 +462,13 @@ function refreshToolbar() {
   byId<HTMLButtonElement>('settings').disabled = editor.project === null;
   byId<HTMLButtonElement>('beatsaver').disabled = editor.project === null;
   byId<HTMLButtonElement>('quest').disabled = editor.project === null;
+  const replayBtn = byId<HTMLButtonElement>('replay');
+  replayBtn.disabled = editor.project === null;
+  replayBtn.classList.toggle('active', editor.replay !== null);
+  replayBtn.textContent =
+    editor.replay === null
+      ? tr('▶ Replay')
+      : tr('▶ Replay {0}%', (editor.replay.analysis.summary.accuracy * 100).toFixed(1));
   byId<HTMLButtonElement>('environment').disabled = editor.project === null;
   byId<HTMLButtonElement>('map-colors').disabled = editor.project === null;
   const rows = editor.difficulties();
@@ -811,6 +876,33 @@ async function exportBeatSaver() {
   }
 }
 byId('beatsaver').addEventListener('click', () => void exportBeatSaver());
+byId('replay').addEventListener('click', () => {
+  if (editor.project === null) return;
+  replayDialog(editor, () => {
+    setTab('notes');
+    noteInspector.openReplayTab();
+  });
+});
+// Drag & drop a .bsor / .dat replay anywhere onto the editor window
+window.addEventListener('dragover', (event) => {
+  if (editor.project === null) return;
+  if (event.dataTransfer?.types.includes('Files')) event.preventDefault();
+});
+window.addEventListener('drop', (event) => {
+  if (editor.project === null) return;
+  const file = event.dataTransfer?.files?.[0];
+  if (file === undefined || !/\.(bsor|dat)$/iu.test(file.name)) return;
+  event.preventDefault();
+  void file.arrayBuffer().then(async (buf) => {
+    try {
+      await editor.loadReplay(new Uint8Array(buf), file.name, 'file');
+      setTab('notes');
+      noteInspector.openReplayTab();
+    } catch (error) {
+      editor.setStatus(tr('Could not load replay: {0}', error instanceof Error ? error.message : String(error)));
+    }
+  });
+});
 // (what's new after an update; a newer version asked about)
 startUpdates(editor);
 
@@ -962,25 +1054,57 @@ const ACTIONS_RUN: Record<string, () => void> = {
   white: () => brushColor('white', 'white color'),
   undo: () => editor.undo(),
   redo: () => editor.redo(),
-  copy: () => editor.copy(),
+  copy: () => {
+    if (editor.glsSelected.size > 0) {
+      const n = editor.copyGlsBlocks([...editor.glsSelected]);
+      if (n > 0) editor.setStatus(tr('Copied {0} GLS blocks', String(n)));
+      return;
+    }
+    editor.copy();
+  },
   cut: () => {
+    if (editor.glsSelected.size > 0) {
+      const ids = [...editor.glsSelected];
+      editor.copyGlsBlocks(ids);
+      editor.deleteGlsBlocks(ids);
+      return;
+    }
     editor.copy();
     editor.deleteSelection();
   },
   paste: () => {
-    // (as the settings say: into the rows the events came from or the row under the mouse — the picked
-    // row when the mouse isn't over the timeline; at the song cursor or the mouse)
     const { paste, pasteAt } = settings();
     const over = timeline.pointer();
     const at = editor.snapBeat(pasteAt === 'mouse' && over !== null ? over.beat : editor.playhead());
+    if (editor.isGlsEnvironment() && editor.glsClipboard !== null && editor.selection.size === 0) {
+      editor.pasteGlsBlocks(at);
+      return;
+    }
     editor.paste(at, paste === 'row' ? (over?.row ?? editor.libraryRow()?.key ?? null) : null);
   },
-  duplicate: () => editor.duplicateSelection(),
-  delete: () => editor.deleteSelection(),
+  duplicate: () => {
+    if (editor.glsSelected.size > 0) {
+      editor.duplicateGlsBlocks([...editor.glsSelected], Math.max(editor.snap || 0.25, 1));
+      return;
+    }
+    editor.duplicateSelection();
+  },
+  delete: () => {
+    if (editor.glsSelected.size > 0) {
+      editor.deleteGlsBlocks([...editor.glsSelected]);
+      return;
+    }
+    editor.deleteSelection();
+  },
   selectAll: () => editor.selectAll(),
   deselect: () => {
     editor.select([]);
     editor.selectLights([]);
+    if (editor.glsSelected.size > 0) {
+      editor.glsSelected.clear();
+      editor.glsInspect = null;
+      editor.emit('selection');
+    }
   },
   mirror: () => {
     const moved = editor.mirrorAcrossRows();

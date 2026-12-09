@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Derived from ChroViewer (GPL-2.0-only, © Umbranoxio), modified for Lumatic
-import { Mesh, type Object3D } from 'three';
+import { Color, ShaderMaterial, type Object3D } from 'three';
 
-import { createBackgroundGradientMaterial } from '../materials/scene-materials';
-import { shaderUniformValue } from '../materials/shared';
+import { linearColor, shaderUniformValue } from '../materials/shared';
 import { evaluateAnimationCurve } from './animation-curve';
 import { referenceKey, rendererObjectsForMpbController } from './environment-component-utils';
-import { fullscreenTriangleGeometry } from './environment-geometry';
 import { backgroundGradientTransform, lightBindings, lightSegment } from './environment-light-runtime';
 import type {
   EnvironmentBackgroundGradient,
@@ -40,15 +38,31 @@ export interface EnvironmentLighting {
 const SKY_GRADIENT_WIDTH = 128;
 
 function evaluateGradientColor(elements: BackgroundGradientData['Elements'], t: number) {
+  const first = elements[0];
+  const last = elements[elements.length - 1];
+  if (first === undefined || last === undefined) return [0, 0, 0, 0];
+  if (t <= first.startT) return first.color;
+  if (t >= last.startT) return last.color;
   for (let index = elements.length - 2; index >= 0; index--) {
     const element = elements[index];
-    if (element === undefined || t < element.startT) continue;
     const next = elements[index + 1];
-    if (next === undefined) continue;
-    const factor = Math.pow((t - element.startT) / (next.startT - element.startT), element.exp);
+    if (element === undefined || next === undefined || t < element.startT) continue;
+    const span = Math.max(next.startT - element.startT, 1e-6);
+    const factor = Math.pow(Math.min(Math.max((t - element.startT) / span, 0), 1), element.exp);
     return element.color.map((value, channel) => value + ((next.color[channel] ?? 0) - value) * factor);
   }
-  return elements[elements.length - 1]?.color ?? [0, 0, 0, 0];
+  return last.color;
+}
+
+function buildGradientRamp(elements: BackgroundGradientData['Elements']) {
+  const ramp = new Uint8Array(SKY_GRADIENT_WIDTH * 4);
+  for (let pixel = 0; pixel < SKY_GRADIENT_WIDTH; pixel++) {
+    const color = evaluateGradientColor(elements, pixel / (SKY_GRADIENT_WIDTH - 1));
+    for (let channel = 0; channel < 4; channel++) {
+      ramp[pixel * 4 + channel] = Math.round(Math.min(Math.max(color[channel] ?? 0, 0), 1) * 255);
+    }
+  }
+  return ramp;
 }
 
 function objectActiveInHierarchy(data: EnvironmentData, index: number) {
@@ -68,14 +82,7 @@ export function buildBackgroundGradient(data: EnvironmentData): EnvironmentBackg
     for (const gradient of object.components?.BackgroundGradient ?? []) {
       if (!gradient.enabled || gradient.ExecutionTime !== 2 || gradient.Elements.length < 2) continue;
       if (!objectActiveInHierarchy(data, index)) continue;
-      const ramp = new Uint8Array(SKY_GRADIENT_WIDTH * 4);
-      for (let pixel = 0; pixel < SKY_GRADIENT_WIDTH; pixel++) {
-        const color = evaluateGradientColor(gradient.Elements, pixel / (SKY_GRADIENT_WIDTH - 1));
-        for (let channel = 0; channel < 4; channel++) {
-          ramp[pixel * 4 + channel] = Math.round(Math.min(Math.max(color[channel] ?? 0, 0), 1) * 255);
-        }
-      }
-      return { ramp, tint: gradient.TintColor };
+      return { ramp: buildGradientRamp(gradient.Elements), tint: gradient.TintColor };
     }
   }
   return null;
@@ -127,22 +134,27 @@ function buildDirectionalLights(data: EnvironmentData, scene: EnvironmentSceneBu
 
 function addBackgroundGradients(
   data: EnvironmentData,
-  materialContext: EnvironmentMaterialContext,
   scene: EnvironmentSceneBuild,
   materialLights: EnvironmentMaterialLight[],
-) {
+): EnvironmentBackgroundGradient | null {
+  let controlledGradient: EnvironmentBackgroundGradient | null = null;
   data.objects.forEach((object, objectIndex) => {
     object.components?.BackgroundGradientController?.forEach((controller, componentIndex) => {
-      if (!controller.enabled) return;
-      const material = createBackgroundGradientMaterial(materialContext.fog, controller.TintColor, controller.Elements);
-      const geometry = fullscreenTriangleGeometry();
-      scene.geometries.set(`__background-gradient-${String(objectIndex)}-${String(componentIndex)}`, geometry);
-      scene.materialInstances.add(material);
-      const mesh = new Mesh(geometry, material);
-      mesh.name = `${object.name}:background-gradient`;
-      mesh.frustumCulled = false;
-      mesh.renderOrder = -999;
-      scene.nodes[objectIndex]?.add(mesh);
+      if (!controller.enabled || controller.Elements.length < 2) return;
+      // Route the lit sky gradient into BloomfogPipeline's _BloomPrePassTexture (just like Beat
+      // Saber's BloomPrePassBackgroundColorsGradient) so both the skybox and height/distance fog
+      // sample the exact same background color and fogged objects vanish seamlessly into it.
+      const liveTint: Color = linearColor([
+        controller.TintColor[0],
+        controller.TintColor[1],
+        controller.TintColor[2],
+      ]);
+      const tintCarrier = {
+        uniforms: {
+          _TintColor: { value: liveTint },
+          _TintColorAlpha: { value: controller.TintColor[3] },
+        },
+      } as unknown as ShaderMaterial;
       const reference: ObjectReference = {
         obj: objectIndex,
         component: 'BackgroundGradientController',
@@ -150,15 +162,23 @@ function addBackgroundGradients(
       };
       const effects = scene.lightEffectsByTarget.get(referenceKey(reference)) ?? [];
       materialLights.push({
-        materials: [material],
+        materials: [tintCarrier],
         bindings: lightBindings(effects, controller.ID),
         intensityMultiplier: 1,
-        node: mesh,
         colorProperty: '_TintColor',
         transform: backgroundGradientTransform(controller),
       });
+      if (controlledGradient === null) {
+        controlledGradient = {
+          ramp: buildGradientRamp(controller.Elements),
+          tint: controller.TintColor,
+          liveTint,
+          node: scene.nodes[objectIndex],
+        };
+      }
     });
   });
+  return controlledGradient;
 }
 
 function addParametricLights(
@@ -436,12 +456,12 @@ function addCombinedMaterialLights(
 
 export function buildEnvironmentLighting(
   data: EnvironmentData,
-  materialContext: EnvironmentMaterialContext,
+  _materialContext: EnvironmentMaterialContext,
   scene: EnvironmentSceneBuild,
 ): EnvironmentLighting {
   const lightSegments: EnvironmentLightSegment[] = [];
   const materialLights: EnvironmentMaterialLight[] = [];
-  addBackgroundGradients(data, materialContext, scene, materialLights);
+  const controlledGradient = addBackgroundGradients(data, scene, materialLights);
   const parametricTargets = addParametricLights(data, scene, lightSegments, materialLights);
   addRectangleFakeGlowLights(data, scene, materialLights);
   addCombinedMaterialLights(data, scene, materialLights);
@@ -450,6 +470,6 @@ export function buildEnvironmentLighting(
     lightSegments,
     materialLights,
     parametricTargets,
-    backgroundGradient: buildBackgroundGradient(data),
+    backgroundGradient: controlledGradient ?? buildBackgroundGradient(data),
   };
 }

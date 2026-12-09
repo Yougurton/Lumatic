@@ -53,8 +53,13 @@ export function buildEnvironment(
   buildSpectrumProperties(variant.data, scene.objectShaderMaterials);
   let prePassBackground = false;
   variant.data.objects.forEach((object, index) => {
-    const prePass = object.components?.PrePassRenderer?.find((item) => item.enabled);
-    if (prePass === undefined) return;
+    const enabledPrePass = object.components?.PrePassRenderer?.filter((item) => item.enabled) ?? [];
+    if (enabledPrePass.length === 0) return;
+    // An object can belong to a BloomPrePassBackgroundNonLightInstancedGroupRenderer (which
+    // marks it for the pre-pass) AND carry its own BloomPrePassBackgroundNonLightRenderer with
+    // KeepDefaultRendering=1 (Queen's silhouettes). Keeping default rendering whenever any
+    // enabled PrePassRenderer requests it preserves main-camera visibility.
+    const keepDefaultRendering = enabledPrePass.some((item) => item.KeepDefaultRendering !== 0);
     for (const child of scene.nodes[index]?.children ?? []) {
       if (!(child instanceof Mesh)) continue;
       // (the game's pre-pass weighs what is drawn by the glow it writes: a lit surface without the
@@ -69,10 +74,10 @@ export function buildEnvironment(
           material.defines.VERTEX_EMISSION_MAIN_EFFECT === undefined,
       );
       if (writesNoGlow) {
-        if (prePass.KeepDefaultRendering === 0) child.visible = false;
+        if (!keepDefaultRendering) child.visible = false;
         continue;
       }
-      if (prePass.KeepDefaultRendering === 0) child.layers.set(BLOOMFOG_BACKGROUND_LAYER);
+      if (!keepDefaultRendering) child.layers.set(BLOOMFOG_BACKGROUND_LAYER);
       else child.layers.enable(BLOOMFOG_BACKGROUND_LAYER);
       prePassBackground = true;
     }

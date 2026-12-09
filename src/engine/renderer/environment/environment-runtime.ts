@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Derived from ChroViewer (GPL-2.0-only, © Umbranoxio), modified for Lumatic
-import type { Camera, CubeTexture, Group, Object3D, ShaderMaterial, Vector3, Vector4 } from 'three';
+import type { Camera, Color, CubeTexture, Group, Object3D, ShaderMaterial, Vector3, Vector4 } from 'three';
 
 import type { ChromaEnvironmentData } from '../../core/chroma-environment';
 import type { Rgb } from '../../core/colors';
@@ -12,6 +12,10 @@ import type { BloomFogControllerData, EnvironmentData } from './types';
 export interface EnvironmentBackgroundGradient {
   ramp: Uint8Array;
   tint: [number, number, number, number];
+  /** Live linear RGB tint driven by lighting events (BackgroundGradientController). */
+  liveTint?: Color;
+  /** Scene node owning the gradient (checked for visibility / Chroma removal). */
+  node?: Object3D;
 }
 
 export interface LoadedEnvironment {

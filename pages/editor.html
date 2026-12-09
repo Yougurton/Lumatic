@@ -1370,26 +1370,28 @@
       .ni-tabs {
         display: flex;
         gap: 2px;
-        padding: 6px 6px 0;
+        padding: 6px 4px 0;
         margin: -8px -12px 10px;
         border-bottom: 1px solid var(--line);
         position: sticky;
         top: -8px;
         z-index: 2;
         background: var(--panel);
+        overflow-x: auto;
+        scrollbar-width: none;
       }
       .ni-tabs button {
         display: inline-flex;
         align-items: center;
-        gap: 4px;
+        gap: 2px;
         border-radius: 5px 5px 0 0;
         border-bottom: 0;
-        padding: 4px 7px;
-        font-size: 12.5px;
+        padding: 4px 4px;
+        font-size: 11px;
         background: none;
         color: var(--dim);
         white-space: nowrap;
-        min-width: 0;
+        flex-shrink: 0;
       }
       .ni-tabs button.active {
         background: var(--panel2);
@@ -1415,6 +1417,10 @@
       .ni-badge b.bad {
         background: #ff6b6b;
       }
+      .ni-badge b.miss {
+        background: #f4f6fa;
+        color: #111;
+      }
       .ni-badge b.warn {
         background: #f1c46b;
       }
@@ -1424,6 +1430,278 @@
       .ni-badge b.n {
         background: #4a5068;
         color: #fff;
+      }
+      .ni-replay {
+        display: grid;
+        gap: 8px;
+      }
+      .ni-replay-title {
+        font-weight: 600;
+        color: #fff;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .ni-replay-sub {
+        font-size: 11.5px;
+        margin-top: -5px;
+      }
+      .ni-replay-hint {
+        font-size: 11.5px;
+        line-height: 1.4;
+      }
+      .ni-replay-controls {
+        display: grid;
+        gap: 4px;
+      }
+      .ni-replay-controls .ni-buttons button.active {
+        background: rgba(60, 108, 185, 0.45);
+        border-color: var(--accent);
+        color: #fff;
+      }
+      .ni-replay-filters {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+      }
+      .ni-replay-filters button {
+        padding: 2px 7px;
+        font-size: 11px;
+        border-radius: 999px;
+      }
+      .ni-replay-filters button.active {
+        background: rgba(60, 108, 185, 0.45);
+        border-color: var(--accent);
+        color: #fff;
+      }
+      .ni-replay-list {
+        max-height: 220px;
+        overflow-y: auto;
+      }
+      .ni-replay-cut {
+        margin-top: 10px;
+        padding-top: 8px;
+        border-top: 1px solid var(--line);
+        display: grid;
+        gap: 6px;
+      }
+      .ni-replay-cut-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+      }
+      .ni-replay-cut-head h3 {
+        margin: 0;
+      }
+      .ni-rc-badge {
+        font-size: 11px;
+        font-weight: 700;
+        padding: 1px 7px;
+        border-radius: 999px;
+      }
+      .ni-rc-badge.miss {
+        background: #ffffff;
+        color: #111;
+      }
+      .ni-rc-badge.bad {
+        background: #ff2d43;
+        color: #fff;
+      }
+      .ni-rc-badge.warn {
+        background: #ffad2e;
+        color: #111;
+      }
+      .ni-rc-badge.ok {
+        background: #34d399;
+        color: #0d1512;
+      }
+      .ni-rp-kind {
+        font-weight: 700;
+        font-size: 11px;
+        flex-shrink: 0;
+      }
+      .ni-rp-miss .ni-rp-kind {
+        color: #ffffff;
+      }
+      .ni-rp-bad .ni-rp-kind,
+      .ni-rp-bomb .ni-rp-kind,
+      .ni-rp-wall .ni-rp-kind {
+        color: #ff4b60;
+      }
+      .ni-rp-angle .ni-rp-kind,
+      .ni-rp-underswing .ni-rp-kind,
+      .ni-rp-acc .ni-rp-kind {
+        color: #ffc857;
+      }
+      .ni-rp-detail {
+        color: var(--dim);
+        font-size: 11.5px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        flex: 1;
+        text-align: left;
+      }
+      #ortho-overlay {
+        position: absolute;
+        right: 10px;
+        bottom: 34px;
+        width: 240px;
+        height: 150px;
+        border: 1px solid rgba(130, 150, 190, 0.45);
+        border-radius: 6px;
+        background: rgba(8, 10, 14, 0.42);
+        pointer-events: none;
+        z-index: 3;
+      }
+      .replay-dialog {
+        width: min(640px, 94vw);
+        display: grid;
+        gap: 10px;
+      }
+      .rd-tabs {
+        display: flex;
+        gap: 4px;
+        border-bottom: 1px solid var(--line);
+        padding-bottom: 6px;
+      }
+      .rd-tabs button.active {
+        background: rgba(60, 108, 185, 0.42);
+        border-color: var(--accent);
+        color: #fff;
+      }
+      .rd-pane {
+        display: grid;
+        gap: 8px;
+      }
+      .rd-pane[hidden],
+      .rd-quick[hidden],
+      .rd-hint[hidden],
+      .rd-error[hidden] {
+        display: none !important;
+      }
+      .rd-hint {
+        padding: 6px 9px;
+        border-radius: 6px;
+        background: rgba(241, 196, 107, 0.12);
+        border: 1px solid rgba(241, 196, 107, 0.35);
+        color: #f3d796;
+        font-size: 11.5px;
+        line-height: 1.4;
+      }
+      .rd-bar {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .rd-quick {
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+      .rd-list {
+        max-height: 280px;
+        overflow-y: auto;
+        display: grid;
+        gap: 4px;
+        padding: 4px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: var(--bg);
+      }
+      .rd-item {
+        display: grid;
+        gap: 2px;
+        text-align: left;
+        padding: 7px 9px;
+        border: 1px solid transparent;
+        border-radius: 6px;
+        background: var(--panel);
+      }
+      .rd-item:hover {
+        background: var(--panel2);
+        border-color: var(--line);
+      }
+      .rd-item.match {
+        border-color: rgba(106, 166, 255, 0.5);
+        background: rgba(45, 76, 128, 0.2);
+      }
+      .rd-item-main {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+      }
+      .rd-item-song {
+        font-weight: 600;
+        color: #fff;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .rd-item-meta {
+        font-size: 11px;
+        color: var(--dim);
+      }
+      .rd-pill {
+        font-size: 10px;
+        padding: 1px 6px;
+        border-radius: 999px;
+        flex-shrink: 0;
+        background: rgba(255, 255, 255, 0.08);
+        color: var(--text);
+      }
+      .rd-pill.match {
+        background: rgba(106, 166, 255, 0.25);
+        color: #b7d4ff;
+      }
+      .rd-pill.tag-fail {
+        background: rgba(255, 77, 77, 0.22);
+        color: #ff9c9c;
+      }
+      .rd-pill.tag-practice {
+        background: rgba(111, 220, 140, 0.2);
+        color: #9bf0b2;
+      }
+      .rd-pill.tag-exit {
+        background: rgba(241, 196, 107, 0.18);
+        color: #f7d996;
+      }
+      .rd-empty {
+        padding: 18px 12px;
+        text-align: center;
+      }
+      .rd-drop {
+        border: 1.5px dashed var(--line);
+        border-radius: 10px;
+        padding: 26px 16px;
+        display: grid;
+        justify-items: center;
+        gap: 8px;
+        text-align: center;
+        background: var(--bg);
+      }
+      .rd-drop.over {
+        border-color: var(--accent);
+        background: rgba(106, 166, 255, 0.1);
+      }
+      .rd-drop-title {
+        font-weight: 600;
+        color: #fff;
+      }
+      .rd-error {
+        padding: 7px 10px;
+        border-radius: 6px;
+        background: rgba(255, 77, 77, 0.15);
+        border: 1px solid rgba(255, 77, 77, 0.4);
+        color: #ff9e9e;
+        font-size: 12px;
+      }
+      #toolbar button#replay.active {
+        background: rgba(54, 118, 92, 0.45);
+        border-color: #46c98e;
+        color: #e9fff4;
       }
       .ni-ignored {
         margin-top: 10px;
@@ -2189,9 +2467,458 @@
       }
       #timeline {
         display: flex;
+        flex-direction: column;
         min-height: 0;
         position: relative;
         background: var(--panel);
+      }
+      #timeline-body {
+        display: flex;
+        flex: 1;
+        min-height: 0;
+        position: relative;
+      }
+      #gls-tabs-bar {
+        display: flex;
+        align-items: stretch;
+        height: 26px;
+        flex-shrink: 0;
+        background: #101218;
+        border-bottom: 1px solid var(--line);
+        font-size: 11px;
+        user-select: none;
+        overflow: hidden;
+      }
+      #gls-tabs-bar[hidden],
+      body.notes-tab #gls-tabs-bar {
+        display: none;
+      }
+      .gls-tabs-strip {
+        display: flex;
+        align-items: stretch;
+        flex: 1;
+        min-width: 0;
+        overflow-x: auto;
+        overflow-y: hidden;
+        scrollbar-width: none;
+      }
+      .gls-tabs-strip::-webkit-scrollbar {
+        display: none;
+      }
+      .gls-tab-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        height: 100%;
+        padding: 0 10px;
+        border: 0;
+        border-right: 1px solid rgba(255, 255, 255, 0.06);
+        border-bottom: 2px solid transparent;
+        border-radius: 0;
+        background: transparent;
+        color: #9ba3b4;
+        font-size: 11px;
+        font-weight: 500;
+        white-space: nowrap;
+        cursor: pointer;
+        flex-shrink: 0;
+      }
+      .gls-tab-btn:hover {
+        background: rgba(255, 255, 255, 0.04);
+        color: #dce2f0;
+      }
+      .gls-tab-btn.active {
+        background: #1a1e28;
+        color: #fff;
+        border-bottom-color: #6aa6ff;
+      }
+      .gls-tab-btn.system-active.active {
+        border-bottom-color: #f5c35b;
+      }
+      .gls-tab-btn.system-basic.active {
+        border-bottom-color: #9aa3b8;
+      }
+      .gls-tab-count {
+        font-size: 10px;
+        color: #6f7789;
+      }
+      .gls-tab-btn.active .gls-tab-count {
+        color: #9eb4d6;
+      }
+      .gls-tabs-actions {
+        display: flex;
+        align-items: center;
+        gap: 3px;
+        padding: 0 6px;
+        border-left: 1px solid var(--line);
+        background: #0d0f14;
+        flex-shrink: 0;
+      }
+      .gls-tab-tool {
+        height: 20px;
+        padding: 0 7px;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 3px;
+        background: #171a22;
+        color: #bcc4d6;
+        font-size: 11px;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+      }
+      .gls-tab-tool:hover {
+        background: #232836;
+        color: #fff;
+      }
+      .gls-tab-tool.on {
+        background: rgba(106, 166, 255, 0.22);
+        border-color: #6aa6ff;
+        color: #e8f1ff;
+      }
+      .gls-tab-tool.chroma-on {
+        background: linear-gradient(90deg, rgba(255, 92, 138, 0.28), rgba(106, 166, 255, 0.28));
+        border-color: #c78aff;
+        color: #fff;
+      }
+      .gls-lane-picker {
+        position: fixed;
+        z-index: 90;
+        width: 310px;
+        max-height: 360px;
+        display: flex;
+        flex-direction: column;
+        background: #151821;
+        border: 1px solid #30374a;
+        border-radius: 6px;
+        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+        padding: 6px;
+        gap: 5px;
+        font-size: 11px;
+      }
+      .gls-lane-picker input[type="search"] {
+        width: 100%;
+        height: 24px;
+        padding: 2px 7px;
+        background: #0d0f14;
+        border: 1px solid #2b3142;
+        border-radius: 4px;
+        color: #eef2fb;
+        font-size: 11px;
+      }
+      .gls-lane-picker-list {
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        max-height: 295px;
+      }
+      .gls-lp-group {
+        padding: 3px 5px;
+        border-radius: 4px;
+        background: rgba(255, 255, 255, 0.025);
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+      }
+      .gls-lp-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        color: #d6dceb;
+        font-weight: 500;
+      }
+      .gls-lp-chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 3px;
+      }
+      .gls-lp-chip {
+        height: 19px;
+        padding: 0 6px;
+        border-radius: 3px;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        background: #1b202c;
+        color: #aeb7c9;
+        font-size: 10px;
+        cursor: pointer;
+      }
+      .gls-lp-chip:hover {
+        border-color: #6aa6ff;
+        color: #fff;
+      }
+      .gls-lp-chip.in {
+        background: rgba(106, 166, 255, 0.25);
+        border-color: #6aa6ff;
+        color: #fff;
+      }
+      #gls-element-overlay {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        overflow: hidden;
+        z-index: 4;
+      }
+      .gls-el-badge {
+        position: absolute;
+        transform: translate(-50%, -50%);
+        padding: 1px 4px;
+        border-radius: 3px;
+        background: rgba(10, 13, 20, 0.82);
+        border: 1px solid rgba(122, 184, 255, 0.65);
+        color: #eef5ff;
+        font: 600 10px/1.2 ui-monospace, Consolas, monospace;
+        white-space: nowrap;
+      }
+      .gls-pick-pill {
+        position: absolute;
+        left: 50%;
+        bottom: 34px;
+        transform: translateX(-50%);
+        z-index: 6;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 3px 8px;
+        border-radius: 5px;
+        background: rgba(14, 17, 24, 0.92);
+        border: 1px solid #3a4560;
+        color: #e6ecf8;
+        font-size: 11px;
+        box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+      }
+      .gls-pick-pill[hidden] {
+        display: none;
+      }
+      .gls-pick-pill button {
+        height: 20px;
+        padding: 0 7px;
+        font-size: 11px;
+        border-radius: 3px;
+      }
+      /* Compact Beat Saber-style Native GLS Block Editor */
+      .ngls-dock {
+        position: fixed;
+        z-index: 45;
+        display: flex;
+        flex-direction: column;
+        background: #12141b;
+        border: 1px solid #2b3244;
+        border-radius: 6px;
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
+        font-size: 11px;
+        color: #dbe2f0;
+        overflow: hidden;
+      }
+      .ngls-head {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        height: 28px;
+        padding: 0 8px;
+        background: #171a24;
+        border-bottom: 1px solid #262c3c;
+        flex-shrink: 0;
+      }
+      .ngls-head-title {
+        font-weight: 600;
+        font-size: 12px;
+        color: #f3f6ff;
+      }
+      .ngls-kind-badge {
+        padding: 1px 6px;
+        border-radius: 3px;
+        font-size: 10px;
+        font-weight: 600;
+        text-transform: uppercase;
+        background: rgba(106, 166, 255, 0.2);
+        color: #b7d4ff;
+      }
+      .ngls-body {
+        display: grid;
+        grid-template-columns: 150px 215px minmax(0, 1fr);
+        flex: 1;
+        min-height: 0;
+      }
+      .ngls-boxes {
+        border-right: 1px solid #232836;
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+        background: #0f1117;
+      }
+      .ngls-sec-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 3px 6px;
+        background: #151822;
+        border-bottom: 1px solid #222735;
+        font-size: 10px;
+        font-weight: 600;
+        color: #8f98ab;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+      }
+      .ngls-box-list {
+        flex: 1;
+        overflow-y: auto;
+        padding: 4px;
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+      }
+      .ngls-box-item {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 4px;
+        padding: 4px 6px;
+        border-radius: 4px;
+        border: 1px solid transparent;
+        background: #161923;
+        cursor: pointer;
+        color: #c5cde0;
+      }
+      .ngls-box-item:hover {
+        background: #1d2230;
+      }
+      .ngls-box-item.active {
+        background: #212a3d;
+        border-color: #6aa6ff;
+        color: #fff;
+      }
+      .ngls-params {
+        border-right: 1px solid #232836;
+        overflow-y: auto;
+        padding: 5px 7px;
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+        background: #13161e;
+      }
+      .ngls-row {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+      }
+      .ngls-row > label {
+        width: 68px;
+        flex-shrink: 0;
+        color: #8f98ab;
+        font-size: 10px;
+      }
+      .ngls-row select,
+      .ngls-row input[type="number"] {
+        flex: 1;
+        min-width: 0;
+        height: 21px;
+        padding: 1px 4px;
+        font-size: 11px;
+        background: #0d0f15;
+        border: 1px solid #2a3142;
+        border-radius: 3px;
+        color: #edf2fc;
+      }
+      .ngls-timeline-col {
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+        min-width: 0;
+        background: #0e1016;
+      }
+      .ngls-ev-toolbar {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 4px;
+        padding: 4px 6px;
+        background: #151822;
+        border-bottom: 1px solid #232836;
+        flex-shrink: 0;
+      }
+      .ngls-ev-toolbar select,
+      .ngls-ev-toolbar input[type="number"] {
+        height: 21px;
+        padding: 1px 4px;
+        font-size: 11px;
+        background: #0d0f15;
+        border: 1px solid #2a3142;
+        border-radius: 3px;
+        color: #edf2fc;
+      }
+      .ngls-strip-wrap {
+        position: relative;
+        height: 54px;
+        flex-shrink: 0;
+        border-bottom: 1px solid #232836;
+        background: #0b0d12;
+      }
+      .ngls-strip-wrap canvas,
+      .ngls-preview-wrap canvas {
+        width: 100%;
+        height: 100%;
+        display: block;
+      }
+      .ngls-preview-wrap {
+        position: relative;
+        flex: 1;
+        min-height: 48px;
+        background: #0a0c10;
+      }
+      .ngls-btn {
+        height: 20px;
+        padding: 0 6px;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 3px;
+        background: #1b202d;
+        color: #ccd5e6;
+        font-size: 10px;
+        cursor: pointer;
+      }
+      .ngls-btn:hover {
+        background: #272f42;
+        color: #fff;
+      }
+      .ngls-btn.primary {
+        background: rgba(106, 166, 255, 0.24);
+        border-color: #6aa6ff;
+        color: #fff;
+      }
+      .ngls-btn.danger:hover {
+        background: rgba(235, 87, 87, 0.25);
+        border-color: #eb5757;
+      }
+      .ngls-color-dot {
+        width: 18px;
+        height: 18px;
+        border-radius: 3px;
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        cursor: pointer;
+        padding: 0;
+      }
+      .ngls-color-dot.active {
+        border-color: #fff;
+        box-shadow: 0 0 0 1px #fff;
+      }
+      .ngls-ins-grid {
+        display: grid;
+        grid-template-columns: 76px minmax(0, 1fr);
+        gap: 4px 6px;
+        align-items: center;
+        margin: 6px 0;
+        font-size: 11px;
+      }
+      .ngls-ins-grid input,
+      .ngls-ins-grid select {
+        height: 22px;
+        padding: 1px 5px;
+        font-size: 11px;
+        background: #0e1016;
+        border: 1px solid #2b3245;
+        border-radius: 3px;
+        color: #eef2fc;
+        min-width: 0;
       }
       #track-headers {
         width: 230px;
@@ -4727,6 +5454,7 @@
         <span class="sep"></span>
         <button id="beatsaver" title="Archive for BeatSaver: the map is saved; the zip holds only Info.dat and the files it points to (song, cover, difficulties)" disabled>📦 BeatSaver</button>
         <button id="quest" title="Save and send the map to a Quest over adb (cable or Wi‑Fi)" hidden disabled>📤 Quest</button>
+        <button id="replay" title="Load a playtest replay from Meta Quest, PCVR or a .bsor / .dat file" disabled>▶ Replay</button>
         <span class="sep"></span>
         <button id="settings" title="Map properties: titles, BPM, song start" disabled>Properties</button>
         <button id="environment" title="Map environment: ready-made environments, extra parts, ring size and their lights" disabled>Environment</button>
@@ -4750,7 +5478,7 @@
         <span class="grow"></span>
       </header>
       <section id="main">
-        <div id="preview-wrap"><div id="env-tools-main" class="env-bar"><span class="env-bar-group"><button data-mode="translate" class="active" title="Move (W)">↔ Move</button><button data-mode="rotate" title="Rotate (E)">⟳ Rotate</button><button data-mode="scale" title="Scale (R)">⤢ Scale</button></span><button id="env-space" title="Gizmo axes: Local or World (X)">📐 Local</button><button id="env-snap" title="Handle snapping: 0.1 m, 15°, 0.1 scale, and align to nearby shapes and game objects">⊞ Snap</button><span class="env-bar-sep"></span><button id="env-add" title="A new shape in front of the camera: cube, sphere, cylinder…">＋ Shape ▾</button><button id="env-add-light" title="A new light in front of the camera: controlled by light events">＋ Light</button><span class="env-bar-sep"></span><button id="env-auto" title="Auto-key: while on, any change of an object sets an animation key at the current beat">⏺ Auto-key</button><span class="env-bar-sep"></span><button id="env-render" title="Switch between uniform Workbench lighting (like Blender) and full Render preview of map lights">🧊 Workbench</button><button id="env-light-events" class="active" title="Show map light events on top of Workbench lighting (when off, all lamps stay at 20%)">💡 Light events</button><span class="env-bar-grow"></span><button id="env-camera" title="Camera presets: Player, Top, Side, Focus (F)">🎥 View ▾</button><button id="env-focus" title="Focus camera on selected object (F)">◎</button><button id="env-corridor" title="Show the note corridor in 3D (amber warning if an object blocks notes)">▦</button><button id="env-links" class="active" title="Show 3D parent-link lines between attached objects">⛓</button></div><canvas id="preview"></canvas><div id="view-tools"><button id="view-mode" hidden></button><button id="view-reset" hidden title="Put the camera back where the player stands">⟲ View</button><button id="view-detach" hidden title="Detach the 3D view into a separate window">↗ 3D</button><button id="view-lights">💡</button><button id="view-notes">◆</button></div><span id="fly-hint">RMB + mouse — look around, WASD — fly, Space / Ctrl — up / down, Shift — faster</span><div id="grid-badge"><span id="speed-badge" class="gb-speed" hidden></span><span class="gb-label">grid</span><span class="gb-value"></span></div><span id="status"></span><div id="sel-infos"><span id="fps" class="sel-info fps-info" hidden></span><span id="selection-info" class="sel-info" hidden></span><span id="clipboard-info" class="sel-info clip-info" hidden></span></div></div>
+        <div id="preview-wrap"><div id="env-tools-main" class="env-bar"><span class="env-bar-group"><button data-mode="translate" class="active" title="Move (W)">↔ Move</button><button data-mode="rotate" title="Rotate (E)">⟳ Rotate</button><button data-mode="scale" title="Scale (R)">⤢ Scale</button></span><button id="env-space" title="Gizmo axes: Local or World (X)">📐 Local</button><button id="env-snap" title="Handle snapping: 0.1 m, 15°, 0.1 scale, and align to nearby shapes and game objects">⊞ Snap</button><span class="env-bar-sep"></span><button id="env-add" title="A new shape in front of the camera: cube, sphere, cylinder…">＋ Shape ▾</button><button id="env-add-light" title="A new light in front of the camera: controlled by light events">＋ Light</button><span class="env-bar-sep"></span><button id="env-auto" title="Auto-key: while on, any change of an object sets an animation key at the current beat">⏺ Auto-key</button><span class="env-bar-sep"></span><button id="env-render" title="Switch between uniform Workbench lighting (like Blender) and full Render preview of map lights">🧊 Workbench</button><button id="env-light-events" class="active" title="Show map light events on top of Workbench lighting (when off, all lamps stay at 20%)">💡 Light events</button><span class="env-bar-grow"></span><button id="env-camera" title="Camera presets: Player, Top, Side, Focus (F)">🎥 View ▾</button><button id="env-focus" title="Focus camera on selected object (F)">◎</button><button id="env-corridor" title="Show the note corridor in 3D (amber warning if an object blocks notes)">▦</button><button id="env-links" class="active" title="Show 3D parent-link lines between attached objects">⛓</button></div><canvas id="preview"></canvas><div id="gls-element-overlay"></div><div id="gls-pick-pill" class="gls-pick-pill" hidden></div><div id="view-tools"><button id="view-replay-cam" hidden title="Switch replay camera: Free / 3rd person / 1st person"></button><button id="view-replay-ortho" hidden title="Side / back orthographic replay view"></button><button id="view-replay-cut" hidden title="Show 3D cut-plane guides on selected / bad notes">✂ Cut</button><button id="view-mode" hidden></button><button id="view-reset" hidden title="Put the camera back where the player stands">⟲ View</button><button id="view-detach" hidden title="Detach the 3D view into a separate window">↗ 3D</button><button id="view-lights">💡</button><button id="view-notes">◆</button></div><div id="ortho-overlay" hidden></div><span id="fly-hint">RMB + mouse — look around, WASD — fly, Space / Ctrl — up / down, Shift — faster</span><div id="grid-badge"><span id="speed-badge" class="gb-speed" hidden></span><span class="gb-label">grid</span><span class="gb-value"></span></div><span id="status"></span><div id="sel-infos"><span id="fps" class="sel-info fps-info" hidden></span><span id="selection-info" class="sel-info" hidden></span><span id="clipboard-info" class="sel-info clip-info" hidden></span></div></div>
         <aside id="side">
           <div id="library"></div>
           <div id="note-panel"></div>
@@ -4760,11 +5488,14 @@
       </section>
       <div id="splitter"></div>
       <section id="timeline">
-        <div id="track-headers"></div>
-        <div id="tracks-wrap"><canvas id="tracks"></canvas></div>
-        <aside id="inspector"></aside>
-        <aside id="note-inspector"></aside>
-        <aside id="env-inspector"></aside>
+        <div id="gls-tabs-bar" hidden></div>
+        <div id="timeline-body">
+          <div id="track-headers"></div>
+          <div id="tracks-wrap"><canvas id="tracks"></canvas></div>
+          <aside id="inspector"></aside>
+          <aside id="note-inspector"></aside>
+          <aside id="env-inspector"></aside>
+        </div>
       </section>
     </div>
     <script type="module">

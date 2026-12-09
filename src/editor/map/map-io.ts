@@ -4,6 +4,7 @@ import { parseDifficulty } from '../../engine/core/beatmap/parse';
 import { parseMapPackage, type ParsedMapPackage } from '../../engine/mapfile/parse-map-package';
 import type { DifficultyRow } from '../../engine/mapfile/viewer-types';
 import { writeHiddenAiMarkerToDifficulty, type AiProvenance } from './ai-provenance';
+import { applyV3GlsToRoot, type GlsBaseSnapshot, type GlsDeltaState } from '../lighting/gls-document';
 import type { OutEvent } from '../lighting/bake';
 import { newId, type Bookmark, type LightGroup, type Project } from '../model';
 import { chromaCustomData, RING_BLOCK_NAMES, TRACK_PREFIX, type RingAnimation, type RingEnhancement } from '../lighting/rings';
@@ -172,6 +173,7 @@ export function writeDifficulty(
   environment?: { previous: EnvironmentFragment | undefined; next: EnvironmentFragment },
   objects?: MapObjects,
   aiProvenance?: AiProvenance,
+  gls?: { base: GlsBaseSnapshot; delta: GlsDeltaState; chromaGls?: boolean },
 ): string {
   const version = difficultyVersion(original);
   const root = JSON.parse(original) as Record<string, unknown>;
@@ -200,6 +202,7 @@ export function writeDifficulty(
     root.bpmEvents = tempo.map((event) => ({ b: event.beat, m: event.floatValue }));
     root.basicBeatmapEvents = sorted.filter((event) => event.type !== 5 && event.type !== 100).map(v3Event);
     root.colorBoostBeatmapEvents = sorted.filter((event) => event.type === 5).map((event) => ({ b: event.beat, o: event.value === 1 }));
+    if (gls !== undefined) applyV3GlsToRoot(root, gls.base, gls.delta, gls.chromaGls === true);
   } else {
     throw new Error('v4 maps can be opened, but saving them is not supported yet');
   }

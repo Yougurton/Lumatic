@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-only
-import { translate } from '../i18n';
+import { tr, translate } from '../i18n';
 import { numberDrum } from '../ui/grids';
-import type { Editor } from '../editor';
+import type { Editor, EditorReplayCameraMode } from '../editor';
+import { canSendToQuest } from '../map/quest-dialog';
+import { pullLatestQuestReplay, replayDialog } from '../map/replay-dialog';
+import type { NoteReplayOutcome, ReplayProblem, ReplayProblemKind } from './replay-match';
 import { mirrorObjects } from './notes-timeline';
 import { jumpOf, jumpWarnings } from './jump';
 import { CHECK_RULES, type MapIssue } from './checks';
@@ -50,8 +53,9 @@ export class NoteInspector {
     this.render();
   }
 
-  /** The panel's tab: the selected objects, the checker's finds, the difficulty's numbers. */
-  private view: 'picked' | 'issues' | 'stats' = 'picked';
+  /** The panel's tab: the selected objects, the checker's finds, the difficulty's numbers, or playtest replay. */
+  private view: 'picked' | 'issues' | 'stats' | 'replay' = 'picked';
+  private replayFilter: 'all' | 'miss' | 'bad' | 'angle' | 'underswing' | 'other' = 'all';
   private shownSelection = '';
   private shownIssues: MapIssue[] | null = null;
   /** A click on a find selects what's at fault — and stays on the finds. */
@@ -60,6 +64,12 @@ export class NoteInspector {
   /** The finds grouped by rule: the user's open/closed choice per rule (`details` is rebuilt each render). */
   private groupOpen = new Map<string, boolean>();
 
+  openReplayTab() {
+    this.view = 'replay';
+    this.shownKey = '';
+    this.render();
+  }
+
   render() {
     const editor = this.editor;
     if (editor.tab !== 'notes') return;
@@ -67,14 +77,19 @@ export class NoteInspector {
     if (active instanceof HTMLInputElement && this.root.contains(active)) return;
     const issues = editor.project === null ? [] : editor.mapIssues();
     const selection = [...editor.noteSelection].join(',');
-    const key = `${String(editor.noteVersion)}|${selection}|${editor.row?.key ?? ''}|${this.view}|${(editor.project?.ignoredIssues ?? []).length}`;
+    const rep = editor.replay;
+    const replayKey =
+      rep === null
+        ? 'none'
+        : `${rep.fileName}|${rep.cameraMode}|${String(rep.showHud)}|${String(rep.showOrtho)}|${rep.orthoView}|${String(rep.showCutGuides)}|${this.replayFilter}|${String(rep.analysis.summary.matchedCount)}|${String(rep.analysis.problems.length)}`;
+    const key = `${String(editor.noteVersion)}|${selection}|${editor.row?.key ?? ''}|${this.view}|${(editor.project?.ignoredIssues ?? []).length}|${replayKey}`;
     if (key === this.shownKey && issues === this.shownIssues) return;
     if (selection !== this.shownSelection) {
       if (selection !== '' && !this.keepView) this.view = 'picked';
       this.keepView = false;
       this.shownSelection = selection;
     }
-    this.shownKey = `${String(editor.noteVersion)}|${selection}|${editor.row?.key ?? ''}|${this.view}|${(editor.project?.ignoredIssues ?? []).length}`;
+    this.shownKey = `${String(editor.noteVersion)}|${selection}|${editor.row?.key ?? ''}|${this.view}|${(editor.project?.ignoredIssues ?? []).length}|${replayKey}`;
     this.shownIssues = issues;
     const root = this.root;
     root.replaceChildren();
@@ -108,9 +123,20 @@ export class NoteInspector {
     if (errors + warnings === 0) badge.append(Object.assign(document.createElement('b'), { className: 'ok', textContent: '✓' }));
     tab('issues', 'Issues', badge);
     tab('stats', 'Stats');
+    const replayBadge = document.createElement('span');
+    replayBadge.className = 'ni-badge';
+    if (rep !== null) {
+      const misses = rep.analysis.summary.misses;
+      const bads = rep.analysis.summary.badCuts;
+      if (misses > 0) replayBadge.append(Object.assign(document.createElement('b'), { className: 'miss', textContent: String(misses) }));
+      if (bads > 0) replayBadge.append(Object.assign(document.createElement('b'), { className: 'bad', textContent: String(bads) }));
+      if (misses + bads === 0) replayBadge.append(Object.assign(document.createElement('b'), { className: 'ok', textContent: '✓' }));
+    }
+    tab('replay', tr('Replay'), replayBadge);
     root.append(tabs);
     if (this.view === 'issues') root.append(this.checks());
     else if (this.view === 'stats') root.append(this.stats());
+    else if (this.view === 'replay') root.append(this.replayTab());
     else root.append(this.picked());
   }
 
@@ -189,8 +215,11 @@ export class NoteInspector {
       }),
     );
     button('🗑 Delete', 'Delete the selection (Delete)', () => editor.deleteNoteSelection());
+    const selectedNotesCount = picked.filter(({ kind }) => kind === 'notes').length;
+    if (selectedNotesCount >= 2) {
+      button('〜 Arc', 'Arc through the selected notes: connects consecutive notes of each colour (V)', () => editor.makeArc());
+    }
     if (picked.length === 2 && picked.every(({ kind }) => kind === 'notes')) {
-      button('〜 Arc', 'Arc from the first note to the second: guides a smooth swing between them (V)', () => editor.makeArc());
       button('⛓ Chain', 'Chain: the first note is its head, its links reach to the second\'s place (C)', () => editor.makeChain());
     } else if (picked.length === 1 && picked[0]!.kind === 'notes') {
       button('⛓ Chain', 'A chain from this note: the tail two cells along its arrow; drag the head and tail with the mouse afterwards (C)', () => editor.makeChain());
@@ -248,6 +277,15 @@ export class NoteInspector {
         }
       }
       section.append(form);
+      if (editor.replay !== null && (kind === 'notes' || kind === 'bombs')) {
+        const outcome =
+          kind === 'bombs'
+            ? editor.replay.analysis.byBombId.get(item.id)
+            : editor.replay.analysis.byNoteId.get(item.id);
+        if (outcome !== undefined) {
+          section.append(this.replayCutCard(outcome));
+        }
+      }
     }
     const walls = picked.filter(({ kind }) => kind === 'walls').map(({ item }) => item as MapWall);
     const strobe = editor.selectedStrobe();
@@ -503,6 +541,319 @@ export class NoteInspector {
       box.append(fold);
     }
     return box;
+  }
+
+  /** Compact replay telemetry card shown under a selected note or bomb. */
+  private replayCutCard(outcome: NoteReplayOutcome): HTMLElement {
+    const editor = this.editor;
+    const card = document.createElement('div');
+    card.className = 'ni-replay-cut';
+    const header = document.createElement('div');
+    header.className = 'ni-replay-cut-head';
+    header.append(Object.assign(document.createElement('h3'), { textContent: tr('Replay cut') }));
+
+    const badge = document.createElement('span');
+    badge.className = 'ni-rc-badge';
+    if (outcome.isMiss) {
+      badge.classList.add('miss');
+      badge.textContent = '✕ MISS';
+    } else if (outcome.isBadCut) {
+      badge.classList.add('bad');
+      badge.textContent = '✕ BAD CUT';
+    } else if (outcome.isBombHit) {
+      badge.classList.add('bad');
+      badge.textContent = tr('✕ BOMB');
+    } else {
+      badge.classList.add(outcome.isOffAngle || outcome.isUnderswing ? 'warn' : 'ok');
+      badge.textContent = `${String(outcome.score)} / ${String(outcome.maxScore)}`;
+    }
+    header.append(badge);
+    card.append(header);
+
+    const rows = document.createElement('div');
+    rows.className = 'ni-stats';
+    const row = (label: string, value: string) => {
+      const div = document.createElement('div');
+      div.append(Object.assign(document.createElement('span'), { textContent: label }), Object.assign(document.createElement('b'), { textContent: value }));
+      rows.append(div);
+    };
+
+    if (!outcome.isMiss && !outcome.isBombHit) {
+      if (outcome.maxScore >= 100 && !outcome.isBadCut) {
+        row(tr('Pre / Post / Acc'), `${String(outcome.pre)} / ${String(outcome.post)} / ${String(outcome.acc)}`);
+      }
+      if (outcome.isBadCut) {
+        row(tr('Reason'), outcome.directionOk ? tr('Wrong saber') : tr('Wrong direction'));
+      }
+      const angleRounded = Math.round(outcome.angleDeviationDeg);
+      const angleStr = `${angleRounded >= 0 ? '+' : ''}${String(angleRounded)}°`;
+      row(tr('Cut angle deviation'), angleStr);
+      const ms = Math.round(outcome.timeOffsetMs);
+      const timeStr = ms === 0 ? '0 ms' : ms < 0 ? tr('{0} ms early', ms) : tr('+{0} ms late', ms);
+      row(tr('Timing'), timeStr);
+      row(tr('Center offset'), `${(outcome.cutDistanceToCenter * 100).toFixed(1)} cm`);
+    }
+    card.append(rows);
+
+    const jumpBtn = Object.assign(document.createElement('button'), {
+      type: 'button',
+      className: 'ni-strobe-pick',
+      textContent: tr('▶ Seek to cut in 3D'),
+    });
+    jumpBtn.addEventListener('click', () => {
+      if (editor.isPlaying()) editor.togglePlay();
+      // Land just after saber contact so the sword-drawn cut arrow and grey note arrow are visible
+      const targetBeat =
+        outcome.status === 'good' || outcome.status === 'bad'
+          ? editor.secondsToBeat(outcome.event.time + 0.08)
+          : Math.max(0, outcome.beat - 0.06);
+      editor.seek(targetBeat, true);
+    });
+    card.append(jumpBtn);
+    return card;
+  }
+
+  /** Playtest Replay tab: summary, Quest 1-click refresh, 3D controls, filters and problem jump list. */
+  private replayTab(): HTMLElement {
+    const editor = this.editor;
+    const box = document.createElement('div');
+    box.className = 'ni-replay';
+    const loaded = editor.replay;
+
+    if (loaded === null) {
+      const hint = Object.assign(document.createElement('div'), {
+        className: 'nm-dim',
+        textContent: tr('Load a playtest replay to see your 3D sabers, cut planes, misses and bad cuts right on the timeline.'),
+      });
+      const actions = document.createElement('div');
+      actions.className = 'ni-buttons';
+      if (canSendToQuest()) {
+        const pullBtn = Object.assign(document.createElement('button'), {
+          type: 'button',
+          className: 'primary',
+          textContent: tr('⬇ Pull latest from Quest'),
+        });
+        pullBtn.addEventListener('click', () => {
+          void pullLatestQuestReplay(editor).then((ok) => {
+            if (!ok) replayDialog(editor, () => this.openReplayTab());
+          });
+        });
+        actions.append(pullBtn);
+      }
+      const openBtn = Object.assign(document.createElement('button'), {
+        type: 'button',
+        textContent: tr('📂 Load replay…'),
+      });
+      openBtn.addEventListener('click', () => replayDialog(editor, () => this.openReplayTab()));
+      actions.append(openBtn);
+      const formats = Object.assign(document.createElement('div'), {
+        className: 'nm-dim ni-replay-hint',
+        textContent: tr('Supports Meta Quest BeatLeader / Replay (.bsor), PCVR UserData, and ScoreSaber (.dat). You can also drag & drop a file onto the editor.'),
+      });
+      box.append(hint, actions, formats);
+      return box;
+    }
+
+    const { summary, problems } = loaded.analysis;
+    const title = Object.assign(document.createElement('div'), {
+      className: 'ni-replay-title',
+      textContent: summary.songName || loaded.fileName,
+      title: loaded.fileName,
+    });
+    const subParts = [
+      summary.difficultyName,
+      summary.playerName,
+      summary.modifiers.length > 0 ? summary.modifiers.join(', ') : '',
+      summary.leftHanded ? tr('Left-handed') : '',
+    ].filter((v) => v !== '');
+    const sub = Object.assign(document.createElement('div'), {
+      className: 'nm-dim ni-replay-sub',
+      textContent: subParts.join(' · '),
+    });
+    box.append(title, sub);
+
+    if (summary.difficultyMismatch || (summary.replayNoteCount > 0 && summary.matchRatio < 0.7)) {
+      const warn = document.createElement('div');
+      warn.className = 'jump-warn';
+      warn.textContent = summary.difficultyMismatch
+        ? tr('⚠ Replay difficulty ({0}) differs from the open difficulty ({1}).', summary.difficultyName, editor.row?.infoDifficulty?.difficulty ?? '')
+        : tr('⚠ Only {0}% of replay notes matched the open map.', Math.round(summary.matchRatio * 100));
+      box.append(warn);
+    }
+
+    const stats = document.createElement('div');
+    stats.className = 'ni-stats';
+    const stat = (label: string, value: string) => {
+      const item = document.createElement('div');
+      item.append(Object.assign(document.createElement('span'), { textContent: label }), Object.assign(document.createElement('b'), { textContent: value }));
+      stats.append(item);
+    };
+    stat(tr('Accuracy'), `${(summary.accuracy * 100).toFixed(2)}%`);
+    stat(tr('Misses / Bad cuts'), `${String(summary.misses)} / ${String(summary.badCuts)}`);
+    stat(tr('Avg Pre / Post / Acc'), `${summary.avgPre.toFixed(1)} / ${summary.avgPost.toFixed(1)} / ${summary.avgAcc.toFixed(1)}`);
+    stat(tr('Matched notes'), `${String(summary.matchedCount)} / ${String(summary.replayNoteCount)}`);
+    box.append(stats);
+
+    // 3D view controls for replay
+    const controls = document.createElement('div');
+    controls.className = 'ni-replay-controls';
+    const camRow = document.createElement('div');
+    camRow.className = 'ni-buttons';
+    const cams: [EditorReplayCameraMode, string][] = [
+      ['free', tr('Free cam')],
+      ['follow', tr('3rd person')],
+      ['first-person', tr('1st person')],
+    ];
+    for (const [mode, label] of cams) {
+      const btn = Object.assign(document.createElement('button'), { type: 'button', textContent: label });
+      btn.classList.toggle('active', loaded.cameraMode === mode);
+      btn.addEventListener('click', () => editor.setReplayCameraMode(mode));
+      camRow.append(btn);
+    }
+    const togglesRow = document.createElement('div');
+    togglesRow.className = 'ni-buttons';
+    const toggleBtn = (label: string, active: boolean, onClick: () => void) => {
+      const btn = Object.assign(document.createElement('button'), { type: 'button', textContent: label });
+      btn.classList.toggle('active', active);
+      btn.addEventListener('click', onClick);
+      togglesRow.append(btn);
+    };
+    toggleBtn(tr('Cut plane'), loaded.showCutGuides, () => editor.setReplayCutGuides(!loaded.showCutGuides));
+    toggleBtn(tr('HUD'), loaded.showHud, () => editor.setReplayHud(!loaded.showHud));
+    toggleBtn(
+      loaded.showOrtho ? tr('Side: {0}', loaded.orthoView) : tr('Side view'),
+      loaded.showOrtho,
+      () => {
+        if (!loaded.showOrtho) editor.setReplayOrtho(true, 'right');
+        else if (loaded.orthoView === 'right') editor.setReplayOrtho(true, 'left');
+        else if (loaded.orthoView === 'left') editor.setReplayOrtho(true, 'back');
+        else editor.setReplayOrtho(false);
+      },
+    );
+    controls.append(camRow, togglesRow);
+    box.append(controls);
+
+    // Source actions
+    const actions = document.createElement('div');
+    actions.className = 'ni-buttons';
+    if (canSendToQuest()) {
+      const pullBtn = Object.assign(document.createElement('button'), {
+        type: 'button',
+        textContent: tr('⟳ Latest from Quest'),
+      });
+      pullBtn.addEventListener('click', () => {
+        void pullLatestQuestReplay(editor).then((ok) => {
+          if (!ok) replayDialog(editor, () => this.openReplayTab());
+        });
+      });
+      actions.append(pullBtn);
+    }
+    const loadBtn = Object.assign(document.createElement('button'), { type: 'button', textContent: tr('📂 Load…') });
+    loadBtn.addEventListener('click', () => replayDialog(editor, () => this.openReplayTab()));
+    const clearBtn = Object.assign(document.createElement('button'), { type: 'button', textContent: tr('✕ Clear') });
+    clearBtn.addEventListener('click', () => editor.clearReplay());
+    actions.append(loadBtn, clearBtn);
+    box.append(actions);
+
+    // Filter chips
+    const matchesFilter = (p: ReplayProblem, f: typeof this.replayFilter) => {
+      if (f === 'all') return true;
+      if (f === 'other') return p.kind === 'bomb' || p.kind === 'wall' || p.kind === 'acc';
+      return p.kind === f;
+    };
+    const filters = document.createElement('div');
+    filters.className = 'ni-replay-filters';
+    const filterDefs: [typeof this.replayFilter, string][] = [
+      ['all', tr('All')],
+      ['miss', tr('Miss')],
+      ['bad', tr('Bad')],
+      ['angle', tr('Angle')],
+      ['underswing', tr('Swing')],
+      ['other', tr('Other')],
+    ];
+    for (const [id, label] of filterDefs) {
+      const n = problems.filter((p) => matchesFilter(p, id)).length;
+      if (id !== 'all' && n === 0) continue;
+      const btn = Object.assign(document.createElement('button'), {
+        type: 'button',
+        textContent: `${label} (${String(n)})`,
+      });
+      btn.classList.toggle('active', this.replayFilter === id);
+      btn.addEventListener('click', () => {
+        this.replayFilter = id;
+        this.render();
+      });
+      filters.append(btn);
+    }
+    box.append(filters);
+
+    // Clickable problem list
+    const filtered = problems.filter((p) => matchesFilter(p, this.replayFilter));
+    const list = document.createElement('div');
+    list.className = 'ni-check-list ni-replay-list';
+    if (filtered.length === 0) {
+      list.append(Object.assign(document.createElement('div'), { className: 'nm-dim', textContent: tr('No issues in this filter.') }));
+    } else {
+      for (const problem of filtered) {
+        list.append(this.replayProblemRow(problem));
+      }
+    }
+    box.append(list);
+    return box;
+  }
+
+  private replayProblemRow(problem: ReplayProblem): HTMLElement {
+    const editor = this.editor;
+    const row = document.createElement('button');
+    row.type = 'button';
+    row.className = `ni-check ni-rp-${problem.kind}`;
+    const beatStr = String(Math.round(problem.beat * 100) / 100);
+    const kindLabel: Record<ReplayProblemKind, string> = {
+      miss: '✕ MISS',
+      bad: '✕ BAD',
+      bomb: tr('✕ BOMB'),
+      wall: tr('▮ WALL'),
+      angle: tr('∠ ANGLE'),
+      underswing: tr('↕ SWING'),
+      acc: tr('◎ ACC'),
+    };
+    let detail = '';
+    const o = problem.outcome;
+    if (o !== undefined) {
+      if (o.isBadCut) {
+        const deg = Math.round(o.angleDeviationDeg);
+        detail = `${o.directionOk ? tr('wrong saber') : tr('wrong dir')} · ${deg >= 0 ? '+' : ''}${String(deg)}°`;
+      } else if (o.isOffAngle) {
+        const deg = Math.round(o.angleDeviationDeg);
+        detail = `${String(o.score)} · ${deg >= 0 ? '+' : ''}${String(deg)}°`;
+      } else if (o.isUnderswing) {
+        detail = `${String(o.score)} (${String(o.pre)}+${String(o.post)}+${String(o.acc)})`;
+      } else if (o.isLowAcc) {
+        detail = `${String(o.score)} (acc ${String(o.acc)}/15)`;
+      } else if (o.isMiss) {
+        detail = problem.color === 0 ? tr('Red') : tr('Blue');
+      }
+    }
+    row.append(
+      Object.assign(document.createElement('span'), { className: 'ni-rp-kind', textContent: kindLabel[problem.kind] }),
+      Object.assign(document.createElement('span'), { className: 'ni-rp-detail', textContent: detail }),
+      Object.assign(document.createElement('span'), { className: 'ni-check-beat', textContent: beatStr }),
+    );
+    row.addEventListener('click', () => {
+      if (editor.isPlaying()) editor.togglePlay();
+      // For cuts, land just after saber contact so the sword-drawn arrow and grey note arrow are drawn;
+      // scrolling a couple of 1/32 steps back shows the intact block and the saber drawing the cut.
+      const targetBeat =
+        o !== undefined && (o.status === 'good' || o.status === 'bad')
+          ? editor.secondsToBeat(o.event.time + 0.08)
+          : Math.max(0, problem.beat - 0.06);
+      editor.seek(targetBeat, true);
+      if (problem.objectId !== null) {
+        this.keepView = true;
+        editor.selectNotes([problem.objectId]);
+      }
+    });
+    return row;
   }
 }
 

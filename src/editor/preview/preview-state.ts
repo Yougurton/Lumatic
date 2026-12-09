@@ -11,6 +11,10 @@ import type { MapObjects, MapWall } from '../notes/notes';
 import type { Project } from '../model';
 import type { Settings } from '../ui/settings';
 import type { DifficultyRow } from '../../engine/mapfile/viewer-types';
+import type { Replay } from '../../engine/core/replay/types';
+import type { ReplayCameraSettings } from '../../engine/core/viewer-settings';
+import type { ReplayCameraMode } from '../../engine/renderer/replay/replay-camera';
+import type { ReplayCutGuideItem } from '../../engine/renderer/replay/replay-cut-guide';
 
 export interface RemoteEditorSnapshot {
   viewTitle: string;
@@ -59,6 +63,18 @@ export interface PreviewHighlight {
   strength?: number;
 }
 
+export interface PreviewReplaySnapshot {
+  version: number;
+  hasReplay: boolean;
+  /** Sent only when `version` changes or on initial detach to avoid serializing poses on every note edit. */
+  data?: Replay | null;
+  cameraMode: ReplayCameraMode;
+  cameraSettings: ReplayCameraSettings;
+  hud: boolean;
+  cutGuides: ReplayCutGuideItem[];
+  cutGuidesEnabled: boolean;
+}
+
 export interface PreviewSnapshot {
   revision: number;
   environmentVersion: number;
@@ -76,6 +92,7 @@ export interface PreviewSnapshot {
   options: { platform: boolean; distortion: boolean; wallReflections: boolean; fpsLimit: number; wheelGrid: 'ctrl' | 'alt'; notes: boolean; ringTicks: number; trackScale: number; trackBehind: number; visionLine: boolean; fps: boolean; previewLights: boolean };
   horizontalFov: number | null;
   freeCamera: { position: [number, number, number]; yaw: number; pitch: number } | null;
+  replay?: PreviewReplaySnapshot;
   editor?: { revision: string; state: RemoteEditorSnapshot };
 }
 

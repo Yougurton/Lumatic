@@ -47,7 +47,35 @@ import { defaultGls } from './lighting/gls';
 import { adjustClips, type Adjustment } from './lighting/adjust';
 import { laserEvents } from './lighting/lasers';
 import { writeMapColors, type MapColors } from './map/map-colors';
-import type { BoxGroupBlock } from './lighting/box-groups';
+import type { BoxGroupBlock, BoxGroupKind } from './lighting/box-groups';
+import {
+  buildLiveBoxGroups,
+  cloneGlsDelta,
+  compileMotionCard,
+  compileSimpleClip,
+  createBaseSnapshot,
+  defaultBoxForKind,
+  emptyGlsDelta,
+  findEditableBlock,
+  hasGlsDelta,
+  promoteMotionCardInDelta,
+  promoteSimpleClipInDelta,
+  removeBlockFromDelta,
+  upsertBlockInDelta,
+  type EditableGlsBlock,
+  type GlsBaseSnapshot,
+  type GlsDeltaState,
+  type GlsMotionCard,
+  type GlsSimpleClip,
+} from './lighting/gls-document';
+import { resolveEnvironmentGroups, type GroupCapableEnvironmentData, type LightGroupDescription } from './lighting/gls-environment';
+import {
+  ACTIVE_TAB_ID,
+  buildDefaultGlsTabs,
+  cloneGlsTabs,
+  loadEnvGlsTabTemplate,
+  type GlsLaneTab,
+} from './lighting/gls-tabs';
 import { colorSchemeForDifficulty, parseInfo, type InfoColorScheme } from '../engine/core/beatmap/info';
 import { findBandFlux, findBpm } from './audio/audio-tools';
 import type { BpmResult } from './audio/bpm-detect';
@@ -66,8 +94,12 @@ import { computeSpectrogram, type Spectrogram } from './audio/spectrogram';
 import { readPreview, writePreview } from './map/map-settings';
 import { settings } from './ui/settings';
 import { checkMap, type MapIssue } from './notes/checks';
+import { directionalize } from '../engine/core/placement/grid';
+import { matchReplayToNotes, parseReplayBuffer, type ReplayAnalysis } from './notes/replay-match';
+import type { Replay } from '../engine/core/replay/types';
+import type { ReplayCutGuideItem } from '../engine/renderer/replay/replay-cut-guide';
 import { jumpOf } from './notes/jump';
-import { allObjects, chainFromNote, directionOf, findAttachedArcs, objectSpan, syncAttachedArcs, usesNoodlePlaces, noteRolls, readFakeWalls, strobeWalls, type MapNote, type MapWall, emptyObjects, engineObjects, readObjects, unsupported, type MapObjects, type ObjectKind, type WallKind } from './notes/notes';
+import { allObjects, arcsFromNotes, chainFromNote, directionOf, findAttachedArcs, objectSpan, syncAttachedArcs, usesNoodlePlaces, noteRolls, readFakeWalls, strobeWalls, type MapNote, type MapWall, emptyObjects, engineObjects, readObjects, unsupported, type MapObjects, type ObjectKind, type WallKind } from './notes/notes';
 import { effectiveNoteJumpSpeed } from '../engine/core/beatmap/info';
 import { createRingRotationSampler, deterministicRingRandom } from '../engine/core/lighting/ring-motion';
 import type { BasicEvent } from '../engine/core/beatmap/types';
@@ -93,7 +125,7 @@ export type Row =
    *  (`element`: one of its elements, on a row opened up from the group's; null: the group's own;
    *  `category`: a header holding several groups of one part of the environment, no blocks of its
    *  own). Made by the timeline, which shows them — not in `rows`. */
-  | { kind: 'box'; key: string; group: number; label: string; count: number; missing: boolean; blocks: BoxGroupBlock[]; expanded: boolean; element: number | null; depth: number; category?: boolean };
+  | { kind: 'box'; key: string; group: number; label: string; count: number; missing: boolean; blocks: BoxGroupBlock[]; expanded: boolean; element: number | null; depth: number; category?: boolean; boxKind?: BoxGroupKind; boxAxis?: number };
 
 /** A row of lights (a light group, a light, a group of the user's) — clips and effects go there. */
 export type LightRow = Extract<Row, { kind: 'group' | 'light' | 'custom' }>;
@@ -164,6 +196,22 @@ export interface GlsInspect {
 }
 
 /** A scene kept in the gallery: its parts and the environment it was made for. */
+export type ReplaySourceKind = 'quest' | 'pcvr' | 'file';
+export type EditorReplayCameraMode = 'free' | 'follow' | 'first-person';
+
+export interface LoadedReplay {
+  fileName: string;
+  source: ReplaySourceKind;
+  remotePath?: string;
+  raw: Replay;
+  analysis: ReplayAnalysis;
+  cameraMode: EditorReplayCameraMode;
+  showHud: boolean;
+  showOrtho: boolean;
+  orthoView: 'back' | 'left' | 'right';
+  showCutGuides: boolean;
+}
+
 export interface SceneSnapshot {
   environment: string;
   scene?: SceneEdit[];
@@ -221,6 +269,10 @@ export class Editor {
   private rowCache = new Map<string, { version: number; layer: number | null; clips: ShownClip[] }>();
   /** Armed Scene effect brush (null = normal select/box mode). */
   sceneTool: SceneTool | null = null;
+  /** Loaded playtest replay overlaid in 3D, on the 2D notes timeline, and in the Note Inspector. */
+  replay: LoadedReplay | null = null;
+  /** Called by the shell (`main.ts`) whenever replay view/camera state changes. */
+  onReplayViewChange: (() => void) | null = null;
 
   private mcpDepth = 0;
   private pendingModConfirm: Promise<boolean> | null = null;
@@ -919,6 +971,7 @@ export class Editor {
 
   async open(folder: MapFolder) {
     this.setStatus('Reading the map…');
+    if (this.replay !== null) this.clearReplay();
     const map = await loadMap(folder);
     this.map = map;
     const rows = map.parsed.rows.filter((row) => row.difficulty !== undefined);
@@ -1128,6 +1181,11 @@ export class Editor {
     }
     this.selection.clear();
     this.lightSelection.clear();
+    this.glsSelected.clear();
+    this.glsBase = createBaseSnapshot(difficulty, fileText);
+    if (hasGlsDelta(this.project.gls?.delta)) {
+      this.preview.setBoxGroups(buildLiveBoxGroups(this.glsBase, this.project.gls!.delta!, this.project.gls?.chromaGls === true));
+    }
     this.focus = null;
     this.openEffect = null;
     this.previewExtra = null;
@@ -1195,6 +1253,7 @@ export class Editor {
     this.syncTiming(false);
     await this.findGeometryRings();
     this.buildRows();
+    if (this.replay !== null) this.refreshReplayAnalysis();
     this.rebuildPreview(true);
     this.setStatus(
       environmentLoaded
@@ -3849,7 +3908,11 @@ export class Editor {
     const mods = project.environmentMods;
     const fragment = await this.environmentFragment(mods, environment);
     const changes = hasMods(mods) || !isEmptyFragment(project.writtenEnvironment) ? { previous: project.writtenEnvironment, next: fragment } : undefined;
-    const text = writeDifficulty(original, events, this.ringChroma(true), this.bookmarks, changes, this.objects, project.aiProvenance);
+    const glsWrite =
+      this.glsBase !== null && hasGlsDelta(project.gls?.delta)
+        ? { base: this.glsBase, delta: project.gls!.delta!, chromaGls: project.gls?.chromaGls === true }
+        : undefined;
+    const text = writeDifficulty(original, events, this.ringChroma(true), this.bookmarks, changes, this.objects, project.aiProvenance, glsWrite);
     await breather();
     const lost = unsupported(this.objects, difficultyVersion(original));
     if (changes !== undefined) project.writtenEnvironment = isEmptyFragment(fragment) ? undefined : fragment;
@@ -3879,7 +3942,7 @@ export class Editor {
       if (usedPreset !== undefined) {
         info = upsertInfoContributor(info, usedPreset.author, `Environment: ${usedPreset.name}`);
       }
-      info = writeAiProvenanceToInfo(info, file, project.aiProvenance, typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.2.0-beta');
+      info = writeAiProvenanceToInfo(info, file, project.aiProvenance, typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.2.1-beta');
       await map.folder.writeText(infoName, info);
       const aiSummary = summarizeAiProvenance(project.aiProvenance);
       if (aiSummary.detected) rememberLocalAiFingerprint(info, file, text, aiSummary);
@@ -3913,7 +3976,11 @@ export class Editor {
     // (in pieces with breaths between: the page keeps answering)
     const events = this.bake();
     await breather();
-    const difficulty = writeDifficulty(original, events, this.ringChroma(true), this.bookmarks, changes, this.objects);
+    const glsWrite =
+      this.glsBase !== null && hasGlsDelta(project.gls?.delta)
+        ? { base: this.glsBase, delta: project.gls!.delta!, chromaGls: project.gls?.chromaGls === true }
+        : undefined;
+    const difficulty = writeDifficulty(original, events, this.ringChroma(true), this.bookmarks, changes, this.objects, undefined, glsWrite);
     await breather();
     // (the project as it will be once that is written — as text at once: no copy of it needed)
     const projectText = JSON.stringify(changes === undefined ? project : { ...project, writtenEnvironment: isEmptyFragment(fragment) ? undefined : fragment });
@@ -4818,7 +4885,7 @@ export class Editor {
     const made = new Set((project.effects ?? []).filter((effect) => effect.custom !== true).map((effect) => effect.id));
     const clips = made.size === 0 ? project.clips : project.clips.filter((clip) => clip.group === undefined || !made.has(clip.group));
     const raw = made.size === 0 ? project.raw : project.raw.filter((event) => event.group === undefined || !made.has(event.group));
-    return JSON.stringify({ clips, raw, groups: project.groups ?? [], effects: project.effects ?? [], ringBlocks: project.ringBlocks ?? [], bookmarks: project.bookmarks ?? [], rowOrder: project.rowOrder ?? [], replacedTypes: project.replacedTypes ?? {}, removedTypes: project.removedTypes ?? {}, presets: project.presets ?? null, scene: project.environmentMods?.scene ?? [], sceneObjects: project.environmentMods?.objects ?? [], sceneMaterials: project.environmentMods?.materials ?? {}, sceneAnims: project.environmentMods?.anims ?? [], sceneMore: sceneExtras(project.environmentMods) });
+    return JSON.stringify({ clips, raw, groups: project.groups ?? [], effects: project.effects ?? [], ringBlocks: project.ringBlocks ?? [], bookmarks: project.bookmarks ?? [], rowOrder: project.rowOrder ?? [], replacedTypes: project.replacedTypes ?? {}, removedTypes: project.removedTypes ?? {}, presets: project.presets ?? null, scene: project.environmentMods?.scene ?? [], sceneObjects: project.environmentMods?.objects ?? [], sceneMaterials: project.environmentMods?.materials ?? {}, sceneAnims: project.environmentMods?.anims ?? [], sceneMore: sceneExtras(project.environmentMods), glsDelta: hasGlsDelta(project.gls?.delta) ? project.gls!.delta : null, glsTabs: project.gls?.tabs ?? null });
   }
 
   /** Call before a change (one undo step). */
@@ -4875,7 +4942,23 @@ export class Editor {
   private restore(state: string, notify = true) {
     const project = this.project;
     if (project === null) return;
-    const data = JSON.parse(state) as { clips: LightClip[]; raw: RawEvent[]; groups: LightGroup[]; effects?: Effect[]; ringBlocks?: RingBlock[]; bookmarks?: Bookmark[]; rowOrder?: string[]; replacedTypes?: Record<string, string>; removedTypes?: Record<string, number>; presets?: unknown[] | null; scene?: SceneEdit[]; sceneObjects?: SceneObject[]; sceneMaterials?: Record<string, SceneMaterial>; sceneAnims?: SceneAnim[]; sceneMore?: ReturnType<typeof sceneExtras> };
+    const data = JSON.parse(state) as { clips: LightClip[]; raw: RawEvent[]; groups: LightGroup[]; effects?: Effect[]; ringBlocks?: RingBlock[]; bookmarks?: Bookmark[]; rowOrder?: string[]; replacedTypes?: Record<string, string>; removedTypes?: Record<string, number>; presets?: unknown[] | null; scene?: SceneEdit[]; sceneObjects?: SceneObject[]; sceneMaterials?: Record<string, SceneMaterial>; sceneAnims?: SceneAnim[]; sceneMore?: ReturnType<typeof sceneExtras>; glsDelta?: GlsDeltaState | null; glsTabs?: Project['gls'] extends { tabs?: infer T } ? T | null : never };
+    const prevGlsDelta = JSON.stringify(hasGlsDelta(project.gls?.delta) ? project.gls!.delta : null);
+    const nextGlsDelta = JSON.stringify(data.glsDelta ?? null);
+    if (prevGlsDelta !== nextGlsDelta || JSON.stringify(project.gls?.tabs ?? null) !== JSON.stringify(data.glsTabs ?? null)) {
+      if (data.glsDelta == null && data.glsTabs == null && project.gls?.chromaGls !== true) {
+        delete project.gls;
+      } else {
+        project.gls = {
+          ...(project.gls ?? {}),
+          ...(data.glsDelta != null ? { delta: data.glsDelta } : {}),
+          ...(data.glsTabs != null ? { tabs: data.glsTabs } : {}),
+        };
+        if (data.glsDelta == null) delete project.gls.delta;
+        if (data.glsTabs == null) delete project.gls.tabs;
+      }
+      if (prevGlsDelta !== nextGlsDelta) this.syncGlsPreview(false);
+    }
     project.bookmarks = data.bookmarks ?? [];
     // (the scene editor's changes: as they were, shown again)
     if (JSON.stringify([project.environmentMods?.scene ?? [], project.environmentMods?.objects ?? [], project.environmentMods?.materials ?? {}, project.environmentMods?.anims ?? [], sceneExtras(project.environmentMods)]) !== JSON.stringify([data.scene ?? [], data.sceneObjects ?? [], data.sceneMaterials ?? {}, data.sceneAnims ?? [], data.sceneMore ?? sceneExtras(undefined)])) {
@@ -5746,6 +5829,346 @@ export class Editor {
   /** Opens a GLS block's editor (set by the app). */
   glsEditorHook: ((id: string) => void) | null = null;
 
+  /** Opens the native Beat Saber GLS block editor for an editable native block id (set by the app). */
+  nativeGlsEditorHook: ((id: string) => void) | null = null;
+
+  /** Immutable base GLS snapshot parsed from the opened map difficulty. */
+  glsBase: GlsBaseSnapshot | null = null;
+
+  /** Selected native GLS block / simple clip / motion card ids on the timeline. */
+  glsSelected = new Set<string>();
+
+  /** Native GLS clipboard for Ctrl+C / Ctrl+V across beats and groups. */
+  glsClipboard: { blocks: EditableGlsBlock[]; from: number } | null = null;
+
+  private glsGroupsCache: { env: unknown; id: string; groups: LightGroupDescription[] } | null = null;
+
+  /** Resolved GLS light group descriptions for the currently loaded environment (built-in or imported). */
+  glsGroups(): LightGroupDescription[] {
+    const env = this.preview.environmentData() as unknown as GroupCapableEnvironmentData | null | undefined;
+    const id = this.row?.environmentId ?? this.project?.environment ?? '';
+    if (this.glsGroupsCache !== null && this.glsGroupsCache.env === env && this.glsGroupsCache.id === id) {
+      return this.glsGroupsCache.groups;
+    }
+    const groups = resolveEnvironmentGroups(env, id);
+    this.glsGroupsCache = { env, id, groups };
+    return groups;
+  }
+
+  /** Whether the currently loaded environment supports Beat Saber's native Group Lighting System. */
+  isGlsEnvironment(): boolean {
+    return this.glsGroups().length > 0;
+  }
+
+  /** Current copy-on-write GLS edit delta for this difficulty. */
+  glsDelta(): GlsDeltaState {
+    return this.project?.gls?.delta ?? emptyGlsDelta();
+  }
+
+  glsChromaEnabled(): boolean {
+    return this.project?.gls?.chromaGls === true;
+  }
+
+  setGlsChromaEnabled(enabled: boolean): void {
+    if (this.project === null) return;
+    this.checkpoint();
+    this.project.gls = { ...(this.project.gls ?? {}), chromaGls: enabled };
+    this.syncGlsPreview(true);
+    this.changed(true);
+  }
+
+  private ensureGlsTabs(mode: 'light' | 'scene'): GlsLaneTab[] {
+    const existing = this.project?.gls?.tabs?.[mode];
+    if (existing !== undefined && existing.length > 0) return existing;
+    const envId = this.row?.environmentId ?? this.project?.environment ?? '';
+    const fromTemplate = loadEnvGlsTabTemplate(envId, mode);
+    if (fromTemplate !== null && fromTemplate.length > 0) return fromTemplate;
+    return buildDefaultGlsTabs(this.glsGroups(), mode);
+  }
+
+  glsTabs(mode: 'light' | 'scene'): GlsLaneTab[] {
+    return this.ensureGlsTabs(mode);
+  }
+
+  activeGlsTabId(mode: 'light' | 'scene'): string {
+    const tabs = this.glsTabs(mode);
+    const saved = mode === 'light' ? this.project?.gls?.tabs?.activeLightId : this.project?.gls?.tabs?.activeSceneId;
+    if (saved !== undefined && tabs.some((t) => t.id === saved)) return saved;
+    // On a map with existing GLS blocks, default to Active; on an empty/new map, open the first group tab.
+    const boxSet = this.preview.boxGroupsSet();
+    const hasBlocks =
+      boxSet !== null &&
+      (mode === 'light'
+        ? boxSet.lightColorEventBoxGroups.length > 0
+        : boxSet.lightRotationEventBoxGroups.length + boxSet.lightTranslationEventBoxGroups.length + boxSet.fxEventBoxGroups.length > 0);
+    if (hasBlocks) return ACTIVE_TAB_ID;
+    return tabs.find((t) => t.system === undefined)?.id ?? tabs[0]?.id ?? ACTIVE_TAB_ID;
+  }
+
+  setActiveGlsTab(mode: 'light' | 'scene', id: string): void {
+    if (this.project === null) return;
+    this.project.gls = {
+      ...(this.project.gls ?? {}),
+      tabs: {
+        ...(this.project.gls?.tabs ?? {}),
+        ...(mode === 'light' ? { activeLightId: id } : { activeSceneId: id }),
+      },
+    };
+    this.emit('rows');
+  }
+
+  updateGlsTabs(mode: 'light' | 'scene', updater: (tabs: GlsLaneTab[]) => GlsLaneTab[], selectId?: string): void {
+    if (this.project === null) return;
+    this.checkpoint();
+    const next = updater(cloneGlsTabs(this.ensureGlsTabs(mode)));
+    const nextTabs = {
+      ...(this.project.gls?.tabs ?? {}),
+      [mode]: next,
+      ...(selectId !== undefined ? (mode === 'light' ? { activeLightId: selectId } : { activeSceneId: selectId }) : {}),
+    };
+    this.project.gls = { ...(this.project.gls ?? {}), tabs: nextTabs };
+    this.dirty = true;
+    this.emit('rows');
+  }
+
+  resetGlsTabs(mode: 'light' | 'scene'): void {
+    const fresh = buildDefaultGlsTabs(this.glsGroups(), mode);
+    this.updateGlsTabs(mode, () => fresh, fresh.find((t) => t.system === undefined)?.id ?? ACTIVE_TAB_ID);
+  }
+
+  /** Pushes the merged base + delta GLS blocks into Preview (instant 3D update, no disk I/O). */
+  syncGlsPreview(rebuildNow = true): void {
+    if (this.glsBase === null) return;
+    const live = buildLiveBoxGroups(this.glsBase, this.glsDelta(), this.glsChromaEnabled());
+    this.preview.setBoxGroups(live);
+    if (rebuildNow) this.rebuildPreview(true);
+  }
+
+  private commitGlsDelta(next: GlsDeltaState, recordUndo = true): void {
+    if (this.project === null) return;
+    if (recordUndo) this.checkpoint();
+    if (hasGlsDelta(next)) {
+      this.project.gls = { ...(this.project.gls ?? {}), delta: next };
+    } else if (this.project.gls !== undefined) {
+      delete this.project.gls.delta;
+    }
+    this.syncGlsPreview(true);
+    this.changed(true);
+  }
+
+  /** Looks up any editable GLS block by id (native base/modified/created, or compiled simple clip / motion card). */
+  findGlsBlock(id: string): EditableGlsBlock | null {
+    const delta = this.glsDelta();
+    if (id.startsWith('sclip:')) {
+      const clip = delta.simpleClips.find((item) => item.id === id.slice('sclip:'.length));
+      return clip === undefined ? null : compileSimpleClip(clip, this.glsChromaEnabled());
+    }
+    if (id.startsWith('mcard:')) {
+      const card = delta.motionCards.find((item) => item.id === id.slice('mcard:'.length));
+      return card === undefined ? null : compileMotionCard(card);
+    }
+    if (this.glsBase === null) return null;
+    return findEditableBlock(this.glsBase, delta, id);
+  }
+
+  /** Creates a new native GLS block at the given beat on a group/kind/axis and returns its id. */
+  createGlsBlock(kind: BoxGroupKind, group: number, beat: number, axis = 0): EditableGlsBlock | null {
+    if (this.project === null || this.glsBase === null) return null;
+    const block: EditableGlsBlock = {
+      id: newId('gls'),
+      kind,
+      group,
+      beat: Math.max(0, beat),
+      boxes: [defaultBoxForKind(kind, axis)],
+      ...(kind === 'fx' ? { fxType: 0 } : {}),
+    };
+    const next = upsertBlockInDelta(this.glsBase, this.glsDelta(), block);
+    this.commitGlsDelta(next, true);
+    this.glsSelected = new Set([block.id]);
+    this.emit('selection');
+    return block;
+  }
+
+  /** Updates an existing native GLS block (creating a copy-on-write delta entry if it came from the base map). */
+  upsertGlsBlock(block: EditableGlsBlock, recordUndo = true): void {
+    if (this.project === null || this.glsBase === null) return;
+    const next = upsertBlockInDelta(this.glsBase, this.glsDelta(), block);
+    this.commitGlsDelta(next, recordUndo);
+  }
+
+  /** Moves selected native GLS blocks, simple clips, or motion cards by `deltaBeats` (and optional new group). */
+  moveGlsBlocks(ids: readonly string[], deltaBeats: number, targetGroup?: number): void {
+    if (this.project === null || this.glsBase === null || ids.length === 0) return;
+    if (Math.abs(deltaBeats) < 1e-6 && targetGroup === undefined) return;
+    let next = cloneGlsDelta(this.glsDelta());
+    let moved = false;
+    for (const id of ids) {
+      if (id.startsWith('sclip:')) {
+        const clip = next.simpleClips.find((item) => item.id === id.slice('sclip:'.length));
+        if (clip === undefined) continue;
+        const len = Math.max(1 / 64, clip.end - clip.start);
+        clip.start = Math.max(0, clip.start + deltaBeats);
+        clip.end = clip.start + len;
+        if (targetGroup !== undefined) clip.group = targetGroup;
+        moved = true;
+        continue;
+      }
+      if (id.startsWith('mcard:')) {
+        const card = next.motionCards.find((item) => item.id === id.slice('mcard:'.length));
+        if (card === undefined) continue;
+        card.beat = Math.max(0, card.beat + deltaBeats);
+        if (targetGroup !== undefined) card.group = targetGroup;
+        moved = true;
+        continue;
+      }
+      const existing = findEditableBlock(this.glsBase, next, id);
+      if (existing === null) continue;
+      const updated: EditableGlsBlock = {
+        ...structuredClone(existing),
+        beat: Math.max(0, existing.beat + deltaBeats),
+        ...(targetGroup !== undefined ? { group: targetGroup } : {}),
+      };
+      next = upsertBlockInDelta(this.glsBase, next, updated);
+      moved = true;
+    }
+    if (moved) this.commitGlsDelta(next, true);
+  }
+
+  /** Deletes native GLS blocks, simple clips, or motion cards by id. */
+  deleteGlsBlocks(ids: readonly string[]): void {
+    if (this.project === null || this.glsBase === null || ids.length === 0) return;
+    let next = cloneGlsDelta(this.glsDelta());
+    for (const id of ids) {
+      next = removeBlockFromDelta(this.glsBase, next, id);
+      this.glsSelected.delete(id);
+    }
+    this.commitGlsDelta(next, true);
+    this.emit('selection');
+  }
+
+  /** Duplicates the given GLS blocks shifted by `offsetBeats` and selects the copies. */
+  duplicateGlsBlocks(ids: readonly string[], offsetBeats = 1): EditableGlsBlock[] {
+    if (this.project === null || this.glsBase === null || ids.length === 0) return [];
+    let next = cloneGlsDelta(this.glsDelta());
+    const copies: EditableGlsBlock[] = [];
+    for (const id of ids) {
+      const source = this.findGlsBlock(id);
+      if (source === null) continue;
+      const copy: EditableGlsBlock = {
+        ...structuredClone(source),
+        id: newId('gls'),
+        beat: Math.max(0, source.beat + offsetBeats),
+      };
+      next = upsertBlockInDelta(this.glsBase, next, copy);
+      copies.push(copy);
+    }
+    if (copies.length > 0) {
+      this.commitGlsDelta(next, true);
+      this.glsSelected = new Set(copies.map((b) => b.id));
+      this.emit('selection');
+    }
+    return copies;
+  }
+
+  /** Copies the given GLS blocks onto the GLS clipboard. */
+  copyGlsBlocks(ids: readonly string[]): number {
+    const blocks = ids.map((id) => this.findGlsBlock(id)).filter((b): b is EditableGlsBlock => b !== null);
+    if (blocks.length === 0) return 0;
+    const from = Math.min(...blocks.map((b) => b.beat));
+    this.glsClipboard = { blocks: structuredClone(blocks), from };
+    return blocks.length;
+  }
+
+  /** Pastes copied GLS blocks at `atBeat` (optionally retargeting to `targetGroup`). */
+  pasteGlsBlocks(atBeat: number, targetGroup?: number): EditableGlsBlock[] {
+    if (this.project === null || this.glsBase === null || this.glsClipboard === null || this.glsClipboard.blocks.length === 0) return [];
+    let next = cloneGlsDelta(this.glsDelta());
+    const shift = atBeat - this.glsClipboard.from;
+    const pasted: EditableGlsBlock[] = [];
+    for (const source of this.glsClipboard.blocks) {
+      const copy: EditableGlsBlock = {
+        ...structuredClone(source),
+        id: newId('gls'),
+        beat: Math.max(0, source.beat + shift),
+        ...(targetGroup !== undefined ? { group: targetGroup } : {}),
+      };
+      next = upsertBlockInDelta(this.glsBase, next, copy);
+      pasted.push(copy);
+    }
+    if (pasted.length > 0) {
+      this.commitGlsDelta(next, true);
+      this.glsSelected = new Set(pasted.map((b) => b.id));
+      this.emit('selection');
+    }
+    return pasted;
+  }
+
+  /** Adds a beginner-friendly simple clip on a GLS color group/element lane. */
+  addGlsSimpleClip(clip: Omit<GlsSimpleClip, 'id'>): GlsSimpleClip | null {
+    if (this.project === null || this.glsBase === null) return null;
+    const created: GlsSimpleClip = { ...structuredClone(clip), id: newId('sc') };
+    const next = cloneGlsDelta(this.glsDelta());
+    next.simpleClips.push(created);
+    this.commitGlsDelta(next, true);
+    this.glsSelected = new Set([`sclip:${created.id}`]);
+    this.emit('selection');
+    return created;
+  }
+
+  /** Updates a beginner-friendly simple clip by clip id (without 'sclip:' prefix). */
+  updateGlsSimpleClip(clipId: string, patch: Partial<GlsSimpleClip>, recordUndo = true): void {
+    if (this.project === null || this.glsBase === null) return;
+    const next = cloneGlsDelta(this.glsDelta());
+    const idx = next.simpleClips.findIndex((c) => c.id === clipId);
+    if (idx < 0) return;
+    next.simpleClips[idx] = { ...next.simpleClips[idx]!, ...patch };
+    this.commitGlsDelta(next, recordUndo);
+  }
+
+  /** Promotes a simple clip into a full native editable GLS block and returns it. */
+  promoteGlsSimpleClip(clipId: string): EditableGlsBlock | null {
+    if (this.project === null || this.glsBase === null) return null;
+    const res = promoteSimpleClipInDelta(this.glsDelta(), clipId, this.glsChromaEnabled());
+    if (res.block === null) return null;
+    this.commitGlsDelta(res.delta, true);
+    this.glsSelected = new Set([res.block.id]);
+    this.emit('selection');
+    return res.block;
+  }
+
+  /** Adds a beginner-friendly motion/FX card on a GLS rotation/translation/FX lane. */
+  addGlsMotionCard(card: Omit<GlsMotionCard, 'id'>): GlsMotionCard | null {
+    if (this.project === null || this.glsBase === null) return null;
+    const created: GlsMotionCard = { ...structuredClone(card), id: newId('mc') };
+    const next = cloneGlsDelta(this.glsDelta());
+    next.motionCards.push(created);
+    this.commitGlsDelta(next, true);
+    this.glsSelected = new Set([`mcard:${created.id}`]);
+    this.emit('selection');
+    return created;
+  }
+
+  /** Updates a beginner-friendly motion/FX card by card id (without 'mcard:' prefix). */
+  updateGlsMotionCard(cardId: string, patch: Partial<GlsMotionCard>, recordUndo = true): void {
+    if (this.project === null || this.glsBase === null) return;
+    const next = cloneGlsDelta(this.glsDelta());
+    const idx = next.motionCards.findIndex((c) => c.id === cardId);
+    if (idx < 0) return;
+    next.motionCards[idx] = { ...next.motionCards[idx]!, ...patch };
+    this.commitGlsDelta(next, recordUndo);
+  }
+
+  /** Promotes a motion/FX card into a full native editable GLS block and returns it. */
+  promoteGlsMotionCard(cardId: string): EditableGlsBlock | null {
+    if (this.project === null || this.glsBase === null) return null;
+    const res = promoteMotionCardInDelta(this.glsDelta(), cardId);
+    if (res.block === null) return null;
+    this.commitGlsDelta(res.delta, true);
+    this.glsSelected = new Set([res.block.id]);
+    this.emit('selection');
+    return res.block;
+  }
+
   /** While a GLS block is edited: what the inspector on the right shows instead of the brush — the
    *  picked block (edited as a clip is), or something of its own (a ring turn). */
   glsInspect: GlsInspect | null = null;
@@ -6425,6 +6848,7 @@ export class Editor {
       if (mode === 'toggle' && this.noteSelection.has(id)) this.noteSelection.delete(id);
       else this.noteSelection.add(id);
     }
+    this.syncReplayCutGuides();
     this.emit('selection');
   }
 
@@ -6461,8 +6885,148 @@ export class Editor {
   notesChanged(rebuildNow = false) {
     this.noteVersion++;
     this.dirty = true;
+    if (this.replay !== null) this.refreshReplayAnalysis();
     this.rebuildPreview(rebuildNow);
     this.emit('clips');
+  }
+
+  /** Loads a BeatLeader `.bsor` or ScoreSaber `.dat` playtest replay into the open difficulty. */
+  async loadReplay(bytes: Uint8Array, fileName: string, source: ReplaySourceKind, remotePath?: string): Promise<LoadedReplay> {
+    const raw = await parseReplayBuffer(bytes, this.row?.difficulty, this.songBpm);
+    const prev = this.replay;
+    const analysis = matchReplayToNotes(
+      raw,
+      this.objects,
+      (beat) => this.beatToSeconds(beat),
+      (seconds) => this.secondsToBeat(seconds),
+      this.row?.infoDifficulty?.difficulty,
+    );
+    const loaded: LoadedReplay = {
+      fileName,
+      source,
+      ...(remotePath === undefined ? {} : { remotePath }),
+      raw,
+      analysis,
+      cameraMode: prev?.cameraMode ?? 'free',
+      showHud: prev?.showHud ?? true,
+      showOrtho: prev?.showOrtho ?? false,
+      orthoView: prev?.orthoView ?? 'right',
+      showCutGuides: prev?.showCutGuides ?? true,
+    };
+    this.replay = loaded;
+    if (this.tab === 'notes' && this.noteView === 'track') {
+      this.noteView = 'game';
+    }
+    this.preview.setReplay(raw);
+    this.preview.setReplayHud(loaded.showHud);
+    this.preview.setReplayOrtho(loaded.showOrtho, loaded.orthoView);
+    this.preview.setReplayCameraMode(loaded.cameraMode === 'free' ? 'static' : loaded.cameraMode);
+    this.syncReplayCutGuides();
+    this.rebuildPreview(true);
+    this.onReplayViewChange?.();
+    const { summary } = analysis;
+    const accPct = (summary.accuracy * 100).toFixed(1);
+    this.setStatus(
+      tr('Replay loaded: {0} ({1}%, {2} misses, {3} bad cuts)', fileName, accPct, summary.misses, summary.badCuts),
+    );
+    this.emit('all');
+    return loaded;
+  }
+
+  /** Clears the active playtest replay from the 3D view, 2D timeline, and Inspector. */
+  clearReplay() {
+    if (this.replay === null) return;
+    this.replay = null;
+    this.preview.setReplay(null);
+    this.preview.setReplayOrtho(false);
+    this.rebuildPreview(true);
+    this.onReplayViewChange?.();
+    this.setStatus(tr('Replay cleared'));
+    this.emit('all');
+  }
+
+  setReplayCameraMode(mode: EditorReplayCameraMode) {
+    if (this.replay === null) return;
+    this.replay.cameraMode = mode;
+    this.preview.setReplayCameraMode(mode === 'free' ? 'static' : mode);
+    this.onReplayViewChange?.();
+    this.emit('selection');
+  }
+
+  setReplayOrtho(enabled: boolean, view?: 'back' | 'left' | 'right') {
+    if (this.replay === null) return;
+    this.replay.showOrtho = enabled;
+    if (view !== undefined) this.replay.orthoView = view;
+    this.preview.setReplayOrtho(this.replay.showOrtho, this.replay.orthoView);
+    this.onReplayViewChange?.();
+    this.emit('selection');
+  }
+
+  setReplayHud(visible: boolean) {
+    if (this.replay === null) return;
+    this.replay.showHud = visible;
+    this.preview.setReplayHud(visible);
+    this.emit('selection');
+  }
+
+  setReplayCutGuides(visible: boolean) {
+    if (this.replay === null) return;
+    this.replay.showCutGuides = visible;
+    this.syncReplayCutGuides();
+    this.emit('selection');
+  }
+
+  refreshReplayAnalysis() {
+    if (this.replay === null) return;
+    this.replay.analysis = matchReplayToNotes(
+      this.replay.raw,
+      this.objects,
+      (beat) => this.beatToSeconds(beat),
+      (seconds) => this.secondsToBeat(seconds),
+      this.row?.infoDifficulty?.difficulty,
+    );
+    this.syncReplayCutGuides();
+  }
+
+  syncReplayCutGuides() {
+    if (this.replay === null) {
+      this.preview.setReplayCutGuides([], false);
+      return;
+    }
+    const noteById = new Map(this.objects.notes.map((n) => [n.id, n]));
+    const leftHanded = this.replay.raw.metadata.leftHanded;
+    const items: ReplayCutGuideItem[] = [];
+    for (const outcome of this.replay.analysis.outcomes) {
+      if (outcome.status !== 'good' && outcome.status !== 'bad') continue;
+      const d = outcome.saberDirection;
+      if (d.x * d.x + d.y * d.y + d.z * d.z < 1e-6) continue;
+      const selected = outcome.objectId !== null && this.noteSelection.has(outcome.objectId);
+      const severity: ReplayCutGuideItem['severity'] = outcome.isBadCut
+        ? 'bad'
+        : outcome.isOffAngle || outcome.isUnderswing
+          ? 'warn'
+          : 'good';
+      if (!selected && severity === 'good') continue;
+      const mapNote = outcome.objectId === null ? undefined : noteById.get(outcome.objectId);
+      const cutDir = mapNote?.d ?? outcome.event.noteId.cutDirection;
+      const angleOffset = mapNote?.a ?? outcome.event.noteId.cutDirectionAngleOffset ?? 0;
+      let noteDirection: ReplayCutGuideItem['noteDirection'];
+      if (cutDir !== 8) {
+        const deg = directionalize(cutDir, angleOffset) * (leftHanded ? -1 : 1);
+        const rad = (deg * Math.PI) / 180;
+        noteDirection = { x: Math.sin(rad), y: -Math.cos(rad), z: 0 };
+      }
+      items.push({
+        time: outcome.event.time,
+        cutPoint: outcome.cutPoint,
+        cutNormal: outcome.cutNormal,
+        saberDirection: outcome.saberDirection,
+        ...(noteDirection === undefined ? {} : { noteDirection }),
+        severity,
+        selected,
+      });
+    }
+    this.preview.setReplayCutGuides(items, this.replay.showCutGuides);
   }
 
   private restoreNotes(state: string) {
@@ -6729,18 +7293,24 @@ export class Editor {
     return [notes[0]!, notes[1]!] as const;
   }
 
-  /** An arc from the first of two selected notes to the second (the notes stay: an arc leads between
-   *  them). */
+  /** Arcs through two or more selected notes (grouped by colour in beat order; the notes stay). */
   makeArc(): boolean {
-    const pair = this.selectedPair();
-    if (pair === null) {
-      this.setStatus('For an arc, select two notes on different beats');
+    const selectedNotes = this.objects.notes.filter((note) => this.noteSelection.has(note.id));
+    if (selectedNotes.length < 2) {
+      this.setStatus(tr('For an arc, select two or more notes on different beats'));
       return false;
     }
-    const [head, tail] = pair;
-    const arc = { id: newId('n'), c: head.c, b: head.b, x: head.x, y: head.y, d: head.d, mu: 1, tb: tail.b, tx: tail.x, ty: tail.y, tc: tail.d, tmu: 1, m: 0 };
-    this.addObjects([{ kind: 'arcs', item: arc }]);
-    this.setStatus('Arc added: its bend and strength are on the right');
+    const created = arcsFromNotes(selectedNotes, this.objects.arcs);
+    if (created.length === 0) {
+      this.setStatus(tr('For an arc, select two or more notes on different beats'));
+      return false;
+    }
+    this.addObjects(created.map((arc) => ({ kind: 'arcs' as const, item: { id: newId('n'), ...arc } })));
+    this.setStatus(
+      created.length === 1
+        ? tr('Arc added: its bend and strength are on the right')
+        : tr('Arcs added: {0}', created.length),
+    );
     return true;
   }
 
@@ -6808,8 +7378,8 @@ export class Editor {
       try {
         this.syncRingTracks();
         const track = this.tab === 'notes' && this.noteView === 'track';
-        const show = !track && (this.tab === 'notes' || settings().notes);
-        this.preview.setNotesMode(track ? 'hide' : this.tab === 'notes' ? 'show' : 'auto');
+        const show = !track && (this.tab === 'notes' || this.replay !== null || settings().notes);
+        this.preview.setNotesMode(track ? 'hide' : this.tab === 'notes' || this.replay !== null ? 'show' : 'auto');
         const key = show ? this.noteVersion : -2;
         if (key !== this.shownNotes) {
           this.shownNotes = key;

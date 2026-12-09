@@ -149,6 +149,11 @@ uniform vec2 _MaskPanning;
 uniform vec2 _Mask2Panning;
 uniform float _FogStartOffset;
 uniform float _FogScale;
+#ifdef VIEW_ALIGN_DISAPPEAR
+uniform float _ViewAlignFactor;
+uniform float _ViewAlignOffset;
+uniform float _SquareAngleForViewAlignDisappear;
+#endif
 #ifdef SECONDARY_UVS
 varying vec2 vSecondaryUv;
 #endif
@@ -303,6 +308,12 @@ void main() {
   #endif
 
   albedo.a *= _AlphaMultiplier;
+  #ifdef VIEW_ALIGN_DISAPPEAR
+  float viewAlignDot = abs(dot(normalize(cameraPosition - vWorldPos), normalize(vWorldNormal)));
+  if (_SquareAngleForViewAlignDisappear > 0.5) viewAlignDot *= viewAlignDot;
+  float viewAlign = viewAlignDot * _ViewAlignFactor + _ViewAlignOffset + (_ViewAlignFactor < 0.0 ? 1.0 : 0.0);
+  albedo.a *= min(viewAlign, 1.0);
+  #endif
   #ifdef FOG_LERP
   albedo = applyChroFog(albedo, vScreenPos, vWorldPos, _FogStartOffset, _FogScale);
   #endif

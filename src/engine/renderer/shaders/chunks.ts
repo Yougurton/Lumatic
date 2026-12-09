@@ -45,8 +45,8 @@ float chroHeightFog(vec3 worldPos) {
 }
 
 float chroFogAmount(vec3 worldPos, float fogStartOffset, float fogScale) {
-  if (_FogEnabled == 0.0) return 0.0;
-  float fogFactor = chroDistanceFog(worldPos, fogStartOffset, fogScale);
+  if (_FogEnabled == 0.0 && _HeightFogEnabled == 0.0) return 0.0;
+  float fogFactor = _FogEnabled != 0.0 ? chroDistanceFog(worldPos, fogStartOffset, fogScale) : 0.0;
   if (_WorkbenchShading > 0.5) {
     return clamp(fogFactor * 0.16, 0.0, 0.35);
   }

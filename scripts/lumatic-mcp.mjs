@@ -1023,7 +1023,7 @@ function handleMessage(message) {
             result: {
               protocolVersion: typeof params?.protocolVersion === 'string' ? params.protocolVersion : '2024-11-05',
               capabilities: { tools: {} },
-              serverInfo: { name: 'lumatic', title: 'Lumatic full authoring & automation bridge', version: '0.2.0' },
+              serverInfo: { name: 'lumatic', title: 'Lumatic full authoring & automation bridge', version: '0.2.1-beta' },
             },
           });
           return;

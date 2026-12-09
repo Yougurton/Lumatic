@@ -66,6 +66,7 @@ const v3ColorBoxSchema = z.object({
   b: integerSchema,
   i: integerSchema,
   e: z.array(v3ColorEventSchema).catch([]),
+  customData: customDataSchema.optional().catch(undefined),
 });
 const v3RotationBoxSchema = z.object({
   f: indexFilterSchema.catch({ f: 0, p: 0, t: 0, r: 0, c: 0, n: 0, s: 0, l: 0, d: 0 }),
@@ -78,6 +79,7 @@ const v3RotationBoxSchema = z.object({
   a: integerSchema,
   r: integerSchema,
   l: z.array(v3RotationEventSchema).catch([]),
+  customData: customDataSchema.optional().catch(undefined),
 });
 const v3TranslationBoxSchema = z.object({
   f: indexFilterSchema.catch({ f: 0, p: 0, t: 0, r: 0, c: 0, n: 0, s: 0, l: 0, d: 0 }),
@@ -90,12 +92,14 @@ const v3TranslationBoxSchema = z.object({
   a: integerSchema,
   r: integerSchema,
   l: z.array(v3TranslationEventSchema).catch([]),
+  customData: customDataSchema.optional().catch(undefined),
 });
 const v3FloatEventSchema = z.object({
   b: numberSchema,
   v: numberSchema,
   i: integerSchema,
   p: integerSchema,
+  customData: customDataSchema.optional().catch(undefined),
 });
 const v3FxBoxSchema = z.object({
   f: indexFilterSchema.catch({ f: 0, p: 0, t: 0, r: 0, c: 0, n: 0, s: 0, l: 0, d: 0 }),
@@ -106,6 +110,7 @@ const v3FxBoxSchema = z.object({
   b: integerSchema,
   i: integerSchema,
   l: z.array(integerSchema).catch([]),
+  customData: customDataSchema.optional().catch(undefined),
 });
 
 function groupSchema<T extends z.ZodType>(box: T) {
@@ -210,6 +215,7 @@ interface V3BoxBase {
   t: number;
   b: number;
   i: number;
+  customData?: z.infer<typeof customDataSchema>;
 }
 interface V3Group {
   b: number;
@@ -285,6 +291,7 @@ function parseBoxBase<T>(node: V3BoxBase, events: T[], distribution: number): Ev
     affectFirst: node.b,
     easing: node.i,
     events,
+    ...(node.customData !== undefined ? { customData: node.customData } : {}),
   };
 }
 
@@ -334,6 +341,7 @@ export function parseV3Gls(input: BeatSaberJsonValue, difficulty: Difficulty): v
       value: event.v,
       easing: event.i,
       usePrevious: event.p,
+      ...(event.customData !== undefined ? { customData: event.customData } : {}),
     }),
   );
   for (const group of root.vfxEventBoxGroups) {

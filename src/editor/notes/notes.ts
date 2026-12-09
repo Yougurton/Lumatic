@@ -652,3 +652,45 @@ export function syncAttachedArcs(objects: MapObjects, bindings: readonly Attache
   }
   return changed;
 }
+
+/**
+ * Builds consecutive arcs through two or more selected notes.
+ * Notes are grouped by colour (left/right) and connected in chronological beat order;
+ * if no same-colour pair spans different beats (e.g. two notes of opposite colours),
+ * falls back to connecting the sorted sequence directly. Skips exact duplicates of existing arcs.
+ */
+export function arcsFromNotes(
+  notes: readonly MapNote[],
+  existingArcs: readonly MapArc[] = [],
+): Omit<MapArc, 'id'>[] {
+  if (notes.length < 2) return [];
+  const exists = (head: MapNote, tail: MapNote) =>
+    existingArcs.some(
+      (a) =>
+        a.c === head.c &&
+        Math.abs(a.b - head.b) < ARC_ATTACH_EPS &&
+        a.x === head.x &&
+        a.y === head.y &&
+        Math.abs(a.tb - tail.b) < ARC_ATTACH_EPS &&
+        a.tx === tail.x &&
+        a.ty === tail.y,
+    );
+  const connect = (list: readonly MapNote[]) => {
+    const sorted = [...list].sort((a, b) => a.b - b.b || a.x - b.x || a.y - b.y);
+    const out: Omit<MapArc, 'id'>[] = [];
+    for (let i = 0; i + 1 < sorted.length; i++) {
+      const head = sorted[i]!;
+      const tail = sorted[i + 1]!;
+      if (tail.b - head.b < 1e-6) continue;
+      if (exists(head, tail)) continue;
+      out.push({ c: head.c, b: head.b, x: head.x, y: head.y, d: head.d, mu: 1, tb: tail.b, tx: tail.x, ty: tail.y, tc: tail.d, tmu: 1, m: 0 });
+    }
+    return out;
+  };
+  const byColor = [
+    ...connect(notes.filter((n) => n.c === 0)),
+    ...connect(notes.filter((n) => n.c === 1)),
+  ];
+  if (byColor.length > 0) return byColor;
+  return connect(notes);
+}

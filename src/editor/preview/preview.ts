@@ -9,8 +9,11 @@ import type { PreviewSnapshot, PreviewTick } from './preview-state';
 import type { ChromaEnvironmentData } from '../../engine/core/chroma-environment';
 import type { ColorScheme, Rgb } from '../../engine/core/colors';
 import { buildMapRenderData } from '../../engine/core/placement/map-render-data';
-import { DEFAULT_REPLAY_CAMERA_SETTINGS } from '../../engine/core/viewer-settings';
+import type { Replay } from '../../engine/core/replay/types';
+import { DEFAULT_REPLAY_CAMERA_SETTINGS, type ReplayCameraSettings } from '../../engine/core/viewer-settings';
 import { MapView } from '../../engine/renderer/map-view';
+import type { ReplayCameraMode } from '../../engine/renderer/replay/replay-camera';
+import type { ReplayCutGuideItem } from '../../engine/renderer/replay/replay-cut-guide';
 import { setMaxRenderFrameRate } from '../../engine/renderer/render-frame-pacing';
 import { RendererLifecycle } from '../../engine/renderer/renderer-lifecycle';
 import type { OutEvent } from '../lighting/bake';
@@ -34,6 +37,7 @@ export interface PreviewOptions {
   mirrorQuality?: 'none' | 'low' | 'medium' | 'high';
   screenDisplacement?: boolean;
   renderScale?: number;
+  orthoOverlayElement?: () => HTMLElement | null;
 }
 
 export class Preview {
@@ -54,6 +58,14 @@ export class Preview {
   private remoteBeatRate = 0;
   private remoteBeatAt = 0;
   private highlight: PreviewTick['highlight'] = null;
+  private replay: Replay | null = null;
+  replayVersion = 0;
+  private appliedReplayVersion = -1;
+  private replayCameraMode: ReplayCameraMode = 'static';
+  private replayCameraSettings: ReplayCameraSettings = { ...DEFAULT_REPLAY_CAMERA_SETTINGS };
+  private replayHud = true;
+  private replayCutGuides: ReplayCutGuideItem[] = [];
+  private replayCutGuidesEnabled = true;
   revision = 0;
 
   constructor(canvas: HTMLCanvasElement, options: PreviewOptions = {}) {
@@ -61,11 +73,11 @@ export class Preview {
     this.lifecycle.attach(canvas);
     if (options.renderScale !== undefined) this.lifecycle.setRenderScale(options.renderScale);
     // (the floor's reflections are made with the view: a change waits for a restart)
-    this.view = new MapView({ mirrorQuality: options.mirrorQuality ?? settings().mirror });
+    this.view = new MapView({ mirrorQuality: options.mirrorQuality ?? settings().mirror }, () => undefined, options.orthoOverlayElement);
     this.lifecycle.setView(this.view);
     this.applySettings();
     onSettings(() => this.applySettings());
-    this.view.setReplayCameraSettings({ ...DEFAULT_REPLAY_CAMERA_SETTINGS });
+    this.view.setReplayCameraSettings({ ...this.replayCameraSettings });
   }
 
   /** The settings' 3D view: the platform, the screen distortion, the notes and walls. */
@@ -137,6 +149,10 @@ export class Preview {
 
   environmentNode(index: number) {
     return this.view.environmentNode(index);
+  }
+
+  glsGroupTargets() {
+    return this.view.glsGroupTargets();
   }
 
   ringSystems() {
@@ -222,6 +238,48 @@ export class Preview {
           };
   }
 
+  setReplay(replay: Replay | null) {
+    this.replay = replay;
+    this.replayVersion++;
+    this.revision++;
+    this.view.setReplay(replay);
+    this.view.setReplayCameraSettings({ ...this.replayCameraSettings, replayCamera: this.replayCameraMode });
+    this.view.setReplayCameraMode(this.replayCameraMode);
+    this.view.setReplayHudVisible(this.replayHud);
+    if (replay === null) {
+      this.replayCutGuides = [];
+      this.view.setReplayCutGuides([]);
+    }
+  }
+
+  setReplayCameraMode(mode: ReplayCameraMode) {
+    this.replayCameraMode = mode;
+    this.replayCameraSettings = { ...this.replayCameraSettings, replayCamera: mode };
+    this.view.setReplayCameraSettings({ ...this.replayCameraSettings });
+    this.view.setReplayCameraMode(mode);
+    this.revision++;
+  }
+
+  setReplayOrtho(enabled: boolean, view: 'back' | 'left' | 'right' = this.replayCameraSettings.orthoCameraView) {
+    this.replayCameraSettings = { ...this.replayCameraSettings, orthoCameraEnabled: enabled, orthoCameraView: view };
+    this.view.setReplayCameraSettings({ ...this.replayCameraSettings });
+    this.revision++;
+  }
+
+  setReplayHud(visible: boolean) {
+    this.replayHud = visible;
+    this.view.setReplayHudVisible(visible);
+    this.revision++;
+  }
+
+  setReplayCutGuides(items: ReplayCutGuideItem[], enabled = this.replayCutGuidesEnabled) {
+    this.replayCutGuides = items;
+    this.replayCutGuidesEnabled = enabled;
+    this.view.setReplayCutGuides(items);
+    this.view.setReplayCutGuidesEnabled(enabled);
+    this.revision++;
+  }
+
   /** The lightshow as events (jsonTime beats). */
   setEvents(events: readonly OutEvent[], omitGlsColors = false) {
     this.events = events;
@@ -258,6 +316,16 @@ export class Preview {
       songBpm: this.songBpm,
       legacyNoodleV2Semantics: false,
       environmentRemoval: [],
+      ...(this.replay === null
+        ? {}
+        : {
+            recordedJumpDistance: this.replay.metadata.jumpDistance,
+            leftHanded: this.replay.metadata.leftHanded,
+            replayNotes: this.replay.notes,
+            initialPlayerHeight: this.replay.metadata.initialHeight > 0 ? this.replay.metadata.initialHeight : undefined,
+            replayHeights: this.replay.heights,
+            modifiers: this.replay.metadata.modifiers,
+          }),
     });
     this.view.updateLightshow(data, this.colorScheme);
   }
@@ -267,7 +335,7 @@ export class Preview {
     this.view.setSpectrumSource(source);
   }
 
-  snapshot(): PreviewSnapshot {
+  snapshot(includeReplay = true): PreviewSnapshot {
     return {
       revision: this.revision,
       environmentVersion: this.environmentVersion,
@@ -298,6 +366,16 @@ export class Preview {
       },
       horizontalFov: this.view.horizontalFieldOfView,
       freeCamera: this.view.freeCameraPose(),
+      replay: {
+        version: this.replayVersion,
+        hasReplay: this.replay !== null,
+        ...(includeReplay ? { data: this.replay } : {}),
+        cameraMode: this.replayCameraMode,
+        cameraSettings: { ...this.replayCameraSettings },
+        hud: this.replayHud,
+        cutGuides: this.replayCutGuides,
+        cutGuidesEnabled: this.replayCutGuidesEnabled,
+      },
     };
   }
 
@@ -317,10 +395,33 @@ export class Preview {
     this.setObjects(state.objects);
     this.setJump(state.jump.speed, state.jump.offset);
     this.setBoxGroups(state.boxGroups);
+    if (state.replay !== undefined) {
+      this.replayCameraMode = state.replay.cameraMode;
+      this.replayCameraSettings = { ...state.replay.cameraSettings };
+      this.replayHud = state.replay.hud;
+      if (state.replay.data !== undefined && state.replay.version !== this.appliedReplayVersion) {
+        this.appliedReplayVersion = state.replay.version;
+        this.replay = state.replay.data;
+        this.view.setReplay(this.replay);
+      } else if (!state.replay.hasReplay && this.replay !== null) {
+        this.appliedReplayVersion = state.replay.version;
+        this.replay = null;
+        this.view.setReplay(null);
+      }
+      this.view.setReplayCameraSettings({ ...this.replayCameraSettings, replayCamera: this.replayCameraMode });
+      this.view.setReplayCameraMode(this.replayCameraMode);
+      this.view.setReplayHudVisible(this.replayHud);
+      this.replayCutGuides = state.replay.cutGuides;
+      this.replayCutGuidesEnabled = state.replay.cutGuidesEnabled;
+      this.view.setReplayCutGuides(state.replay.cutGuides);
+      this.view.setReplayCutGuidesEnabled(state.replay.cutGuidesEnabled);
+    }
     this.view.setHorizontalFov(state.horizontalFov);
     if (!this.initialized) {
       this.view.setFreeCamera(state.freeCamera);
       this.initialized = true;
+    } else if (state.replay?.hasReplay && state.replay.cameraMode !== 'static' && state.freeCamera === null) {
+      this.view.setFreeCamera(null);
     }
     if (state.environment !== null && state.environmentVersion !== this.appliedEnvironmentVersion) {
       const loaded = await this.setEnvironment(state.environment.id, state.environment.chromaEnvironment);

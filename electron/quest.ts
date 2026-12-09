@@ -3,7 +3,8 @@ import { app, net } from 'electron';
 import { execFile } from 'node:child_process';
 import { existsSync, promises as fs } from 'node:fs';
 import { Socket } from 'node:net';
-import { networkInterfaces } from 'node:os';
+import { networkInterfaces, tmpdir } from 'node:os';
+import { randomUUID } from 'node:crypto';
 import { findAdbServices } from './mdns';
 import path from 'node:path';
 
@@ -303,4 +304,91 @@ export async function upload(options: UploadOptions, progress: (text: string) =>
     await shell(serial, `monkey -p ${GAME} -c android.intent.category.LAUNCHER 1`);
   }
   return { remote, name, files: files.length };
+}
+
+export interface QuestReplayEntry {
+  path: string;
+  name: string;
+  source: 'BeatLeader' | 'Replay' | 'ScoreSaber';
+  modified: number;
+  size: number;
+}
+
+const QUEST_REPLAY_FOLDERS: { dir: string; source: QuestReplayEntry['source'] }[] = [
+  { dir: `${MOD_DATA}/bl/replays`, source: 'BeatLeader' },
+  { dir: `${MOD_DATA}/BeatLeader/Replays`, source: 'BeatLeader' },
+  { dir: `${MOD_DATA}/BeatLeader/LocalReplays`, source: 'BeatLeader' },
+  { dir: `${MOD_DATA}/Replay/replays`, source: 'Replay' },
+  { dir: `${MOD_DATA}/ScoreSaber/Replays`, source: 'ScoreSaber' },
+];
+
+export function isAllowedQuestReplayPath(remotePath: string): boolean {
+  if (!remotePath.startsWith(`${MOD_DATA}/`)) return false;
+  if (remotePath.includes('..') || remotePath.includes('\0') || remotePath.includes('\n') || remotePath.includes('\r')) return false;
+  return /\.(bsor|dat)$/iu.test(remotePath);
+}
+
+function replaySourceFromPath(remotePath: string): QuestReplayEntry['source'] {
+  const lower = remotePath.toLowerCase();
+  if (lower.includes('/scoresaber/')) return 'ScoreSaber';
+  if (lower.includes('/replay/')) return 'Replay';
+  return 'BeatLeader';
+}
+
+/** Lists recent `.bsor` / `.dat` replays stored by Quest mods (newest first, up to 80). */
+export async function listQuestReplays(serial: string): Promise<QuestReplayEntry[]> {
+  const dirs = QUEST_REPLAY_FOLDERS.map((entry) => quote(entry.dir)).join(' ');
+  const cmd =
+    `for d in ${dirs}; do [ -d "$d" ] || continue; ` +
+    `find "$d" -maxdepth 2 -type f \\( -name '*.bsor' -o -name '*.dat' \\) -exec stat -c '%Y\t%s\t%n' {} + 2>/dev/null; ` +
+    `done | sort -rn | head -n 80`;
+  const result = await shell(serial, cmd, 30_000);
+  if (result.code !== 0 && result.out.trim() === '') {
+    throw new Error(result.err || 'failed to list Quest replays');
+  }
+  const seen = new Set<string>();
+  const out: QuestReplayEntry[] = [];
+  for (const rawLine of result.out.split(/\r?\n/u)) {
+    const line = rawLine.trim();
+    if (line === '') continue;
+    const parts = line.split('\t');
+    if (parts.length < 3) continue;
+    const modifiedSec = Number(parts[0]);
+    const size = Number(parts[1]);
+    const remotePath = parts.slice(2).join('\t').trim();
+    const dedupKey = remotePath.toLowerCase();
+    if (!isAllowedQuestReplayPath(remotePath) || seen.has(dedupKey)) continue;
+    seen.add(dedupKey);
+    const slash = remotePath.lastIndexOf('/');
+    const name = slash >= 0 ? remotePath.slice(slash + 1) : remotePath;
+    out.push({
+      path: remotePath,
+      name,
+      source: replaySourceFromPath(remotePath),
+      modified: Number.isFinite(modifiedSec) ? modifiedSec * 1000 : 0,
+      size: Number.isFinite(size) ? size : 0,
+    });
+  }
+  return out;
+}
+
+/** Pulls one `.bsor` / `.dat` replay from the Quest over adb and returns its bytes. */
+export async function pullQuestReplay(serial: string, remotePath: string): Promise<Uint8Array> {
+  if (!isAllowedQuestReplayPath(remotePath)) {
+    throw new Error('replay path is outside Beat Saber Mods or has an unsupported extension');
+  }
+  const tempDir = path.join(tmpdir(), 'lumatic-replays');
+  await fs.mkdir(tempDir, { recursive: true });
+  const ext = remotePath.toLowerCase().endsWith('.dat') ? '.dat' : '.bsor';
+  const tempFile = path.join(tempDir, `quest-${randomUUID()}${ext}`);
+  try {
+    const pulled = await adb(['-s', serial, 'pull', remotePath, tempFile], 60_000);
+    if (pulled.code !== 0) {
+      throw new Error(pulled.err || pulled.out || 'adb pull failed');
+    }
+    const buf = await fs.readFile(tempFile);
+    return new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
+  } finally {
+    await fs.rm(tempFile, { force: true }).catch(() => undefined);
+  }
 }

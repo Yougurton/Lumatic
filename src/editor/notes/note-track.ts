@@ -200,6 +200,7 @@ export class NoteTrack {
   private wheelSum = 0;
   private active = false;
   private mouseOver = false;
+  private altDown = false;
   private readonly box = document.createElement('div');
   private lastMouse: { x: number; y: number } | null = null;
   private drag:
@@ -220,6 +221,8 @@ export class NoteTrack {
         /** A click (no drag) on a note unlike the tool's makes it the tool's note; the selection before. */
         replace: boolean;
         before: string[];
+        /** Alt+click (no drag) on a note/bomb away from the playhead pulls it to the cursor beat. */
+        altPull?: boolean;
       }
     | { kind: 'box'; x: number; y: number; adding: boolean }
     /** A chain's head or tail dragged: that end moves (across the cells; the wheel: in time), the head's
@@ -861,6 +864,7 @@ export class NoteTrack {
       retire((child as Mesh).material as Material);
     }
     const drag = this.drag;
+    if (this.altDown && drag === null) return;
     const cell = drag?.kind === 'place' ? drag : drag === null ? this.hoverCell : null;
     const editor = this.editor;
     if (cell === null || editor.isPlaying()) return;
@@ -1134,8 +1138,28 @@ export class NoteTrack {
 
   private bind() {
     const canvas = this.canvas;
+    const setAlt = (down: boolean) => {
+      if (this.altDown === down) return;
+      this.altDown = down;
+      if (!this.active || !this.mouseOver || this.drag !== null || this.lastMouse === null) return;
+      const cell = this.cellAt(this.lastMouse.x, this.lastMouse.y);
+      this.hoverCell = cell;
+      const hit = down
+        ? (this.cellObject(cell) ?? this.objectAt(this.lastMouse.x, this.lastMouse.y))
+        : (cell === null ? this.objectAt(this.lastMouse.x, this.lastMouse.y) : this.cellObject(cell));
+      this.hovered = hit?.id ?? null;
+      canvas.style.cursor = hit !== null ? (down ? 'grab' : 'pointer') : cell !== null && !down ? 'crosshair' : 'default';
+    };
+    window.addEventListener('keydown', (event) => {
+      if (event.key === 'Alt') setAlt(true);
+    });
+    window.addEventListener('keyup', (event) => {
+      if (event.key === 'Alt') setAlt(false);
+    });
+    window.addEventListener('blur', () => setAlt(false));
     canvas.addEventListener('mousemove', (event) => {
       this.mouseOver = true;
+      this.altDown = event.altKey;
       if (!this.active) return;
       this.lastMouse = { x: event.clientX, y: event.clientY };
       if (event.buttons & 2) {
@@ -1144,9 +1168,11 @@ export class NoteTrack {
       }
       if (this.drag !== null) return;
       this.hoverCell = this.cellAt(event.clientX, event.clientY);
-      const hit = this.hoverCell === null || event.shiftKey || event.ctrlKey ? this.objectAt(event.clientX, event.clientY) : this.cellObject(this.hoverCell);
+      const hit = event.altKey
+        ? (this.cellObject(this.hoverCell) ?? this.objectAt(event.clientX, event.clientY))
+        : (this.hoverCell === null || event.shiftKey || event.ctrlKey ? this.objectAt(event.clientX, event.clientY) : this.cellObject(this.hoverCell));
       this.hovered = hit?.id ?? null;
-      canvas.style.cursor = hit !== null ? 'pointer' : this.hoverCell !== null ? 'crosshair' : 'default';
+      canvas.style.cursor = hit !== null ? (event.altKey ? 'grab' : 'pointer') : this.hoverCell !== null && !event.altKey ? 'crosshair' : 'default';
     });
     canvas.addEventListener('mouseenter', () => (this.mouseOver = true));
     canvas.addEventListener('mouseleave', () => {
@@ -1171,14 +1197,25 @@ export class NoteTrack {
       }
       if (event.button !== 0) return;
       if (event.altKey) {
-        // Alt+click on a note (a bomb) further along: brought to where the cursor is
-        const far = this.objectAt(event.clientX, event.clientY);
-        if (far === null || (far.kind !== 'notes' && far.kind !== 'bombs')) return;
+        // Alt+drag: grab & move any note/object (on the 4×3 grid or further down the track) without
+        // accidentally placing or overwriting notes; Alt+click without dragging on a distant
+        // note/bomb still pulls it to the current playhead beat.
+        const hit = this.cellObject(cell) ?? this.objectAt(event.clientX, event.clientY);
+        if (hit === null) return;
+        const before = [...editor.noteSelection];
+        if (!editor.noteSelection.has(hit.id)) editor.selectNotes([hit.id]);
+        const item = editor.objectById(hit.id)?.item as AnyObject | undefined;
+        if (item === undefined || !editor.noteSelection.has(hit.id)) return;
         const beat = editor.snapBeat(editor.playhead());
-        editor.updateObjects([far.id], (_kind, item) => {
-          (item as { b: number }).b = beat;
-        });
-        editor.setStatus(tr('Note moved to beat {0}', Math.round(beat * 1000) / 1000));
+        const altPull = (hit.kind === 'notes' || hit.kind === 'bombs') && Math.abs(item.b - beat) >= 1e-3;
+        const z = -item.b * METRES_PER_BEAT + this.moving.position.z;
+        const plane = new Plane(new Vector3(0, 0, 1), -z);
+        const grab = this.meet(event.clientX, event.clientY, plane) ?? new Vector3(colX(item.x), rowY(item.y), z);
+        editor.noteCheckpoint();
+        const selectedNotes = editor.selectedObjects().filter((entry) => entry.kind === 'notes').map((entry) => entry.item as MapNote);
+        const attachedArcs = findAttachedArcs(selectedNotes, editor.objects.arcs, editor.noteSelection);
+        canvas.style.cursor = 'grabbing';
+        this.drag = { kind: 'pick', x: event.clientX, y: event.clientY, hit, adding: false, moving: false, plane, grab, origin: this.origins(), attachedArcs, time: 0, timeOnly: false, replace: false, before, altPull };
         return;
       }
       // (Shift / Ctrl: what's under the mouse, even behind the wall — as in ChroMapper)
@@ -1289,10 +1326,17 @@ export class NoteTrack {
         return;
       }
       if (drag.kind === 'pick') {
+        canvas.style.cursor = this.altDown ? 'grab' : 'pointer';
         if (drag.moving) editor.notesChanged(true);
         else {
           editor.noteUndoDiscard();
-          if (drag.replace) {
+          if (drag.altPull === true) {
+            const beat = editor.snapBeat(editor.playhead());
+            editor.updateObjects([drag.hit.id], (_kind, item) => {
+              (item as { b: number }).b = beat;
+            });
+            editor.setStatus(tr('Note moved to beat {0}', Math.round(beat * 1000) / 1000));
+          } else if (drag.replace) {
             // (a click on a note unlike the tool's: it becomes the tool's note, the selection as it was)
             editor.selectNotes(drag.before);
             const tool = editor.noteTool;

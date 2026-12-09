@@ -213,7 +213,7 @@ The Electron main process mediates filesystem access through a preload API; the 
 - Creating 90° and 360° beatmap characteristics is not supported yet.
 - Some Chroma environment materials, fog, and shaders are approximations in the 3D preview; verify important scenes in Beat Saber itself.
 - The web editor requires a desktop Chromium browser over HTTPS/localhost (File System Access API) and is not supported on phones.
-- Lumatic is in beta (`0.2.0-beta`). Keep backups of your maps while testing.
+- Lumatic is in beta (`0.2.1-beta`). Keep backups of your maps while testing.
 
 ## Credits and third-party content
 

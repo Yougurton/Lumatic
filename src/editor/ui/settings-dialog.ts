@@ -5,6 +5,7 @@ import { tr } from '../i18n';
 import { gameEnvironmentsSection } from '../scene/game-environments';
 import { hotkeysDialog } from './hotkeys-dialog';
 import { DEFAULT_SETTINGS, setSettings, settings, type Settings } from './settings';
+import { previewNoteHitSound } from '../audio/clicks';
 import { oggQualitySlider } from './grids';
 import { CHECK_RULES, CHECK_SOURCES, rulesOf, type CheckRule, type CheckSource } from '../notes/checks';
 import { MAPCHECK_DEFAULT_DISABLED_CHECKS, type CheckProfile } from '../notes/check-presets';
@@ -422,6 +423,21 @@ export function settingsDialog(restart: () => void, editorRef: Editor) {
             (value) => change({ noteHitsMode: value, noteHits: value !== 'off' }),
           ),
           'Choose whether note hit sounds play only on the Notes tab or across Lights and Scene modes as well.',
+        ),
+        row(
+          'Note hit sound',
+          choice<Settings['noteHitSound']>(
+            [
+              ['New (0.2.0)', 'snap', 'Snappy percussive click with falling tonal body (default since 0.2.0)'],
+              ['Classic (0.1.0)', 'classic', 'Original clean high-pitched sine click from 0.1.0'],
+            ],
+            () => settings().noteHitSound,
+            (value) => {
+              change({ noteHitSound: value });
+              previewNoteHitSound(value);
+            },
+          ),
+          'Switch between the new percussive hit sound and the classic 0.1.0 sine click. Clicking an option previews the sound.',
         ),
         row('Note hit volume', slider(0, 1, 0.05, () => settings().noteHitVolume, (value) => change({ noteHitVolume: value }), percent)),
       ),

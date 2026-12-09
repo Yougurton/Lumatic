@@ -11,6 +11,7 @@ interface RemoteState {
 export class DetachedPreview {
   active = false;
   private sentRevision = -1;
+  private sentReplayVersion = -1;
   private sentRemoteRevision = '';
   private lastTick = 0;
 
@@ -32,10 +33,11 @@ export class DetachedPreview {
   async detach() {
     const api = window.chroeditorNative?.preview;
     if (api === undefined || this.active) return false;
-    const opened = await api.detach(this.snapshot());
+    const opened = await api.detach(this.snapshot(true));
     if (!opened) return false;
     this.active = true;
     this.sentRevision = this.preview.revision;
+    this.sentReplayVersion = this.preview.replayVersion;
     this.sentRemoteRevision = this.remote?.().revision ?? '';
     this.preview.setActive(false);
     this.changed(true);
@@ -51,13 +53,14 @@ export class DetachedPreview {
     if (!this.active) return;
     this.active = false;
     this.sentRevision = -1;
+    this.sentReplayVersion = -1;
     this.sentRemoteRevision = '';
     this.preview.setActive(true);
     this.changed(false);
   }
 
-  private snapshot(): PreviewSnapshot {
-    return { ...this.preview.snapshot(), ...(this.remote === null ? {} : { editor: this.remote() }) };
+  private snapshot(includeReplay: boolean): PreviewSnapshot {
+    return { ...this.preview.snapshot(includeReplay), ...(this.remote === null ? {} : { editor: this.remote() }) };
   }
 
   tick(now: number) {
@@ -66,8 +69,10 @@ export class DetachedPreview {
     if (api === undefined) return;
     const remoteRevision = this.remote?.().revision ?? '';
     if (this.sentRevision !== this.preview.revision || this.sentRemoteRevision !== remoteRevision) {
-      api.sync(this.snapshot());
+      const includeReplay = this.sentReplayVersion !== this.preview.replayVersion;
+      api.sync(this.snapshot(includeReplay));
       this.sentRevision = this.preview.revision;
+      if (includeReplay) this.sentReplayVersion = this.preview.replayVersion;
       this.sentRemoteRevision = remoteRevision;
     }
     if (now - this.lastTick < 33) return;
